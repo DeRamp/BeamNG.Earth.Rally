@@ -988,11 +988,18 @@ function wxStep(d) {
 // (the D-pad / stick and the arrow keys, as BeamNG's UI nav sends them: only while the row has the focus)
 function wxNav(d) { if (wxVal.value && document.activeElement === wxVal.value) wxStep(d) }
 function action(what, eventId, stageId) {
-  luaAction(what, eventId, stageId, () => {
+  luaAction(what, eventId, stageId, r => {
+    // (E45) an auto recce's "checking what map data is missing" and the like say how it began: gone when it ends
+    autoStartMsg = what === "autoRecce" && r && r.ok ? r.message || "" : autoStartMsg
     if (view.value === "stage" && sel.value.stageId) loadStage(sel.value.eventId, sel.value.stageId, sel.value.pass)
     if (view.value === "rally" && sel.value.eventId) loadRally(sel.value.eventId)
   })
 }
+let autoStartMsg = ""
+watch(auto, (now, was) => {
+  if (was && !now && autoStartMsg && busyMsg.value === autoStartMsg) busyMsg.value = ""
+  if (!now) autoStartMsg = ""
+})
 
 // the poll: the state every second, the page's own data every two
 let timer = null
