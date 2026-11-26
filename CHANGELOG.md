@@ -3,6 +3,27 @@
 Format: [`docs/writing-standard.md`](https://github.com/DeRamp/BeamNG.Earth.Rally/blob/main/docs/writing-standard.md). Downloads:
 [Releases](https://github.com/DeRamp/BeamNG.Earth.Rally/releases).
 
+## 1.10.4-alpha+bugsweep (unreleased)
+
+Works with BeamNG.drive 0.40.6 · [BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases) 1.10+.
+
+Bug fixes across stages, rallies and the co-driver.
+
+### Changed
+* **Penalties**: stage recovery +5 s; road section recovery +60 s, flip +10 s.
+* **Stop** while a rally's stages get ready asks first.
+
+### Fixed
+* The game's own reset (**R**, pads, wheels) on a stage puts you back on the stage road.
+* The car is set down before the time control, facing the stage.
+* Skip transit to a service lands facing the way in.
+* The route no longer brings you into a time control from the wrong side.
+* The rally's sun matches its date.
+* The co-driver keeps calling after the world moves mid-stage.
+* A stepped descent is one **down**, not several.
+* Tape at a stage's first junction.
+* A leaderboard time that got no answer is sent again.
+
 ## 1.10.4-alpha: reset and Select (2026-11-26)
 
 Works with BeamNG.drive 0.40.6 · [BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases) 1.10+.
@@ -14,9 +35,6 @@ Works with BeamNG.drive 0.40.6 · [BeamNG.Earth](https://github.com/TecnaGamer/B
 ### New
 * **Select** on a pad opens and closes the rally menu during a full rally. Outside a rally it is still the map.
 * **Map** on the time card opens the map; **Rally menu** on the map, or Select, takes you back.
-
-### Known issues
-* On a stage, the game's own reset (keyboard **R**, PlayStation pads, wheels) is off: use **Backspace**.
 
 ## 1.10.3-alpha: skip transit (2026-11-26)
 
@@ -100,9 +118,6 @@ Full rallies now run to the clock, at each stage's real time of day and in its w
 * **Casual** rallies let you reset and recover the car.
 * Starting or continuing a rally puts the game back to normal speed.
 * In BeamMP, Earth Rally's menu says it is single player only.
-
-### Known issues
-* Where the road map near a time control hasn't loaded, the route can bring you in from the wrong side.
 
 ## 1.9.4-alpha: missing road segments (2026-11-19)
 
@@ -439,7 +454,6 @@ The pacenotes are rebuilt to call what the road does ([full call list](https://g
 
 ### Known issues
 * Very broad hilltops are not called.
-* A stepped descent can call **down** several times close together.
 * Co-driver settings (timing, detail, voice) are not in yet.
 
 ## 1.4.0-alpha: rally files (2026-11-14)
