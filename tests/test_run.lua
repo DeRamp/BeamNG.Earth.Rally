@@ -1392,6 +1392,144 @@ do
   x, y = carXY()
   T.check(placed and how == 'road map' and math.abs(x) < 0.5 and math.abs(y - (sAlong - 4)) < 1.5,
     'Go to start, no stage line: on the road map\'s road (' .. tostring(how) .. ', ' .. string.format('%.1f, %.1f', x, y - sAlong) .. ')')
+  -- (bug sweep A6) parked on the road past the ATC, short of the start (kept, above): driving on to the line from there
+  -- is not a missed time control -- the car has gone by the board already
+  car.lat, car.lon, car.speed = toGeo(ax0, ay0 + 60)
+  car.speed = 0
+  runner.start(ev7, ev7.stages[1])
+  frames(80)
+  T.check(runner.current().checks.atcSetDown == 'driven there' and runner.current().pastAtc == true,
+    'A6: kept on the road past the ATC, known to be past it')
+  car.lat, car.lon = toGeo(sx, sy - 4)
+  car.speed = 8 frames(1) car.speed = 0 frames(25)
+  T.check(not runner.current().missedAtc and runner.current().checks.atc == 'kept past it'
+    and runner.current().startAt ~= nil,
+    'A6: on to the start line from past the ATC: no missed time control, a start time given (' ..
+    tostring(runner.current().checks.atc) .. ')')
+  runner.abort(true)
+  -- ...but parked SHORT of the board and driven on past it: missed, as before
+  car.lat, car.lon, car.speed = toGeo(ax0, ay0 - 60)
+  car.speed = 0
+  runner.start(ev7, ev7.stages[1])
+  frames(80)
+  T.check(runner.current().checks.atcSetDown == 'driven there' and not runner.current().pastAtc,
+    'A6: kept short of the ATC, not past it')
+  car.lat, car.lon = toGeo(sx, sy - 4)
+  car.speed = 8 frames(1) car.speed = 0 frames(25)
+  T.check(runner.current().missedAtc == true, 'A6: driven past the board from short of it: missed')
+  runner.abort(true)
+
+  -- (A13) the check-in armed on entering the zone: a car inside it when the run turns to the ATC must leave first
+  car.lat, car.lon, car.speed = toGeo(ax0, ay0 - 60)
+  car.speed = 0
+  runner.start(ev7, ev7.stages[1])
+  frames(80)
+  local r13 = runner.current()
+  r13.atcArmed = nil                                  -- (as on the first frame of the drive to the ATC ...)
+  car.lat, car.lon = toGeo(ax0 + 8, ay0 - 3)          -- (... with the car standing in the zone)
+  car.speed = 0
+  frames(30)
+  T.check(r13.atcTime == nil, 'A13: standing in the ATC zone from the start: not checked in')
+  car.lat, car.lon = toGeo(ax0, ay0 - 30)
+  frames(2)
+  car.lat, car.lon = toGeo(ax0 + 8, ay0 - 3)
+  car.speed = 8 frames(1) car.speed = 0 frames(5)
+  T.check(r13.atcTime ~= nil, 'A13: out of the zone and back: checked in')
+  runner.abort(true)
+
+  -- (A8) a stage that comes back across its own approach road: north from the start, round, and west across the
+  -- approach 100 m before an ATC 410 m before the start. A car parked on the approach there is on the line, far
+  -- into the stage -- but on the ATC's own road before its board: kept, not set down
+  do
+    local ox, oy = toGame(full[11][1], full[11][2], 0)
+    local loop, legs = {}, { { 0, 1, 300 }, { 1, 0, 200 }, { 0, -1, 810 }, { -1, 0, 400 } }
+    local x, y = ox, oy
+    local function addP() local la, lo = toGeo(x, y) loop[#loop + 1] = { la, lo, 100 } end
+    addP()
+    for _, g in ipairs(legs) do
+      for _ = 1, g[3] / 4 do x, y = x + g[1] * 4, y + g[2] * 4 addP() end
+    end
+    local map8 = {}
+    for i, q in ipairs(loop) do if i % 5 == 1 then map8[#map8 + 1] = { q[1], q[2] } end end
+    local la8, lo8 = toGeo(ox + 8, oy - 410)
+    local fl, fo = loop[#loop - 5][1], loop[#loop - 5][2]
+    local ev12 = { format = 1, id = 'test12', name = 'Test Rally 12', stages = { {
+      id = 'loop', name = 'Loop', lengthM = 1700, radiusM = 600, centre = event.stages[1].centre,
+      controls = { start = { lat = full[11][1], lon = full[11][2] }, ff = { lat = fl, lon = fo },
+        atc = { lat = la8, lon = lo8 } },
+      line = map8 } } }
+    files['/earthRally/events/test12.json'] = ev12
+    files['/earthRally/matched/test12__loop.json'] = { format = 1, points = loop }
+    T.check(runner.stageAtc(ev12.stages[1]) ~= nil, 'A8: an ATC the stage passes much later is still its ATC')
+    car.lat, car.lon = toGeo(ox, oy - 510)
+    car.speed = 0
+    local kept8 = { car.lat, car.lon }
+    runner.start(ev12, ev12.stages[1])
+    frames(80)
+    T.check(runner.current().state == 'toAtc' and runner.current().checks.atcSetDown == 'driven there'
+      and car.lat == kept8[1] and car.lon == kept8[2],
+      'A8: parked on a shared approach road before the ATC: kept (' .. tostring(runner.current().checks.atcSetDown) .. ')')
+    runner.abort(true)
+  end
+
+  -- (A10) an ATC the data puts 40 m after the start, on the line: left out, the stage runs from its start
+  do
+    local la10, lo10 = toGeo(sx + 2, sy + 40)
+    local ev13 = { format = 1, id = 'test13', name = 'Test Rally 13', stages = { {
+      id = 'after', name = 'After', lengthM = 3000, radiusM = 1200, centre = event.stages[1].centre,
+      controls = { start = event.stages[1].controls.start, ff = event.stages[1].controls.ff, atc = { lat = la10, lon = lo10 } },
+      line = event.stages[1].line } } }
+    files['/earthRally/events/test13.json'] = ev13
+    files['/earthRally/matched/test13__after.json'] = { format = 1, points = recFrom }
+    T.check(runner.stageAtc(ev13.stages[1]) == nil and select(3, runner.arrivalPoint(ev13.stages[1])) == 'start',
+      'A10: an ATC after the start: not used, the stage arrived at at its start')
+    T.check(runner.stageAtc(ev7.stages[1]) ~= nil, 'A10: an ATC before the start: used')
+    car.lat, car.lon, car.speed = toGeo(sx, sy - 100)
+    car.speed = 0
+    runner.start(ev13, ev13.stages[1])
+    frames(80)
+    T.check(runner.current().state == 'toStart' and runner.current().atc == nil,
+      'A10: Run stage goes to the start line (' .. runner.state() .. ')')
+    runner.abort(true)
+  end
+
+  -- (A7) faceStage's 'turned only' (no road known) leaves the car on the organisers' raw start, here 40 m off the
+  -- line: Run stage sets it down rather than keeping it as "driven there"
+  do
+    local propsM = require('earthRally/props')
+    local hadRoad = propsM.roadAt
+    propsM.roadAt = function() return nil end
+    car.lat, car.lon, car.speed = toGeo(sx + 40, sy)
+    car.speed = 0
+    local okF, howF = runner.faceStage(event.stages[1])
+    propsM.roadAt = hadRoad
+    T.check(okF and howF == 'turned only', 'A7: faceStage with no road: turned only (' .. tostring(howF) .. ')')
+    runner.start(event, event.stages[1])
+    frames(80)
+    T.check(runner.current().checks.startSetDown ~= 'driven there',
+      'A7: Run stage from where faceStage left it: set down (' .. tostring(runner.current().checks.startSetDown) .. ')')
+    runner.abort(true)
+    -- ...but driven off from there first: the player's spot, kept
+    propsM.roadAt = function() return nil end
+    car.lat, car.lon = toGeo(sx + 40, sy)
+    runner.faceStage(event.stages[1])
+    propsM.roadAt = hadRoad
+    car.lat, car.lon = toGeo(sx + 40, sy - 20)
+    runner.start(event, event.stages[1])
+    frames(80)
+    T.check(runner.current().checks.startSetDown == 'driven there',
+      'A7: driven off from there: kept (' .. tostring(runner.current().checks.startSetDown) .. ')')
+    runner.abort(true)
+  end
+
+  -- (A12) faceAtc called as the auto recce's landing calls it, faceAtc(stage, eventId): the id is not taken for the
+  -- distance back (it raised there, and the landing always fell back on the matched file)
+  car.lat, car.lon, car.speed = alat, alon, 0
+  local okE, howE = runner.faceAtc(ev7.stages[1], 'test7')
+  local ex, ey = carXY()
+  T.check(okE and math.abs(ex) < 0.5 and math.abs(ey - (atcY - 40)) < 2,
+    'A12: faceAtc(stage, eventId): on the road 40 m before the ATC (' .. tostring(howE) .. ')')
+
   map = nil
 end
 
@@ -2379,6 +2517,38 @@ do
   T.check(origCalls == 1, "game reset: the game's own again")
   spawn, resetGameplay = oldSpawn, oldReset
   settings.reset()
+end
+
+-- (bug sweep A9) the developer panel's Go to start: to the stage's ATC, set down before its board, as the auto
+-- recce lands (test7: an ATC 8 m off the road, 600 m before the start)
+do
+  local main = require('earthRally/main')
+  local x0, y0 = toGame(full[1][1], full[1][2], 0)
+  local nodes, prev = {}, nil
+  for k = -100, 100 do
+    local n = 'r' .. k
+    nodes[n] = { pos = vec3(x0, y0 + k * 10, 100 + k * 0.1), radius = 3, links = {} }
+    if prev then nodes[n].links[prev] = {} nodes[prev].links[n] = {} end
+    prev = n
+  end
+  map = { getMap = function() return { nodes = nodes } end }
+  events.list(true)
+  runner.abort(true)
+  local atc = files['/earthRally/events/test7.json'].stages[1].controls.atc
+  anchor = { lat = 47.0, lon = -123.0 }
+  car.lat, car.lon, car.speed = full[1][1] - 0.02, full[1][2], 0
+  local tp
+  local tp0 = beamngEarth_api.teleport
+  beamngEarth_api.teleport = function(la, lo, ...) tp = { la, lo } return tp0(la, lo, ...) end
+  local a9 = main._action('goStart', 'test7', 'hill', true)
+  beamngEarth_api.teleport = tp0
+  T.check(a9.ok and tp and tp[1] == atc.lat and tp[2] == atc.lon, 'A9: Go to start: teleported to the ATC')
+  for _ = 1, 20 do main.onUpdate(0.5, 0.5) end
+  local ax, ay = toGame(atc.lat, atc.lon, 0)
+  local gx, gy = toGame(car.lat, car.lon, 0)
+  T.check(math.abs(gx - x0) < 0.5 and math.abs(gy - (ay - 40)) < 2,
+    string.format('A9: Go to start: set down on the road 40 m before the ATC (%.1f, %.1f)', gx - x0, gy - ay))
+  map = nil
 end
 
 ------------------------------------------------------------------------------------------ from the main menu
