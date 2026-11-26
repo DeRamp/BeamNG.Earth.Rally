@@ -42,7 +42,7 @@
           </div>
           <div class="er-muted er-small">
             <template v-if="mode === 'realistic'">No restarts. Recovering ends your stage: Super Rally penalty, back in at the next service.</template>
-            <template v-else>Recover as often as you like and restart any stage.</template>
+            <template v-else>Recover as often as you like (+5 s on a stage, +60 s on a road section) and restart any stage.</template>
           </div>
           <template v-if="arr(s.cancelled).length">
             <div class="er-lbl">Cancelled stages</div>

@@ -1663,7 +1663,23 @@ do
   veh.getDirectionVector = nil
 end
 
--- the reset penalty: +15 s a reset during the timed stage, in the result
+-- (bug sweep A16) the teleport to the start fails: the run failed, its origin listener and online token let go
+do
+  local onlineM = require('earthRally/online')
+  local rs, tp = onlineM.runStart, beamngEarth_api.teleport
+  onlineM.runStart = function() return { token = 'x', trace = {}, resets = {} } end
+  beamngEarth_api.teleport = function() return false, 'no' end
+  anchor = { lat = 47.0, lon = -123.0 }
+  car.lat, car.lon, car.speed = full[1][1] - 0.5, full[1][2], 0
+  local ok = runner.start(event, event.stages[1])
+  local r = runner.current()
+  T.check(not ok and r and r.state == 'failed' and r.moveHandle == nil and r.online == nil,
+    'teleport failed: run failed, the origin listener and the online token released')
+  onlineM.runStart, beamngEarth_api.teleport = rs, tp
+  runner.abort(true)
+end
+
+-- the reset penalty: +5 s a reset during the timed stage, in the result (bug sweep A2: the game's rally mode)
 do
   settings.reset()
   local r5 = toTheLine(event)
@@ -1671,7 +1687,7 @@ do
   go(r5)
   T.check(runner.state() == 'running', 'running (reset penalty run)')
   T.check(runner.onReset(1) == true and r5.resets == 1, 'a reset on the stage: counted')
-  T.check(toastTitled('Reset: %+15 s') ~= nil, 'a toast says so')
+  T.check(toastTitled('Reset: %+5 s') ~= nil, 'a toast says so')
   T.check(not runner.onReset(1) and r5.resets == 1, 'the same reset heard twice: counted once')
   frames(10)
   moveAnchor(anchor.lat, anchor.lon, 'rebase')
@@ -1686,11 +1702,11 @@ do
   T.check(runner.state() == 'finished', 'finished (reset penalty run: ' .. runner.state() .. ')')
   local runs = events.results('test', 'hill').runs
   local last5 = runs[#runs]
-  T.check(last5.resets == 2 and last5.resetPenaltyS == 30 and last5.penaltyS == 30 and
-    math.abs(last5.timeS - last5.stageS - 30) < 1e-9, 'the resets in the result: +30 s in the time')
+  T.check(last5.resets == 2 and last5.resetPenaltyS == 10 and last5.penaltyS == 10 and
+    math.abs(last5.timeS - last5.stageS - 10) < 1e-9, 'the resets in the result: +10 s in the time')
   -- the results card: the HUD frame, Retry starts the stage again
   local rl, ours = runner.uiFrame()
-  T.check(rl.activeState == 'inactive' and ours.finish and ours.finish.penalties.resets == 30 and
+  T.check(rl.activeState == 'inactive' and ours.finish and ours.finish.penalties.resets == 10 and
     ours.finish.penalties.resetCount == 2, 'the HUD has the resets itemised')
   T.check(r5.resultsOpen and r5.sinceFinish ~= nil, 'the results card open at the flying finish (no stop control)')
   frames(50)
@@ -1814,8 +1830,8 @@ do
   T.check(math.abs(bx - fx) < 3 and math.abs(by - fy) < 15 and (r10.resets or 0) == before + 1,
     'back on the road: on the stage line where it had got to, +1 reset (' .. string.format('%.1f, %.1f', bx - fx, by - fy) .. ')')
   T.check((r10.resetPenS or 0) == penBefore + 5 and toastTitled('Back on the road: %+5 s') ~= nil,
-    'back on the road: +5 s, not the reset\'s 15')
-  T.check(runner.singleStageLive() == true, 'a single stage on its road: the game\'s own reset held off (main.lua)')
+    'back on the road: +5 s')
+  T.check(runner.singleStageLive() == true, 'a single stage on its road: the game\'s own reset redirected (main.lua)')
   frames(10)
   -- (2026-11-26) with repair (the key on a single stage, a Casual rally): the car set down mended
   car.lat, car.lon = toGeo(fx + 30, fy)
@@ -2297,6 +2313,49 @@ do
   settings.set('devPanel', false)
   main.onUpdate(0.05, 0.05)
   T.check((imCalls.Begin or 0) == 0, 'and nothing is drawn once the setting goes off')
+  settings.reset()
+end
+
+-- (bug sweep A1) The game's own reset on a single stage: redirected to Back on the road (the car mended, +5 s), not
+-- blocked; the game's trackVehReset before it not charged again; D-pad right's second arrival dropped; given back after.
+do
+  local main = require('earthRally/main')
+  settings.reset()
+  local teleports, origCalls = {}, 0
+  local oldSpawn, oldReset = spawn, resetGameplay
+  spawn = { safeTeleport = function(v, pos, rot, _, _, _, _, resetVeh)
+    teleports[#teleports + 1] = { reset = resetVeh }
+    v:setPositionRotation(pos.x, pos.y, pos.z)
+  end }
+  local orig = function() origCalls = origCalls + 1 end
+  resetGameplay = orig
+  local r = toTheLine(event)
+  go(r)
+  car.speed = 20
+  driveTo(11, 600)
+  local fx, fy = toGame(full[600][1], full[600][2])
+  car.lat, car.lon = toGeo(fx + 30, fy)
+  frames(1)
+  main.onUpdate(0.016, 0.016)
+  T.check(resetGameplay ~= orig and main._resetRedirected(), 'game reset: wrapped on a live stage')
+  local before, pen = r.resets or 0, r.resetPenS or 0
+  main.trackVehReset(nil)
+  resetGameplay(0)
+  T.check(origCalls == 0 and #teleports == 1 and teleports[1].reset == true, 'game reset: Back on the road, mended')
+  T.check(main.rallyRecover() == true and #teleports == 1, "game reset: D-pad right's second arrival dropped")
+  main.onUpdate(0.016, 0.016)
+  T.check((r.resets or 0) == before + 1 and (r.resetPenS or 0) == pen + 5,
+    'game reset: +5 s once, its trackVehReset not charged again (' .. tostring(r.resetPenS) .. ')')
+  frames(10)
+  main.trackVehReset(nil)        -- (the radial menu's Load: no game reset after it)
+  main.onUpdate(0.016, 0.016)
+  T.check((r.resets or 0) == before + 2 and (r.resetPenS or 0) == pen + 10, 'a trackVehReset alone: counted next frame')
+  runner.abort(true)
+  main.onUpdate(0.016, 0.016)
+  T.check(resetGameplay == orig and not main._resetRedirected(), 'game reset: given back after the stage')
+  resetGameplay(0)
+  T.check(origCalls == 1, "game reset: the game's own again")
+  spawn, resetGameplay = oldSpawn, oldReset
   settings.reset()
 end
 
@@ -4071,14 +4130,14 @@ do
       tState = 'on'                 -- (the spawning group arrives)
       rallyRun.update(0.1)
       T.check(deleted == 4 and tState == 'off', 'traffic: the cars that came after the delete taken away too')
-      -- (Casual: the game's recovery open; its reset blocked (2026-11-26: it shares D-pad right with ours); the rest
-      -- blocked. notes-rally-loop 3)
+      -- (Casual: the game's recovery open; its reset not blocked -- bug sweep A1: main.lua redirects it to the rally's
+      -- recovery; the rest blocked. notes-rally-loop 3)
       local casual = rallyRun.blockedFor('casual')
       local has = function(l, x) for _, v in ipairs(l) do if v == x then return true end end return false end
-      T.check(has(casual, 'reset_physics') and has(casual, 'reset_all_physics') and not has(casual, 'recover_vehicle') and has(casual, 'vehicle_selector')
-        and has(casual, 'toggle_slow_motion'), 'Casual: recover open; reset, vehicle swap and slow motion blocked')
+      T.check(not has(casual, 'reset_physics') and has(casual, 'reset_all_physics') and not has(casual, 'recover_vehicle') and has(casual, 'vehicle_selector')
+        and has(casual, 'toggle_slow_motion'), 'Casual: recover and reset open (redirected); reset all, vehicle swap and slow motion blocked')
       local real = rallyRun.blockedFor('realistic')
-      T.check(has(real, 'reset_physics') and has(real, 'recover_vehicle'), 'Realistic: reset and recover blocked')
+      T.check(not has(real, 'reset_physics') and has(real, 'recover_vehicle'), 'Realistic: recover blocked, reset redirected (main.lua)')
       -- (notes-rally-loop 4) a rally started in slow motion runs at normal speed
       local speed = 0.25
       simTimeAuthority = { get = function() return speed end, set = function(v) speed = v end }
@@ -4345,6 +4404,23 @@ do
       'skip: at the start, nothing to skip')
     T.check(rallyRun.goNext() and runner.approaching(), 'skip: on the transit to SS1')
     T.check(rallyRun.canSkip() and rallyRun.uiCard().canSkip == true, 'skip: the transit to SS1 can be skipped')
+    do  -- (bug sweep A3) Casual on a road section: a recovery +60 s (the car mended), a flip +10 s, as road penalties
+      local propsM = require('earthRally/props')
+      local hadRoad = propsM.roadAt
+      local p0 = getPlayerVehicle(0):getPosition()
+      propsM.roadAt = function() return { x = p0.x, y = p0.y, z = p0.z, dx = 0, dy = 1 } end
+      local road0 = rally.roadPenaltyS(R)
+      T.check(rallyRun.recoverKey() and R.road.rec1 and R.road.rec1.penaltyS == 60, 'transit: a recovery +60 s')
+      rallyRun.onFlip()
+      T.check(R.road.rec2 and R.road.rec2.penaltyS == 10 and rally.roadPenaltyS(R) == road0 + 70,
+        'transit: a flip +10 s, both in the road penalties')
+      settings.set('resetPenalty', false)
+      rallyRun.onFlip()
+      T.check(R.road.rec3 == nil, 'transit: the reset penalty off: free')
+      settings.set('resetPenalty', true)
+      propsM.roadAt = hadRoad
+      R.road.rec1, R.road.rec2 = nil, nil
+    end
     R.clock.t = t0 + 5 * 60
     -- (the teleport fails: no skip -- said, the clock as it was, the transit armed again)
     local tp = beamngEarth_api.teleport
@@ -4398,8 +4474,18 @@ do
     T.check(not okF and R.road.stop3 == nil and rallyRun.uiCard().phase == 'toStop' and not rally.over(R),
       'skip: the teleport to the stop failed: nothing checked in, still driving there')
     rframes(3)
+    local placeCarS, svcDir = runner.placeCar, nil
+    runner.placeCar = function(v, pos, dir) svcDir = dir return placeCarS(v, pos, dir) end
+    local fromLat = car.lat
     T.check(rallyRun.skipTransit(), 'skip: the drive to the final service skipped')
     rframes(60)
+    runner.placeCar = placeCarS
+    do  -- (bug sweep A4: set down facing the way it would have driven in, not as it was before the teleport)
+      local fx, fy = beamngEarth_api.toGame(fromLat, parkLon, 0)
+      local px, py = beamngEarth_api.toGame(parkLat, parkLon, 0)
+      T.check(svcDir and svcDir.x * (px - fx) + svcDir.y * (py - fy) > 0,
+        'skip: at the final service, the car set down facing in')
+    end
     T.check(geo_m(car.lat, car.lon, parkLat, parkLon) < 1 and rally.over(R), 'skip: at the final service, the rally over')
     T.check(R.clock.t == t0 + 45 * 60 + 10 and R.road.stop3 and R.road.stop3.kind == 'late' and R.road.stop3.min == 5,
       'skip: late already: the clock not put back, checked in 5 min late (' .. tostring(R.road.stop3 and R.road.stop3.kind) .. ')')
