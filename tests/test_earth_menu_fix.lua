@@ -38,9 +38,9 @@ T.check(uiHidden and said[#said] == 'menu', 'the next frame tells it again')
 earthHook('play'); fix.uiState('play', ROUTE)
 T.check(not uiHidden, 'back to play: shown (BeamNG.Earth\'s own hook)')
 fix.uiState('pause.vehicle', ROUTE); earthHook('pause.vehicle')
-T.check(not uiHidden, 'us first, then Earth: undone for a frame')
+T.check(uiHidden, 'E42: us first, then Earth: hidden at once (its setUiState wrapped)')
 fix.update()
-T.check(uiHidden, '... and the next frame hides it')
+T.check(uiHidden, '... and still the next frame')
 said = {}
 fix.update()
 T.check(#said == 0, 'told twice only, not every frame')
@@ -59,6 +59,18 @@ earthHook('pause.hudApps'); fix.uiState('pause.hudApps', ROUTE); fix.update()
 T.check(not uiHidden, 'the HUD-apps editor: not touched')
 earthHook('play'); fix.uiState('play', ROUTE); fix.update()
 T.check(not uiHidden, 'play: nothing of ours left set')
+
+-- (E42) unwrapped: BeamNG.Earth's own function back, and 'pause' passed to it as it is
+local cr = package.loaded['beamngEarth/credits']
+fix.unwrap()
+said = {}
+earthHook('pause')
+T.check(said[1] == 'pause' and not uiHidden, 'unwrap: its own setUiState back')
+-- a BeamNG.Earth reloaded (a fresh credits table): wrapped again at the next state change
+package.loaded['beamngEarth/credits'] = { setUiState = cr.setUiState }
+fix.uiState('play', ROUTE); earthHook('pause')
+T.check(uiHidden, 'a fresh credits table: wrapped again')
+fix.unwrap()
 
 -- BeamNG.Earth absent, or its function renamed: quiet
 package.loaded['beamngEarth/credits'] = nil

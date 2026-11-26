@@ -1193,6 +1193,15 @@ do
     runner.current().checks.atcSetDown == 'driven there', 'driven to the ATC: left where it is')
   runner.abort(true)
 
+  -- (D36) the same spot, but where faceAtcFrom set the car down on a matched road point: ours, so set down
+  car.lat, car.lon = before[1], before[2]
+  runner._atcRoadPlaced({ stageId = ev7.stages[1].id, lat = car.lat, lon = car.lon })
+  runner.start(ev7, ev7.stages[1])
+  frames(80)
+  T.check(runner.current().state == 'toAtc' and runner.current().checks.atcSetDown ~= 'driven there'
+    and runner._atcRoadPlaced() == nil, 'D36: left on a matched ATC road point by the auto recce: set down before the board')
+  runner.abort(true)
+
   -- landed ON the ATC point (where the auto recce's teleport puts the car): set down 40 m before the board, never
   -- taken for "driven there" -- the other half of the auto recce landing at the ATC rather than the start
   car.lat, car.lon, car.speed = alat, alon, 0
@@ -3664,6 +3673,9 @@ do
   plans[2](need)
   T.check(nAdds == 2 and addNames[1]:find('Stage One') and addNames[2]:find('Stage Two'),
     'stage 2 needs ground: its area added ahead, after stage 1\'s (' .. nAdds .. ')')
+  local card0 = main.uiRallyCard()
+  T.check(card0.prep.stages[2].ahead and card0.prep.stages[2].ahead.total == nil and card0.prep.stages[3].ahead == nil,
+    'D35: the waiting stage 2 row says its download is starting')
   addQ[2]()                    -- (stage 2's: q2)
   local book = files[main.AREA_BOOK_FILE]
   T.check(book and book.areas['rq|s1'] and book.areas['rq|s2'] and not book.areas['rq|s3'],
@@ -3671,6 +3683,8 @@ do
   local card = main.uiRallyCard()
   T.check(card.prep.stages[2].queued == nil and card.prep.stages[2].area == nil,
     'the tracker rows carry no unused look-ahead fields')
+  T.check(card.prep.stages[2].ahead and card.prep.stages[2].ahead.done == 0 and card.prep.stages[2].ahead.total == 30
+    and card.prep.stages[1].ahead == nil, 'D35: and then its count, on its own row only')
   settle()
   T.check(matchedIds[1] == 's1' and atced == 1, 'and is matched (' .. tostring(matchedIds[1]) .. ')')
   T.check(#fromCalls == 0, 'item 4: not set down from the matched ATC during the prep (the next stage moves it)')
@@ -3958,9 +3972,15 @@ do
   car.lat, car.lon = ctl.roadLat + 0.0001, ctl.roadLon + 0.0001
   local far = { roadLat = ctl.roadLat, roadLon = ctl.roadLon, deg = 180, offM = 20,
     lat = ctl.roadLat, lon = ctl.roadLon + 20 / (mLat * math.cos(math.rad(ctl.roadLat))) }
-  local la0 = car.lat
-  T.check(runner.faceAtcFrom(stg, far) == false and car.lat == la0,
-    'faceAtcFrom: a road point 20 m from the board is not used: the car is not moved')
+  runner._atcRoadPlaced(false)
+  local okF = runner.faceAtcFrom(stg, far)
+  T.check(okF and geo_m(car.lat, car.lon, far.roadLat, far.roadLon) < 1,
+    'faceAtcFrom (D36): a road point 20 m from the board is used too')
+  local w = runner._atcRoadPlaced()
+  T.check(w and w.stageId == 'fa', 'and remembered, so Run stage does not take it for parked by the player')
+  runner._atcRoadPlaced(false)
+  runner.faceAtcFrom(stg, ctl)
+  T.check(runner._atcRoadPlaced() == nil, 'a road point at the board is not remembered')
   runner.placeCar = hadPlace
   car.lat = ctl.roadLat + 0.01
   T.check(runner.faceAtcFrom(stg, ctl) == false, 'faceAtcFrom: a car driven away from the ATC is not moved')
@@ -5622,6 +5642,27 @@ do
   okS, st = pcall(main.uiState)
   T.check(okS and st.multiplayer == nil, 'the menu state: no flag')
   rallyRun.quit = q
+end
+
+-- (D39) Earth Rally's own areas that BeamNG.Earth holds twice: said once, and not again for the same copies
+do
+  local main = require('earthRally/main')
+  local hadAreas = beamngEarth_core._areas
+  beamngEarth_core._areas = { areas = { { name = 'Earth Rally: Stage Road' }, { name = 'Earth Rally: Stage Road' },
+    { name = 'Earth Rally: Orchard' }, { name = 'My own area' }, { name = 'My own area' } } }
+  files[main.DUP_AREAS_FILE] = nil
+  main._dupAreasReset()
+  local n0 = #toasts
+  for _ = 1, 12 do main.onUpdate(0.5, 0.5) end
+  local said = {}
+  for i = n0 + 1, #toasts do said[#said + 1] = toasts[i].msg end
+  T.check(#said == 1 and said[1]:find('Stage Road %(2%)') and not said[1]:find('Orchard') and not said[1]:find('My own'),
+    'D39: our duplicate areas said once (' .. table.concat(said, ' | ') .. ')')
+  main._dupAreasReset()
+  n0 = #toasts
+  for _ = 1, 12 do main.onUpdate(0.5, 0.5) end
+  T.check(#toasts == n0, 'D39: the same copies not said again')
+  beamngEarth_core._areas = hadAreas
 end
 
 T.done('test_run')

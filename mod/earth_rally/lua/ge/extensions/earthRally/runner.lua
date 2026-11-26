@@ -910,7 +910,8 @@ local function stepBuild()
     end
     local at = junctions.placeInOrder(run.line, run.cum, pts, M.LANDMARK_OFF_M)
     for k, lm in ipairs(list) do
-      if at[k] then
+      -- (F52: the junction a stage starts off, behind its start board, is taped but not called)
+      if at[k] and (lm.type == 'overBridge' or at[k].along >= run.startM) then
         local item = { s = at[k].along, type = lm.type }
         -- (a bridge's far end: the stretch whose heights are the valley's; on the line after its start)
         local ex, ey = nil, nil
@@ -1429,6 +1430,18 @@ local function stillAt()
   return { lat = ps.lat, lon = ps.lon }
 end
 
+-- (D36) where faceAtcFrom last set the car down on a matched ATC road point too far from the board to count as on it:
+-- { stageId, lat, lon }. A car still there is ours, not the player's, so Run stage sets it down before the board.
+local atcRoadPlaced = nil
+M._atcRoadPlaced = function(w) if w ~= nil then atcRoadPlaced = w ~= false and w or nil end return atcRoadPlaced end
+local function placedOnAtcRoad(stage)
+  local w = atcRoadPlaced
+  atcRoadPlaced = nil
+  if not (w and stage and w.stageId == stage.id) then return false end
+  local ps = earth.pose()
+  return ps ~= nil and type(ps.lat) == 'number' and geo.metres(ps.lat, ps.lon, w.lat, w.lon) <= M.MOVED_OFF_M
+end
+
 local function stepPlace()
   if run.inRally then
     -- (kept on for the whole rally pass: BeamNG.Earth may set the car down again, its fall guard, its floor check)
@@ -1482,9 +1495,11 @@ local function stepPlace()
     --  DRIVEN_THERE_MIN_M: the car is the player's, not one set down there, and a car still rolling in is not
     --  stopped in the zone; one already stopped waits to be driven, stillAt)
     -- (A7: never where faceStage put it, that being the mod's spot and not the player's; but a stage loaded as the car
-    --  came up, a rally's skipped transit among them, keeps the car where it came)
+    --  came up, a rally's skipped transit among them, keeps the car where it came. D36: nor on the matched ATC road
+    --  point faceAtcFrom left it on. Both read every time, so neither spot is left over for a later stage.)
     local placed = takePlaced()
-    local near = p and not run.teleported and not past and (run.drivenIn ~= nil
+    local onAtcRoadSpot = placedOnAtcRoad(run.stage)
+    local near = p and not run.teleported and not past and not onAtcRoadSpot and (run.drivenIn ~= nil
       or (not placed and d2a <= M.NO_SET_DOWN_M ^ 2 and d2a > M.DRIVEN_THERE_MIN_M ^ 2))
     if near then
       -- (driven here, e.g. by Route to start: left where it is)
@@ -2702,9 +2717,9 @@ end
 -- deg either way). When the road map has its road there by now: CAR_BEFORE_ATC_M before the board on it, facing it,
 -- as faceAtc means to. Without one (1.7.3, the owner, 2026-11-17: "set down on the ATC road point"): ON the matched
 -- road point, at its ground height, turned along the matched road the way that leads on to the start. Not stepped
--- 40 m back across ground with no road known: it stays inside DRIVEN_THERE_MIN_M of the board, so Run stage sets it
--- down properly later, as it does a car left on the raw point. A road point further than that from the board is
--- not used: the car stays on the raw point, where it already is inside. Only when the car is still where the landing
+-- 40 m back across ground with no road known: Run stage sets it down properly later, as it does a car left on the
+-- raw point (a road point DRIVEN_THERE_MIN_M or more from the board is remembered, so it is not read as the
+-- player's parked car: D36). Only when the car is still where the landing
 -- left it (within ATC_LEFT_NEAR_M of the ATC): a car the player has driven off is not moved.
 -- Returns true and how, or false and why.
 M.ATC_LEFT_NEAR_M = 200
@@ -2730,14 +2745,13 @@ function M.faceAtcFrom(stage, atc)
     M.placeCar(veh, spot, { x = spot.dx, y = spot.dy, z = 0 })
     return true, 'on the road map, at the matched ATC'
   end
-  -- 2. no road map there yet: on the matched road point itself, if that is inside DRIVEN_THERE_MIN_M of the board
-  -- Run stage measures from (the stage's own ATC, the organisers' point)
+  -- 2. no road map there yet: on the matched road point itself. One DRIVEN_THERE_MIN_M or more from the board Run
+  -- stage measures from (the stage's own ATC, the organisers' point) would read as parked there by the player, so it
+  -- is noted (D36: atcRoadPlaced) and Run stage still sets a car left on it down before the board.
   local board = (type(atc.lat) == 'number' and type(atc.lon) == 'number') and atc
     or (stage.controls and stage.controls.atc)
-  if type(board) == 'table' and type(board.lat) == 'number' and type(board.lon) == 'number'
-     and geo.metres(board.lat, board.lon, atc.roadLat, atc.roadLon) >= M.DRIVEN_THERE_MIN_M - 1 then
-    return false, 'the matched road point is too far from the board: left for Run stage'
-  end
+  local far = type(board) == 'table' and type(board.lat) == 'number' and type(board.lon) == 'number'
+     and geo.metres(board.lat, board.lon, atc.roadLat, atc.roadLon) >= M.DRIVEN_THERE_MIN_M - 1
   -- turned along the matched road's bearing: a step along it in lat / lon, turned into game coordinates (the frame's
   -- north is not true north away from the origin), the way on to the start chosen of its two ways
   local r = math.rad(atc.deg)
@@ -2752,6 +2766,7 @@ function M.faceAtcFrom(stage, atc)
   if dx * (sp.x - a.x) + dy * (sp.y - a.y) < 0 then dx, dy = -dx, -dy end
   local z = groundNear(a.x, a.y, p.z)
   M.placeCar(veh, { x = a.x, y = a.y, z = z + 1.0 }, { x = dx, y = dy, z = 0 })
+  atcRoadPlaced = far and { stageId = stage.id, lat = atc.roadLat, lon = atc.roadLon } or nil
   return true, 'on the matched ATC road point'
 end
 

@@ -19,6 +19,8 @@ M.TILE_DEG = 0.1
 M.MAX_AGE_DAYS = 30
 M.NEAR_CAR_M = 400       -- a read is kept only with a road this near the car
 M.SAMPLE_M = 50          -- a window's square is checked for coverage at a point every this far
+M.EDGE_REACH_M = 1500    -- read looks for edges this much further out than its nodes: an edge is filed under its
+                         -- first node, which can be outside the reach while the other is inside (D38)
 
 local tiles = {}         -- key -> tile table (loaded or new)
 local dirty = {}
@@ -124,6 +126,13 @@ function M.store(nodes, edges, cLat, cLon, half)
       local nt, nk = tileFor(n.lat, n.lon, stamp)
       nt.nodes[name] = { n.lat, n.lon, n.alt or 0, n.radius or 0 }
       dirty[nk] = true
+      -- (D38) a node that moved across a tile line: its copy in the old tile goes
+      for _, ot in ipairs(over) do
+        if ot ~= nt and ot.nodes and ot.nodes[name] ~= nil then
+          ot.nodes[name] = nil
+          for kk, tt in pairs(tiles) do if tt == ot then dirty[kk] = true end end
+        end
+      end
     end
   end
   for _, e in ipairs(edges or {}) do
@@ -211,9 +220,17 @@ function M.read(lat, lon, half, margin)
       end
     end
   end
-  for _, t in ipairs(ts) do
+  -- (D38) edges from further out too, each once: one filed under a node outside the reach, or kept in two tiles
+  local seen = {}
+  for _, t in ipairs(tilesOver(lat, lon, reach + M.EDGE_REACH_M, stamp)) do
     for _, e in ipairs(t.edges or {}) do
-      if nodes[e[1]] or nodes[e[2]] then edges[#edges + 1] = { e[1], e[2] } end
+      if nodes[e[1]] or nodes[e[2]] then
+        local id = edgeId(e[1], e[2])
+        if not seen[id] then
+          seen[id] = true
+          edges[#edges + 1] = { e[1], e[2] }
+        end
+      end
     end
   end
   return { geoNodes = nodes, edges = edges, complete = true }

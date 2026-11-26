@@ -19,8 +19,8 @@
 -- What to re-check when BeamNG.Earth updates: today setUiState only sets a flag, so telling it 'menu' is harmless. But
 -- in 0.40 'menu' means the MAIN menu; if BeamNG.Earth's fix ever attaches behaviour to 'menu' (session or level
 -- handling), this stopgap would set it off over the pause menu. A rename is caught (earthAdapter.internals probes
--- credits.setUiState); a change of meaning is not. If BeamNG.Earth's hook runs after ours it undoes the first telling,
--- and the strips can show for one frame before update() tells it again.
+-- credits.setUiState); a change of meaning is not. If BeamNG.Earth's hook runs after ours it would undo the first
+-- telling, so its setUiState is wrapped (below, E42) and update() tells it once more.
 --
 -- Also our own menu page ('earthRally'), however it is opened: BeamNG.Earth cannot know our route's name. Our route sets
 -- no uiApps meta, and the game's router fills in shown = false for that (ui/router/constants.lua UiAppsDefaults; only
@@ -66,7 +66,35 @@ local function tell()
   if f then pcall(f, 'menu') end
 end
 
+-- (E42) BeamNG.Earth's own hook calling setUiState after ours undid the telling, and its strips showed for the frame
+-- before update() told it again. So its setUiState is wrapped: a state it should hide for is passed on as 'menu',
+-- whichever hook runs first. Its credits module is a table it calls through (core.lua `credits.setUiState`), so the
+-- wrapper is what it calls. Given back by unwrap (main.lua, the mod unloading); a BeamNG.Earth reloaded brings a
+-- fresh table, wrapped again at the next state change.
+local wrapped = nil     -- { c = its credits table, orig = its setUiState, w = ours }
+local route = nil
+local function wrap(ourRoute)
+  route = ourRoute
+  local c = package.loaded['beamngEarth/credits']
+  if type(c) ~= 'table' or type(c.setUiState) ~= 'function' then return end
+  if wrapped and wrapped.c == c and c.setUiState == wrapped.w then return end
+  local orig = c.setUiState
+  local w
+  w = function(toState, ...)
+    if M.hides(toState, route) then toState = 'menu' end
+    return orig(toState, ...)
+  end
+  c.setUiState = w
+  wrapped = { c = c, orig = orig, w = w }
+end
+function M.unwrap()
+  local x = wrapped
+  wrapped = nil
+  if x and x.c.setUiState == x.w then x.c.setUiState = x.orig end
+end
+
 function M.uiState(toState, ourRoute)
+  pcall(wrap, ourRoute)
   pending = M.hides(toState, ourRoute)
   if pending then tell() end
 end
