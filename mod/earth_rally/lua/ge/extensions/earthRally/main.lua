@@ -1508,10 +1508,18 @@ doAction = function(what, eventId, stageId, fromPanel, queued)
     local s = stage.controls and stage.controls.start or { lat = stage.line[1][1], lon = stage.line[1][2] }
     local p = earth.pose()
     local far = what == 'goStart' or not p or require('earthRally/geo').metres(p.lat, p.lon, s.lat, s.lon) > M.FAR_FOR_RECCE_M
+    -- (bug sweep A9) Go to start lands where Run stage begins, as the auto recce does: the stage's ATC when it has one
+    -- of its own (runner.arrivalPoint), set down before its board (runner.faceAtc), else the start. A Recce records
+    -- from the start, so it still goes there.
+    local kind = 'start'
+    if what == 'goStart' then
+      local la, lo, k = runner.arrivalPoint(stage)
+      if la then s, kind = { lat = la, lon = lo }, k end
+    end
     if far then
-      local tok, terr = earth.teleport(s.lat, s.lon, stage.name .. ' start')
+      local tok, terr = earth.teleport(s.lat, s.lon, stage.name .. ' ' .. kind)
       if not tok then return res(false, 'Could not go there: ' .. tostring(terr)) end
-      facing = { stage = stage, eventId = ev.id, t = 0, ready = 0 }
+      facing = { stage = stage, eventId = ev.id, t = 0, ready = 0, atc = kind == 'ATC' or nil }
       if not fromPanel then
         local steps = { 'The map at the start', 'Your car at the start' }
         loadScreen.begin({ kind = 'stage', kick = (what == 'recce' and 'Recce · ' or 'Go to start · ') .. tostring(ev.name),
@@ -2688,7 +2696,9 @@ function M.onUpdate(dtReal, dtSim)
     facing.t = facing.t + dtReal
     facing.ready = earth.ready() and facing.t > 2 and (facing.ready + dtReal) or 0
     if facing.ready >= runner.TELEPORT_SETTLE_S then
-      local fok, placed, how = pcall(runner.faceStage, facing.stage, facing.eventId)
+      local fok, placed, how
+      if facing.atc then fok, placed, how = pcall(runner.faceAtc, facing.stage, nil, facing.eventId)
+      else fok, placed, how = pcall(runner.faceStage, facing.stage, facing.eventId) end
       log('I', logTag, 'Go to start: the car set down (' .. tostring(fok and placed and how or 'not moved') .. ')')
       if message == 'Waiting for the world to load...' then message = nil end
       facing = nil

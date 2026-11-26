@@ -502,6 +502,39 @@ function M.keepingDamage() return keepWrap ~= nil end
 function M.keepOrig() return keepWrap and keepWrap.orig or nil end
 function M.keepCaught() return keepWrap and keepWrap.caught or 0 end
 
+-- The stage's own ATC (stage.controls.atc), or nil: one at least 5 m and at most ATC_MAX_FROM_START_M from the start,
+-- and not ON the stage. (Bug sweep A10) An ATC the data puts after the start -- within ATC_ON_STAGE_M of the map's
+-- line, past the start along it by more than a control's zone, and no further along than a road from the start could
+-- take it (twice the straight distance: a stage that loops back by its ATC much later is not this) -- is a slip in the
+-- organisers' pins. Set down "40 m before" it, the car landed 40 m into the stage facing back. Left out: the stage
+-- runs as one with no ATC, from its start.
+M.ATC_ON_STAGE_M = 20
+function M.stageAtc(stage)
+  local ctl = stage and stage.controls or {}
+  local atc = ctl.atc
+  local st = ctl.start or (stage and stage.line and stage.line[1] and { lat = stage.line[1][1], lon = stage.line[1][2] })
+  if not (atc and st) then return nil end
+  local d = geo.metres(atc.lat, atc.lon, st.lat, st.lon)
+  if d > M.ATC_MAX_FROM_START_M or d < 5 then return nil end
+  local L = stage.line
+  if type(L) == 'table' and #L >= 2 then
+    local o = L[1]
+    local function flat(lat, lon)
+      return { x = geo.metres(o[1], o[2], o[1], lon) * (lon < o[2] and -1 or 1),
+               y = geo.metres(o[1], o[2], lat, o[2]) * (lat < o[1] and -1 or 1) }
+    end
+    local xy = {}
+    for i, q in ipairs(L) do xy[i] = flat(q[1], q[2]) end
+    local cum = geo.cumulative(xy)
+    local _, _, sa = geo.locate(xy, cum, flat(st.lat, st.lon))
+    local _, _, aa, aoff = geo.locate(xy, cum, flat(atc.lat, atc.lon))
+    if aa > sa + M.CONTROL_RADIUS_M and aa - sa <= 2 * d + M.ATC_ON_STAGE_M and aoff <= M.ATC_ON_STAGE_M then
+      return nil
+    end
+  end
+  return atc
+end
+
 local function carPos()
   local veh = getPlayerVehicle and getPlayerVehicle(0)
   if not veh then return nil end
@@ -594,10 +627,9 @@ function M.start(event, stage, opts)
 
   -- the time controls round the stage (from the event's map), when they are near enough to be its own
   local ctl = stage.controls or {}
-  local st0 = ctl.start or { lat = latlon[1][1], lon = latlon[1][2] }
-  if ctl.atc then
-    local d = geo.metres(ctl.atc.lat, ctl.atc.lon, st0.lat, st0.lon)
-    if d <= M.ATC_MAX_FROM_START_M and d >= 5 then run.atc = ctl.atc end
+  run.atc = M.stageAtc(stage)
+  if ctl.atc and not run.atc then
+    log('I', logTag, stage.name .. ': its ATC is left out (too near or far from the start, or on the stage)')
   end
   local ff0 = ctl.ff or { lat = latlon[#latlon][1], lon = latlon[#latlon][2] }
   if ctl.stop and geo.metres(ctl.stop.lat, ctl.stop.lon, ff0.lat, ff0.lon) <= M.STOP_MAX_FROM_FINISH_M then
@@ -1309,6 +1341,43 @@ local function setDownBeforeAtc(veh, a, sp, pz)
   return spot.road and 'on the road map' or 'no road on the map there'
 end
 
+-- (Bug sweep A6, A8) Where along the ATC's own road the car `p` stands: that road (the road map's, as spotBeforeAtc
+-- finds it, oriented the way on to the start point `sp`; straight towards `sp` with no road there) looked at every
+-- ATC_ROAD_STEP_M from fromM to toM (negative: before the board). Returns how far along the nearest look within
+-- START_ZONE_OFF_M of the car is, or nil when the car is not on that stretch.
+M.ATC_ROAD_STEP_M = 5
+local function onAtcRoad(a, sp, p, fromM, toM)
+  local dir = { x = sp.x - a.x, y = sp.y - a.y }
+  local l = math.sqrt(dir.x * dir.x + dir.y * dir.y)
+  if l < 1e-6 then return nil end
+  local e = props.orient(props.roadAt(a.x, a.y, dir), sp)
+  local best, bestD2 = nil, M.START_ZONE_OFF_M ^ 2
+  for f = fromM, toM, M.ATC_ROAD_STEP_M do
+    local w
+    if e then w = f ~= 0 and props.walkRoad(e, f) or e
+    else w = { x = a.x + dir.x / l * f, y = a.y + dir.y / l * f } end
+    local d2 = (w.x - p.x) ^ 2 + (w.y - p.y) ^ 2
+    if d2 <= bestD2 then best, bestD2 = f, d2 end
+  end
+  return best
+end
+
+-- (Bug sweep A7) Where faceStage last put the car (lat / lon): a car still standing there was set down by the mod, not
+-- driven there, so Run stage sets it down properly rather than keeping it (faceStage's 'turned only' leaves it on
+-- the organisers' raw start, up to 60 m off the line). Taken by the next stepPlace.
+M.STILL_PLACED_M = 5
+local placedAt = nil
+local function markPlaced(pos)
+  local la, lo = earth.toGeo(pos.x, pos.y, pos.z or 0)
+  placedAt = la and { lat = la, lon = lo } or nil
+end
+local function takePlaced()
+  local m = placedAt
+  placedAt = nil
+  local ps = m and earth.pose()
+  return (ps and ps.lat and geo.metres(ps.lat, ps.lon, m.lat, m.lon) <= M.STILL_PLACED_M) or false
+end
+
 -- A car the stage loaded round as it drove up (Route to start), found standing still: where (lat / lon), so a
 -- control's zone is not offered until it has been driven MOVED_OFF_M from there -- a car that stopped by the board
 -- or on the line while the stage was still loading is not checked in or counted down on the frame it is ready
@@ -1360,14 +1429,28 @@ local function stepPlace()
       from = math.min(atcAlong + M.CONTROL_RADIUS_M, run.startM - M.START_ZONE_BEFORE_M)
     end
     local past = along >= from and off <= M.START_ZONE_OFF_M
+    -- (Bug sweep A8) On the ATC's own road, from NO_SET_DOWN_M before the board to short of the start zone, while
+    -- the line's nearest point is out on the stage (past the start's zone): a stage that shares its approach road, or
+    -- loops back by its ATC. The car is on the way in, not on the stage: not moved.
+    local atcToStart = math.sqrt((sp.x - a.x) ^ 2 + (sp.y - a.y) ^ 2)
+    local onRoad = onAtcRoad(a, sp, p, -M.NO_SET_DOWN_M, atcToStart * M.ROAD_FACTOR)
+    if past and along > run.startM + M.CONTROL_RADIUS_M and onRoad and onRoad < atcToStart - M.START_ZONE_BEFORE_M then
+      past = false
+    end
     -- (loaded as the car drove up, Route to start: kept wherever it is short of the stage, the board included. Not
     --  DRIVEN_THERE_MIN_M: the car is the player's, not one set down there, and a car still rolling in is not
     --  stopped in the zone; one already stopped waits to be driven, stillAt)
+    -- (A7: never where faceStage put it, that being the mod's spot and not the player's; but a stage loaded as the car
+    --  came up, a rally's skipped transit among them, keeps the car where it came)
+    local placed = takePlaced()
     local near = p and not run.teleported and not past and (run.drivenIn ~= nil
-      or (d2a <= M.NO_SET_DOWN_M ^ 2 and d2a > M.DRIVEN_THERE_MIN_M ^ 2))
+      or (not placed and d2a <= M.NO_SET_DOWN_M ^ 2 and d2a > M.DRIVEN_THERE_MIN_M ^ 2))
     if near then
       -- (driven here, e.g. by Route to start: left where it is)
       run.checks.atcSetDown = 'driven there'
+      -- (Bug sweep A6) kept on the ATC's road past its board, short of the start: it has gone by the ATC already, so
+      -- driving on to the line is not a missed time control (stepToAtc), unless it comes back into the ATC's zone
+      run.pastAtc = (onRoad and onRoad > M.CONTROL_RADIUS_M) or nil
       -- (stopped at the board when the stage loaded behind the time control card, #40: checked in where it stands)
       run.atcStill = run.drivenIn and not run.checkInNow and stillAt() or nil
     else
@@ -1394,8 +1477,9 @@ local function stepPlace()
     local past = along and off and along > run.startM + 2 and off <= M.START_ZONE_OFF_M
     -- (driven here, e.g. by Route to start, and not parked on the line itself: left where the player chose)
     -- (loaded as the car drove up, Route to start: kept wherever it is short of the line)
+    local placed = takePlaced()     -- (A7, as on the ATC path)
     if p and not run.teleported and not past and (run.drivenIn ~= nil
-        or (d2s <= M.NO_SET_DOWN_M ^ 2 and d2s > M.DRIVEN_THERE_MIN_M ^ 2)) then
+        or (not placed and d2s <= M.NO_SET_DOWN_M ^ 2 and d2s > M.DRIVEN_THERE_MIN_M ^ 2)) then
       run.checks.startSetDown = 'driven there'
       -- (stopped on the line while the stage loaded: not taken for a start until driven, as a car set down there)
       run.startPlaced = run.drivenIn and stillAt() or nil
@@ -1646,7 +1730,14 @@ local function stepToAtc(dt)
   -- the zone: checked in there, where it stands)
   local radius = (run.checkInNow and not run.atcTime) and math.max(M.CONTROL_RADIUS_M, M.AT_BOARD_M)
     or M.CONTROL_RADIUS_M
-  local zs = zone(d <= radius and not run.atcStill, dt, false, 1 - d / radius)
+  -- (Bug sweep A13, notes-1.2.4.md) the check-in armed on ENTERING the zone: a car already inside it when the run
+  -- turns to the ATC must leave and come back. Not one loaded behind the time control card (checked in where it
+  -- stands, #58) nor one loaded as it drove up (rolling in is its own check-in; stopped, atcStill holds it).
+  if run.atcArmed == nil then run.atcArmed = d > radius or run.checkInNow ~= nil or run.drivenIn ~= nil end
+  if not run.atcArmed and d > radius then run.atcArmed = true end
+  -- (A6: back at the ATC's board, a car kept past it is on the ordinary rules again)
+  if run.pastAtc and d <= M.CONTROL_RADIUS_M then run.pastAtc = nil end
+  local zs = zone(d <= radius and not run.atcStill and run.atcArmed, dt, false, 1 - d / radius)
   if zs == 'stopped' then
     local now = M.clock()
     run.atcTime = now
@@ -1672,10 +1763,15 @@ local function stepToAtc(dt)
     local along, off
     if near then along, off = progress(p) end
     if near and along >= run.startM - M.START_ZONE_BEFORE_M and off <= M.START_ZONE_OFF_M then
-      run.checks.atc = 'missed'
-      run.missedAtc = true
       trafficOff()
-      say('You drove past the time control.', 5, 'warning', string.format('Time control missed: +%d s', M.MISSED_TC_PENALTY_S))
+      if run.pastAtc then
+        -- (A6: kept on the road past the board, where the player had it: on to the start with no penalty)
+        run.checks.atc = 'kept past it'
+      else
+        run.checks.atc = 'missed'
+        run.missedAtc = true
+        say('You drove past the time control.', 5, 'warning', string.format('Time control missed: +%d s', M.MISSED_TC_PENALTY_S))
+      end
       setState('toStart')
     end
   end
@@ -1719,8 +1815,8 @@ local function stepToStart(dt)
     run.staged = p              -- (where it stopped: moving away from here before GO is a jump start)
     trafficOff()                -- (a stage with no ATC: here; else already at the check-in)
     local now = M.clock()
-    if not run.startAt and run.missedAtc then
-      -- the ATC driven past: a start time as if checked in here, and the penalty
+    if not run.startAt and (run.missedAtc or run.pastAtc) then
+      -- the ATC driven past: a start time as if checked in here, and the penalty (none when kept past it, A6)
       run.startAt = math.ceil((now + M.START_GAP_S) / 30) * 30
       say('Start time ' .. M.formatClock(run.startAt) .. '. Wait for it.', 5, 'info')
     elseif not run.startAt then
@@ -2115,7 +2211,7 @@ function M.controlProps(event, stage)
   if had and had.forStage == stage.id then return true end
   local ctl = stage.controls or {}
   local st0 = ctl.start or (stage.line and stage.line[1] and { lat = stage.line[1][1], lon = stage.line[1][2] })
-  if not (ctl.atc and st0) then return false end
+  if not (M.stageAtc(stage) and st0) then return false end
   local a = ctlGame(ctl.atc)
   local sx, sy = earth.toGame(st0.lat, st0.lon, 0)
   if not (a and sx) then return false end
@@ -2437,10 +2533,8 @@ function M.arrivalPoint(stage)
   local ctl = stage.controls or {}
   local st = ctl.start or (stage.line and stage.line[1] and { lat = stage.line[1][1], lon = stage.line[1][2] })
   if not st then return nil end
-  if ctl.atc then
-    local d = geo.metres(ctl.atc.lat, ctl.atc.lon, st.lat, st.lon)
-    if d <= M.ATC_MAX_FROM_START_M and d >= 5 then return ctl.atc.lat, ctl.atc.lon, 'ATC' end
-  end
+  local atc = M.stageAtc(stage)
+  if atc then return atc.lat, atc.lon, 'ATC' end
   return st.lat, st.lon, 'start'
 end
 
@@ -2476,6 +2570,7 @@ function M.faceStage(stage, eventId)
       local fx, fy = earth.toGame(ahead[1], ahead[2], 0)
       if bx and ax and fx and (fx - ax) ^ 2 + (fy - ay) ^ 2 > 1 then
         local z = groundNear(bx, by, back[3] and bz or p.z) + 1.0
+        markPlaced({ x = bx, y = by, z = z })
         return M.placeCar(veh, { x = bx, y = by, z = z }, { x = fx - ax, y = fy - ay, z = 0 }), 'stage line'
       end
     end
@@ -2494,9 +2589,11 @@ function M.faceStage(stage, eventId)
   local spot = M.roadSpot(ax, ay, dir, -M.CAR_BEHIND_LINE_M)
   if spot.road then
     local z = groundNear(spot.x, spot.y, spot.z or p.z) + 1.0
+    markPlaced({ x = spot.x, y = spot.y, z = z })
     return M.placeCar(veh, { x = spot.x, y = spot.y, z = z }, { x = spot.dx, y = spot.dy, z = 0 }), 'road map'
   end
   -- 3. no road known here: where it stands, turned along the stage
+  markPlaced(p)
   return M.placeCar(veh, { x = p.x, y = p.y, z = p.z + 0.3 }, { x = dir.x, y = dir.y, z = 0 }), 'turned only'
 end
 
@@ -2509,13 +2606,20 @@ end
 -- there".
 -- backM: how far before the board (CAR_BEFORE_ATC_M by default; the rally's skip transit, SKIP_BEFORE_ATC_M: inside
 -- AT_BOARD_M, so the car is at the board as if driven in).
+-- eventId (bug sweep A12): the car turned towards the start as it is on the stage's line on the roads (events.timedSpan,
+-- the point Run stage's stepPlace turns towards), so the two pick the same road at a junction; the organisers' start
+-- without it. (A string in backM's place is the event id: the auto recce's landing calls faceAtc(stage, eventId).)
 M.SKIP_BEFORE_ATC_M = 10
-function M.faceAtc(stage, backM)
+function M.faceAtc(stage, backM, eventId)
+  if type(backM) == 'string' then backM, eventId = nil, backM end
   local p, veh = carPos()
   if not (p and veh and stage.line and #stage.line >= 1) then return false end
   local lat, lon, kind = M.arrivalPoint(stage)
   if kind ~= 'ATC' then return false end
   local s = stage.controls and stage.controls.start or { lat = stage.line[1][1], lon = stage.line[1][2] }
+  local source = eventId and events.stageLine(eventId, stage.id, stage)
+  local span = source and events.timedSpan(source, stage)
+  if span and span.start then s = { lat = span.start[1], lon = span.start[2] } end
   local a, sp = ctlGame({ lat = lat, lon = lon }), ctlGame(s)
   if not (a and sp) then return false end
   local spot = spotBeforeAtc(a, sp, p.z, backM)
