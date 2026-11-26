@@ -305,7 +305,7 @@ function M.build(run, ctx)
   ctx = ctx or {}
   local c = ctx.c or {}
   c.stoppedMs, c.startZoneBeforeM, c.stopRadiusM = c.stoppedMs or 1.0, c.startZoneBeforeM or 12, c.stopRadiusM or 25
-  c.jumpStartS, c.resetS, c.missedAtcS = c.jumpStartS or 10, c.resetS or 10, c.missedAtcS or 60
+  c.jumpStartS, c.resetS, c.missedAtcS = c.jumpStartS or 10, c.resetS or 5, c.missedAtcS or 60
   local units = ctx.units == 'mi' and 'mi' or 'km'
   local ours = { v = 1, state = run and run.state or 'idle', units = units, preview = ctx.preview or nil, show = {} }
   if not run then

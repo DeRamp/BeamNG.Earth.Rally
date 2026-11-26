@@ -2437,24 +2437,65 @@ logPausedSim = function(dtReal, dtSim)
   pausedLog.real, pausedLog.sim = 0, 0
 end
 
--- (2026-11-26) The game's own reset (reset_physics: D-pad right, as our recovery is) held off while a single stage
--- runs on its road: it took the car back to its last reset point, off the stage. Back on the road is the reset there.
--- (A full rally blocks it itself, rallyRun.block.) Looked at every frame; the filter is sent only on a change.
-local STAGE_FILTER = 'earthRallyStage'
-local stageBlocked = false
-local function stageResetBlock(on)
-  on = on == true
-  if on == stageBlocked then return end
-  local af = rawget(_G, 'core_input_actionFilter')
-  if not (af and af.setGroup and af.addAction) then stageBlocked = on return end
-  local ok, err = pcall(function()
-    af.setGroup(STAGE_FILTER, { 'reset_physics' })
-    af.addAction(0, STAGE_FILTER, on)
-  end)
-  if not ok then log('E', logTag, 'stage reset block: ' .. tostring(err)) return end
-  stageBlocked = on
+-- (bug sweep A1, 2026-11-26) The game's own reset redirected, not blocked, while a single stage runs on its road
+-- (runner.singleStageLive) or a full rally is under way: that reset took the car back to its last reset point, off
+-- the stage. The game's reset_physics (R, D-pad right on an Xbox pad, a PlayStation pad's or a wheel's reset button)
+-- and the radial menu's reset all call the global resetGameplay (the game's lua/ge/main.lua -> onResetGameplay ->
+-- freeroam: spawn.safeReset). While live that function is wrapped (no API for this: guarded, put back after) and does
+-- our recovery instead (M.backOnRoad): Back on the road on a single stage (the car mended, +5 s on the timed stage),
+-- the rally's recovery key in a rally (rallyRun.recoverKey). Anywhere else the game's reset is its own.
+-- D-pad right is bound to both reset_physics and earthRally_rallyRecover: one press arrives twice in the same frame,
+-- so the second within RESET_SAME_PRESS_S is dropped (M.rallyRecover and the wrap share recoverAt).
+-- The game's trackVehReset hook fires just before resetGameplay with no car id: while live such a call is held one
+-- frame (trackHeard) and dropped when the wrap took the reset, so the press is not charged twice (and in a Realistic
+-- rally not taken as a reset that got past, rallyRun.onRallyReset). Any other (the radial menu's Load, Home) counts.
+M.RESET_SAME_PRESS_S = 0.3
+local resetWrap = nil         -- { orig, fn }
+local resetRedirect = false
+local trackHeard = false
+local recoverAt = -math.huge
+local resetClock = rawget(os, 'clockhp') or os.clock
+local function samePress()
+  local t = resetClock()
+  if t - recoverAt >= 0 and t - recoverAt < M.RESET_SAME_PRESS_S then return true end
+  recoverAt = t
+  return false
 end
-M._stageResetBlocked = function() return stageBlocked end
+local function redirectLive()
+  local okS, single = pcall(runner.singleStageLive)
+  if okS and single == true then return true end
+  local r = rallyRun.active()
+  return r ~= nil and not r.done
+end
+local function gameReset()
+  trackHeard = false
+  if samePress() then return end
+  log('I', logTag, 'the game\'s reset: our recovery instead')
+  M.backOnRoad()
+end
+local function resetWrapSync(on)
+  resetRedirect = on == true
+  local cur = rawget(_G, 'resetGameplay')
+  if not resetRedirect then
+    if resetWrap and cur == resetWrap.fn then rawset(_G, 'resetGameplay', resetWrap.orig) end
+    resetWrap = nil
+    return
+  end
+  -- (wrapped once: something put over ours since is left alone -- ours under it still redirects)
+  if resetWrap or type(cur) ~= 'function' then return end
+  local w = { orig = cur }
+  w.fn = function(playerID, ...)
+    if resetRedirect and not mpOn then
+      local ok, err = pcall(gameReset)
+      if not ok then log('E', logTag, 'game reset: ' .. tostring(err)) end
+      return
+    end
+    return w.orig(playerID, ...)
+  end
+  rawset(_G, 'resetGameplay', w.fn)
+  resetWrap = w
+end
+M._resetRedirected = function() return resetWrap ~= nil and resetRedirect end
 
 ------------------------------------------------------------------------------------------ Select and the map in a rally
 -- (2026-11-26, the owner: "To open the BeamNG Rally menu, what about using select on the controller, but only while
@@ -2587,7 +2628,7 @@ local function mpStop()
   pcall(rallyRun.quit)          -- (Save and quit: the save kept, BeamNG's own recovery back, traffic given back)
   pcall(rallyRun.release)
   pcall(cardInput.reset)        -- (the card's buttons given back to the game)
-  pcall(stageResetBlock, false) -- (the game's own reset given back)
+  pcall(resetWrapSync, false)   -- (the game's own reset given back)
   pcall(mapOff)                 -- (BeamNG.Earth's map key given back, the map's button hidden)
   pcall(runner.abort, true)
   pcall(earth.holdStrips, false)
@@ -2625,7 +2666,9 @@ function M.onUpdate(dtReal, dtSim)
     return
   end
   pcall(rallyRun.update, dtReal, dtSim)
-  do local okS, live = pcall(runner.singleStageLive) pcall(stageResetBlock, okS and live) end
+  pcall(resetWrapSync, redirectLive())
+  -- (a trackVehReset with no game reset after it: counted, as before)
+  if trackHeard then trackHeard = false pcall(runner.onReset, nil) end
   do local okM, errM = pcall(mapStep) if not okM then log('E', logTag, 'map step: ' .. tostring(errM)) end end
   local okP, errP = pcall(stepRallyPrep, dtReal or 0)
   if not okP then log('E', logTag, 'rally prep: ' .. tostring(errP)) end
@@ -2738,13 +2781,18 @@ function M.backOnRoad()
   if mpOn then return false end
   local okR, mine = pcall(rallyRun.recoverKey)
   if okR and mine then return true end
-  -- (a single stage: the car mended as well, as the game's own reset would -- that one is held off, stageResetBlock)
+  -- (a single stage: the car mended as well, as the game's own reset would -- that one comes here too, resetWrapSync)
   local okS, single = pcall(runner.singleStageLive)
   local ok, r = pcall(runner.backOnRoad, { repair = okS and single == true }) return ok and r end
-function M.flipUpright() local ok, r = pcall(runner.flipUpright) return ok and r end
+-- (bug sweep A3: on a rally's road section a flip costs +10 s, rallyRun.onFlip)
+function M.flipUpright()
+  local ok, r = pcall(runner.flipUpright)
+  if ok and r then pcall(rallyRun.onFlip) end
+  return ok and r
+end
 -- (1.7.0, #25) The pad's rally recovery (D-pad right): the rally's recovery key. (2026-11-26) On a single stage too:
--- Back on the road, the car mended; the game's own reset on the same button is held off then (stageResetBlock).
--- Anywhere else it does nothing, and the button is the game's own reset.
+-- Back on the road, the car mended. The game's own reset on the same button does the same then (resetWrapSync):
+-- the one press is acted on once (samePress). Anywhere else it does nothing, and the button is the game's own reset.
 function M.rallyRecover()
   if mpOn then return false end
   -- (a card up: the d-pad is the card's, cardInput)
@@ -2752,9 +2800,13 @@ function M.rallyRecover()
   local r = rallyRun.active()
   if not r or r.done then
     local okS, live = pcall(runner.singleStageLive)
-    if okS and live then return M.backOnRoad() end
+    if okS and live then
+      if samePress() then return true end
+      return M.backOnRoad()
+    end
     return false
   end
+  if samePress() then return true end
   local ok, r = pcall(rallyRun.recoverKey)
   return ok and r
 end
@@ -2766,9 +2818,10 @@ function M.cardRelease(kind) pcall(cardInput.release, kind) end
 function M.cardStick(axis, v, src) local ok, r = pcall(cardInput.stick, axis, v, src) return ok and r end
 function M.cardClick(what) local ok, r = pcall(cardInput.click, what) return ok and r end
 
--- A reset by the player (the game's trackVehReset hook: once a press, a held rewind included): +15 s during the timed
--- stage (setting resetPenalty).
+-- A reset by the player (the game's trackVehReset hook: once a press, a held rewind included): +5 s during the timed
+-- stage (setting resetPenalty). While the game's reset is redirected, one with no car id waits a frame (trackHeard).
 function M.trackVehReset(vid)
+  if vid == nil and resetRedirect then trackHeard = true return end
   pcall(runner.onReset, vid)
 end
 
@@ -2804,6 +2857,10 @@ end
 function M.onClientEndMission()
   pcall(menuPause.releaseAll)   -- (the menu's pause request, if the level went with the page up)
   pcall(endWorldWait)
+  -- (bug sweep A15: a Go to start's wait for the set-down dropped, or its faceStage moves the car in the next level;
+  -- a playtest request too, unless it is the one that asked for the level now loading)
+  facing = nil
+  if playtest and not playtest.levelAsked then playtest = nil end
   if selftest then pcall(selftest.onClientEndMission) end
   if recce.active() then pcall(recce.stop, false) end
   -- An auto recce converts each window through the world's origin, so one still in flight when the level goes
@@ -2817,7 +2874,7 @@ function M.onClientEndMission()
   pcall(rallyRun.quit)          -- (a full rally: left, its save kept, BeamNG's own recovery back)
   pcall(rallyRun.release)
   pcall(cardInput.reset)        -- (the card's buttons given back to the game)
-  pcall(stageResetBlock, false) -- (the game's own reset given back)
+  pcall(resetWrapSync, false)   -- (the game's own reset given back)
   pcall(mapOff)                 -- (BeamNG.Earth's map key given back, the map's button hidden)
   pcall(runner.abort, true)
   pcall(earth.holdStrips, false)
@@ -2840,6 +2897,7 @@ function M.onModDeactivated()
   if fs and fs.fileExists and fs:fileExists(M.OUR_FILE) then return end   -- another mod went: not our business
   log('I', logTag, 'Earth Rally switched off: the run stopped and BeamNG.Earth left as it was')
   pcall(menuPause.releaseAll)   -- (the menu's pause request, if it went with the page up)
+  facing, playtest = nil, nil   -- (bug sweep A15: no Go to start set-down or playtest left waiting)
   if recce.active() then pcall(recce.stop, false) end
   -- An auto recce converts each window through the world's origin, so one still in flight when the level goes
   -- would answer into a world that is not there -- and the page would show a banner for something nothing is
@@ -2852,7 +2910,7 @@ function M.onModDeactivated()
   pcall(rallyRun.quit)          -- (a full rally: left, its save kept, BeamNG's own recovery back)
   pcall(rallyRun.release)
   pcall(cardInput.reset)        -- (the card's buttons given back to the game)
-  pcall(stageResetBlock, false) -- (the game's own reset given back)
+  pcall(resetWrapSync, false)   -- (the game's own reset given back)
   pcall(mapOff)                 -- (BeamNG.Earth's map key given back, the map's button hidden)
   pcall(runner.abort, true)
   pcall(earth.holdStrips, false)
@@ -2871,6 +2929,7 @@ function M.onExtensionUnloaded()
   pcall(online.probeStop)      -- (#77: and the helper look's, if one is under way)
   pcall(stats.unwatchLog)      -- (the game's log function given back)
   pcall(menuPause.releaseAll)   -- (the menu's pause request, if the module goes with the page up: a reload)
+  facing, playtest = nil, nil   -- (bug sweep A15: no Go to start set-down or playtest left waiting)
   if recce.active() then pcall(recce.stop, false) end
   -- An auto recce converts each window through the world's origin, so one still in flight when the level goes
   -- would answer into a world that is not there -- and the page would show a banner for something nothing is
@@ -2883,7 +2942,7 @@ function M.onExtensionUnloaded()
   pcall(rallyRun.quit)          -- (a full rally: left, its save kept, BeamNG's own recovery back)
   pcall(rallyRun.release)
   pcall(cardInput.reset)        -- (the card's buttons given back to the game)
-  pcall(stageResetBlock, false) -- (the game's own reset given back)
+  pcall(resetWrapSync, false)   -- (the game's own reset given back)
   pcall(mapOff)                 -- (BeamNG.Earth's map key given back, the map's button hidden)
   pcall(runner.abort, true)
   pcall(earth.holdStrips, false)

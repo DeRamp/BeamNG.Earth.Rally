@@ -46,9 +46,10 @@ M.FORMAT = 1
 M.FILTER = 'earthRallyRally'
 -- BeamNG's actions that move, reset, repair or swap the car, blocked during a rally (as its career mode blocks them:
 -- career.lua blockInputActions; core/input/actionFilter.lua's groups vehicleTeleporting, vehicleMenues,
--- vehicleSwitching, physicsControls and funStuff, plus reset_physics, which its group leaves out for scenarios).
+-- vehicleSwitching, physicsControls and funStuff). (bug sweep A1) Not reset_physics: during a rally the game's reset
+-- is the rally's recovery (main.lua resetWrapSync), as Backspace and D-pad right are.
 M.BLOCKED = {
-  'reset_physics', 'reset_all_physics', 'recover_vehicle', 'recover_vehicle_alt', 'recover_to_last_road',
+  'reset_all_physics', 'recover_vehicle', 'recover_vehicle_alt', 'recover_to_last_road',
   'reload_vehicle', 'reload_all_vehicles', 'loadHome', 'saveHome', 'dropPlayerAtCamera', 'dropPlayerAtCameraNoReset',
   'vehicle_selector', 'parts_selector', 'vehicledebugMenu', 'switch_previous_vehicle', 'switch_next_vehicle',
   'slower_motion', 'faster_motion', 'toggle_slow_motion',
@@ -57,9 +58,8 @@ M.BLOCKED = {
 }
 -- (notes-rally-loop 3) Casual: the game's recovery (the rewind) stays open, so a broken car can carry on; a rewind on
 -- a stage costs the stage's reset penalty as on Drive stage (runner.onReset, run.casual). The rest as Realistic.
--- (2026-11-26) The game's own reset (reset_physics) is blocked in Casual too: it shares D-pad right with the rally's
--- recovery and took the car back to its last reset point, far off the stage. The rally's recovery mends the car in
--- Casual instead (recoverKey).
+-- (2026-11-26) The game's own reset (reset_physics) does not take the car back to its last reset point, far off the
+-- stage: main.lua redirects it to the rally's recovery, which mends the car in Casual (recoverKey).
 M.CASUAL_OPEN = { recover_vehicle = true, recover_vehicle_alt = true, recover_to_last_road = true }
 function M.blockedFor(mode)
   local out = {}
@@ -936,10 +936,40 @@ end
 -- skip (M.skipTransit): checked in there once the car is in, as if driven in; a teleport that fails is no arrival
 -- then (false, why). Else arrive() -- nothing checked in.
 local driveToStop          -- (below)
+-- (bug sweep A4, as #79 at a stage's start) After a skip's teleport the car is on the stop's raw point, turned as it
+-- was: set down on the road there, facing the way it would have driven in (from where it was toward the stop); with no
+-- road on the map there yet, turned that way where it stands. from: { lat, lon } before the teleport.
+local function faceIntoStop(it, from)
+  if not (from and it.place and it.place.lat) then return end
+  local veh = getPlayerVehicle and getPlayerVehicle(0)
+  if not veh then return end
+  local ok, how = pcall(function()
+    local fx, fy = earth.toGame(from.lat, from.lon, 0)
+    local sx, sy = earth.toGame(it.place.lat, it.place.lon, 0)
+    if not (fx and sx) then return 'no place on the map' end
+    local dir = { x = sx - fx, y = sy - fy, z = 0 }
+    if dir.x * dir.x + dir.y * dir.y < 1 then return 'there already' end
+    local p = veh:getPosition()
+    local spot = props.roadAt(p.x, p.y, dir, runner.TRANSIT_RECOVER_M)
+    if spot then
+      local z = spot.z or p.z
+      runner.placeCar(veh, { x = spot.x, y = spot.y, z = z + runner.RECOVER_UP_M }, { x = spot.dx, y = spot.dy, z = 0 })
+      return 'on the road, facing in'
+    end
+    runner.placeCar(veh, { x = p.x, y = p.y, z = p.z + 0.3 }, dir)
+    return 'turned toward the stop only'
+  end)
+  log('I', logTag, 'rally: set down at ' .. tostring(it.label) .. ': ' .. tostring(ok and how or ('failed: ' .. tostring(how))))
+end
 local function goToStop(skip)
   local it = R and rally.current(R)
   if not it or it.kind == 'stage' then return false end
-  local done = skip and function() skipClock() arrive(true) end or function() arrive() end
+  local from = nil
+  if skip then
+    local okP, pose = pcall(earth.pose)
+    if okP and pose and pose.lat then from = { lat = pose.lat, lon = pose.lon } end
+  end
+  local done = skip and function() faceIntoStop(it, from) skipClock() arrive(true) end or function() arrive() end
   toStop = nil
   runner.disarmApproach('the rally moved on')
   if runner.current() then pcall(runner.abort, true) end
@@ -1602,8 +1632,34 @@ function M.asking()
   return r ~= nil and r.inRally == true and r.rally ~= nil and r.rally.ask ~= nil
 end
 
+-- (bug sweep A3, the owner: as the game's rally mode, gameplay/rally/recoveryClockAdvance.lua) On a road section a
+-- recovery costs TRANSIT_RECOVER_S and a flip upright TRANSIT_FLIP_S, kept with the road penalties (R.road, keys
+-- 'rec<n>': in the rally total, rally.roadPenaltyS). The setting resetPenalty off: free, as on a stage.
+M.TRANSIT_RECOVER_S = 60
+M.TRANSIT_FLIP_S = 10
+-- (on a road section now: to the next stage with none of its run loaded, or to a stop not yet reached)
+local function onRoadSection()
+  if not R or R.done or move or prep or runLive() then return false end
+  local cur = rally.current(R)
+  return cur ~= nil and (cur.kind == 'stage' or (toStop ~= nil and not rally.isServiced(R)))
+end
+local function roadCharge(sec, what)
+  if not (R and sec > 0) or settings.get('resetPenalty') == false then return end
+  R.road = type(R.road) == 'table' and R.road or {}
+  local n = 1
+  while R.road['rec' .. n] do n = n + 1 end
+  R.road['rec' .. n] = { kind = what, penaltyS = sec }
+  log('I', logTag, string.format('rally: %s on the road section: +%d s', what, sec))
+  say('On the road section.', 3, 'warning', string.format('%s: +%d s', what == 'flip' and 'Flip upright' or 'Recovery', sec))
+  pcall(saveLoop)
+end
+-- (main.flipUpright, the car turned back onto its wheels)
+function M.onFlip()
+  if onRoadSection() then roadCharge(M.TRANSIT_FLIP_S, 'flip') end
+end
+
 -- The rally's recovery key (main.backOnRoad). On a transit (no stage loaded, the game's own recovery blocked): in
--- Casual the car put back on the nearest road, free -- road sections are not timed; in Realistic (#69) the Recover?
+-- Casual the car put back on the nearest road (+TRANSIT_RECOVER_S, the car mended); in Realistic (#69) the Recover?
 -- question, as on a stage. During a stage of the rally: below. Returns true when it was the rally's.
 function M.recoverKey()
   if not R or R.done then return false end
@@ -1641,7 +1697,10 @@ function M.recoverKey()
     end
     local ok = runner.recoverToRoad()
     if not ok then say('No road found near the car.', 3, 'warning', 'Recovery')
-    elseif R.mode == 'casual' then M.repair() end      -- (Casual: a car broken on a road section is fixed too)
+    else
+      if R.mode == 'casual' then M.repair() end        -- (Casual: a car broken on a road section is fixed too)
+      if onTransit then roadCharge(M.TRANSIT_RECOVER_S, 'recovery') end
+    end
     return true
   end
   local r = runner.current()

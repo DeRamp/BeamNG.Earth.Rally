@@ -115,7 +115,9 @@ M.ZONE_HOLD_S = 1.5            -- stopped on the start line this long before the
 M.FOLLOW_BACK_M = 150          -- the car's progress looked for this far behind ...
 M.FOLLOW_AHEAD_M = 600         -- ... and this far ahead of where it was along the stage line
 M.ROUTE_REFRESH_S = 5          -- the route arrows planned again this often (BeamNG.Earth's road map changes as you go)
-M.RESET_PENALTY_S = 15         -- each of the game's car resets during the timed stage (setting resetPenalty)
+M.RESET_PENALTY_S = 5          -- each of the game's car resets during the timed stage (setting resetPenalty). (bug sweep
+                               -- A2, the owner: as the game's rally mode, gameplay/rally/recoveryClockAdvance.lua:
+                               -- 5 s a recovery on a special stage, repaired or not; a flip free)
 M.BACK_ON_ROAD_PENALTY_S = 5   -- each Back on the road during the timed stage (the owner, 2026-11-19)
 M.RESET_DEBOUNCE_S = 0.5       -- (one reset can be heard more than once)
 M.RESET_AFTER_MOVE_S = 2       -- (no reset counted this soon after the world's origin moved: not the player's)
@@ -611,7 +613,14 @@ function M.start(event, stage, opts)
   elseif p and geo.metres(p.lat, p.lon, s[1], s[2]) > M.TRAVEL_IF_FARTHER_M then
     if opts and opts.keepDamage then M.keepDamage(true) end
     local tok, twhy = earth.teleport(s[1], s[2], stage.name .. (run.atc and ' ATC' or ' start'))
-    if not tok then M.keepDamage(false) fail('could not go to the start: ' .. tostring(twhy)) return false, twhy end
+    if not tok then
+      -- (bug sweep A16: the origin-move listener and the online board's run token let go too, or they outlive the run)
+      M.keepDamage(false)
+      M.release()
+      run.online = nil
+      fail('could not go to the start: ' .. tostring(twhy))
+      return false, twhy
+    end
     run.teleported = true
   end
   say(stage.name .. ': getting ready', 4, 'info', 'Earth Rally')
@@ -2673,8 +2682,8 @@ function M.backOnRoad(opts)
   return true
 end
 
--- A single stage (not a pass of a full rally) under way on its road: the game's own reset is held off then and
--- Back on the road is the reset (main.lua stageResetBlock).
+-- A single stage (not a pass of a full rally) under way on its road: the game's own reset is Back on the road then,
+-- the car mended (main.lua resetWrapSync).
 function M.singleStageLive()
   return run ~= nil and not run.inRally and run.line ~= nil and (run.state == 'toAtc' or run.state == 'toStart'
     or run.state == 'waitStart' or run.state == 'running' or run.state == 'toStop')
