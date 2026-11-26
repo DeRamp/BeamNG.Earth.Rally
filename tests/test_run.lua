@@ -5327,4 +5327,25 @@ do
   rallyRun.quit = q
 end
 
+-- (D39) Earth Rally's own areas that BeamNG.Earth holds twice: said once, and not again for the same copies
+do
+  local main = require('earthRally/main')
+  local hadAreas = beamngEarth_core._areas
+  beamngEarth_core._areas = { areas = { { name = 'Earth Rally: Stage Road' }, { name = 'Earth Rally: Stage Road' },
+    { name = 'Earth Rally: Orchard' }, { name = 'My own area' }, { name = 'My own area' } } }
+  files[main.DUP_AREAS_FILE] = nil
+  main._dupAreasReset()
+  local n0 = #toasts
+  for _ = 1, 12 do main.onUpdate(0.5, 0.5) end
+  local said = {}
+  for i = n0 + 1, #toasts do said[#said + 1] = toasts[i].msg end
+  T.check(#said == 1 and said[1]:find('Stage Road %(2%)') and not said[1]:find('Orchard') and not said[1]:find('My own'),
+    'D39: our duplicate areas said once (' .. table.concat(said, ' | ') .. ')')
+  main._dupAreasReset()
+  n0 = #toasts
+  for _ = 1, 12 do main.onUpdate(0.5, 0.5) end
+  T.check(#toasts == n0, 'D39: the same copies not said again')
+  beamngEarth_core._areas = hadAreas
+end
+
 T.done('test_run')

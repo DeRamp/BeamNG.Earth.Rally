@@ -247,6 +247,24 @@ function M.areaStatus(id)
   return res
 end
 
+-- (D39) Earth Rally's own saved areas that BeamNG.Earth holds more than one copy of: { { name, count } ... } sorted by
+-- name, {} for none, or nil when the list cannot be read. Ours are the ones named `prefix` .. stage name (main.lua
+-- names them so). Read from BeamNG.Earth's area list broadcast (core._areas: internal, no API for it), tolerantly.
+function M.duplicateAreas(prefix)
+  local c = core()
+  local list = c and type(c._areas) == 'table' and c._areas.areas
+  if type(list) ~= 'table' then return nil end
+  local n = {}
+  for _, a in ipairs(list) do
+    local nm = type(a) == 'table' and a.name
+    if type(nm) == 'string' and nm:sub(1, #prefix) == prefix then n[nm] = (n[nm] or 0) + 1 end
+  end
+  local out = {}
+  for nm, k in pairs(n) do if k > 1 then out[#out + 1] = { name = nm:sub(#prefix + 1), count = k } end end
+  table.sort(out, function(a, b) return a.name < b.name end)
+  return out
+end
+
 -- The world's origin now (lat, lon), or nil.
 function M.anchor()
   local p = M.pose()

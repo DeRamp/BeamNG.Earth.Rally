@@ -958,6 +958,37 @@ local function areaBookStatus(key, name)
 end
 M._areaBookReset = function() areaBook = nil end
 
+-- (D39) Copies of one stage's area made before the area book (1.7.1) stay in BeamNG.Earth's list, each pinned on the
+-- player's disk. The mod cannot delete them (no call for it), so it says so once: once per set of copies, remembered
+-- in the user folder, looked at every DUP_AREAS_EVERY_S until BeamNG.Earth's list has been read this session.
+M.DUP_AREAS_FILE = '/settings/earthRally_areaCopies.json'
+M.DUP_AREAS_EVERY_S = 5
+local dupAreasT, dupAreasDone = 0, false
+local function dupAreasStep(dt)
+  if dupAreasDone then return end
+  dupAreasT = dupAreasT + (dt or 0)
+  if dupAreasT < M.DUP_AREAS_EVERY_S then return end
+  dupAreasT = 0
+  local dups = earth.duplicateAreas('Earth Rally: ')
+  if not dups then return end
+  dupAreasDone = true
+  if #dups == 0 then return end
+  local parts, sig = {}, {}
+  for _, d in ipairs(dups) do
+    parts[#parts + 1] = string.format('%s (%d)', d.name, d.count)
+    sig[#sig + 1] = d.name .. '=' .. d.count
+  end
+  local key = table.concat(sig, ';')
+  local okR, told = pcall(function()
+    return FS:fileExists(M.DUP_AREAS_FILE) and jsonReadFile(M.DUP_AREAS_FILE) or nil
+  end)
+  if okR and type(told) == 'table' and told.told == key then return end
+  runner.say('BeamNG.Earth has more than one download of ' .. table.concat(parts, ', ') ..
+    '. Delete the extra copies in its area list to free disk space.', 15, 'info', 'Earth Rally')
+  pcall(jsonWriteFile, M.DUP_AREAS_FILE, { version = 1, told = key }, true)
+end
+M._dupAreasReset = function() dupAreasT, dupAreasDone = 0, false end
+
 local autoSeqStep     -- (declared here: autoDone drives the sequence on, and is defined above it)
 
 -- (1.7.3, item 7) One line in the log per auto recce with each leg's seconds, so a build can be compared with the
@@ -2661,6 +2692,7 @@ function M.onUpdate(dtReal, dtSim)
     if scanIn <= 0 then scanIn = nil M.scanImports(false) end
   end
   pcall(online.update, dtReal or 0)
+  pcall(dupAreasStep, dtReal or 0)
   pcall(earthMenuFix.update)   -- (ahead of earth.update, which is not pcall'd)
   pcall(menuPause.update)      -- (a pause request held back while BeamNG.Earth held the game)
   pcall(logPausedSim, dtReal or 0, dtSim or 0)
