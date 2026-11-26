@@ -566,7 +566,7 @@ const autoFootR = computed(() => {
 const autoStopLabel = computed(() => (auto.value && auto.value.prepLeft > 1 ? `Stop all ${auto.value.prepLeft}` : "Stop"))
 // (bug sweep 23) Stop while a full rally gets its stages ready holds out the stages with no line: asked first, where it
 // was pressed ('bar', 'row', 'page'). A single stage's Stop stops at once, as before.
-const STOP_ASK = "Stop? Stages with no line are held out of the rally."
+const STOP_ASK = "Stop? Stages not ready yet are left out of the rally."
 const stopAsk = ref(null)
 watch(auto, a => { if (!a || !a.prepLeft) stopAsk.value = null })
 function stopAuto(where) {

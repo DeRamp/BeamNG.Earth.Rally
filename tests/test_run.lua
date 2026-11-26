@@ -3494,6 +3494,9 @@ do
     tostring(line9 and line9.autoLine and line9.autoLine.text) .. ')')
 
   -- (bug sweep 22) an add that timed out, which BeamNG.Earth made all the same: the next press follows it, no second
+  -- (the book emptied first: the fake hands every area the id a9, and one booked for another stage is never taken)
+  main._areaBookReset()
+  files[main.AREA_BOOK_FILE] = nil
   area.addErr = 'timed out'
   local hadAreas = beamngEarth_core.areasState
   local areasNow = {}

@@ -163,7 +163,7 @@
                    as a Stop on each did; Save and quit stays the way to leave the rally -->
               <!-- (bug sweep 23) asked first, as Save and quit and Retire are -->
               <div v-if="prepAsk" class="er-prstop">
-                <div>Stop? Stages with no line are held out of the rally.</div>
+                <div>Stop? Stages not ready yet are left out of the rally.</div>
                 <div class="er-btns">
                   <BngButton v-bng-ui-nav-focus="1" :accent="ACCENTS.main" @click="stopPrep">{{ prepStopLabel() }}</BngButton>
                   <BngButton :accent="ACCENTS.outlined" @click="prepAsk = false">Cancel</BngButton>

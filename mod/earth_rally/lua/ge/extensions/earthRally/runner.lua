@@ -2302,7 +2302,9 @@ local function atBoard(a, p)
   -- (no road point for the boards: the map's own ATC point, which can lie off the road where the car cannot get
   -- within AT_BOARD_M of it: a wider ring round it then)
   local raw = b == nil
-  b = b or ctlGame(a.stage.controls.atc)
+  -- (the stage's ATC as the run takes it: one left out past the start, A10, is no board; its start then is)
+  local atc0 = M.stageAtc(a.stage)
+  b = b or ctlGame(atc0 or a.stage.controls.start)
   if not b then return false end
   local d = math.sqrt((gp.x - b.x) ^ 2 + (gp.y - b.y) ^ 2)
   a.boardM = d

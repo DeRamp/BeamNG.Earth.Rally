@@ -250,14 +250,16 @@ end
 -- (bug sweep 22) The newest saved area called `name` (BeamNG.Earth cuts names to 60 characters), as areaStatus
 -- gives it, or nil. For an add that timed out: BeamNG.Earth may have made it all the same, and its area list is the
 -- truth. Read from core's broadcast list (what api.areaStatus reads), guarded.
-function M.areaNamed(name)
+-- (skip: ids not to take, a set: those the area book holds for other stages of the same name)
+function M.areaNamed(name, skip)
   if type(name) ~= 'string' or not M.hasAreaRoute() then return nil end
   local c = core()
   local ok, st = pcall(function() return c and c.areasState and c.areasState() end)
   if not (ok and type(st) == 'table' and type(st.areas) == 'table') then return nil end
   local want, id = name:sub(1, 60), nil
   for _, a in ipairs(st.areas) do
-    if type(a) == 'table' and type(a.id) == 'string' and type(a.name) == 'string' and a.name:sub(1, 60) == want then
+    if type(a) == 'table' and type(a.id) == 'string' and type(a.name) == 'string' and a.name:sub(1, 60) == want
+      and not (type(skip) == 'table' and skip[a.id]) then
       id = a.id
     end
   end

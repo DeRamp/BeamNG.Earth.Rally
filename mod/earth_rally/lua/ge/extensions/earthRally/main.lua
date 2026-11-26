@@ -948,6 +948,23 @@ local function areaBookPut(key, id, name, timedOut)
     log('W', logTag, 'auto recce: could not save the area list: ' .. tostring(ret))
   end
 end
+-- (bug sweep 22) The ids the book holds under other keys: a stage of the same name in another rally has its own area,
+-- never taken for this one's.
+local function bookedElsewhere(key)
+  local out = {}
+  for k, b in pairs(areaBookLoad()) do
+    if k ~= key and type(b) == 'table' and type(b.id) == 'string' then out[b.id] = true end
+  end
+  return out
+end
+-- (D39) How many keys the book holds each name under: a name booked twice is two stages, not copies.
+local function bookedNames()
+  local out = {}
+  for _, b in pairs(areaBookLoad()) do
+    if type(b) == 'table' and type(b.name) == 'string' then out[b.name] = (out[b.name] or 0) + 1 end
+  end
+  return out
+end
 -- The status of the area booked for `key`, when BeamNG.Earth still has it; else nil. Matched on the id (BeamNG.Earth
 -- never hands one out twice) and the name we booked it under (a stage renamed is a different corridor) -- not on the
 -- name BeamNG.Earth shows, which it cuts to 60 characters.
@@ -958,7 +975,7 @@ local function areaBookStatus(key, name)
   if type(b) ~= 'table' or b.name ~= name then return nil end
   if type(b.id) ~= 'string' then
     if not b.timedOut then return nil end
-    local a = earth.areaNamed(name)
+    local a = earth.areaNamed(name, bookedElsewhere(key))
     if a and type(a.id) == 'string' then
       areaBookPut(key, a.id, name)
       log('I', logTag, string.format('auto recce: %s: the add that timed out was made after all (%s)', name, a.id))
@@ -972,7 +989,7 @@ end
 local function addAnswer(key, name, r)
   if type(r) == 'table' and r.ok == true and type(r.id) == 'string' then return r end
   if type(r) == 'table' and r.error == 'timed out' then
-    local a = earth.areaNamed(name)
+    local a = earth.areaNamed(name, bookedElsewhere(key))
     if a and type(a.id) == 'string' then
       log('I', logTag, string.format('auto recce: %s: the add timed out, but BeamNG.Earth has the area (%s)', name, a.id))
       return { ok = true, id = a.id }
@@ -999,10 +1016,15 @@ local function dupAreasStep(dt)
   dupAreasDone = true
   if #dups == 0 then return end
   local parts, sig = {}, {}
+  local okB, booked = pcall(bookedNames)
   for _, d in ipairs(dups) do
-    parts[#parts + 1] = string.format('%s (%d)', d.name, d.count)
-    sig[#sig + 1] = d.name .. '=' .. d.count
+    -- (a name the book holds for more stages than BeamNG.Earth has copies: separate stages, not copies)
+    if not (okB and (booked['Earth Rally: ' .. d.name] or 0) >= d.count) then
+      parts[#parts + 1] = string.format('%s (%d)', d.name, d.count)
+      sig[#sig + 1] = d.name .. '=' .. d.count
+    end
   end
+  if #parts == 0 then return end
   local key = table.concat(sig, ';')
   local okR, told = pcall(function()
     return FS:fileExists(M.DUP_AREAS_FILE) and jsonReadFile(M.DUP_AREAS_FILE) or nil
@@ -2533,6 +2555,7 @@ end
 M.RESET_SAME_PRESS_S = 0.3
 local resetWrap = nil         -- { orig, fn }
 local resetRedirect = false
+local resetWrapSaid = false
 local trackHeard = false
 local recoverAt = -math.huge
 local resetClock = rawget(os, 'clockhp') or os.clock
@@ -2566,7 +2589,14 @@ local function resetWrapSync(on)
     return
   end
   -- (wrapped once: something put over ours since is left alone -- ours under it still redirects)
-  if resetWrap or type(cur) ~= 'function' then return end
+  if resetWrap then return end
+  if type(cur) ~= 'function' then
+    if not resetWrapSaid then
+      resetWrapSaid = true
+      log('W', logTag, "the game's resetGameplay is not there: its reset cannot be redirected to ours")
+    end
+    return
+  end
   local w = { orig = cur }
   w.fn = function(playerID, ...)
     if resetRedirect and not mpOn then
@@ -2819,6 +2849,19 @@ function M.onUpdate(dtReal, dtSim)
       local fok, placed, how
       if facing.atc then fok, placed, how = pcall(runner.faceAtc, facing.stage, nil, facing.eventId)
       else fok, placed, how = pcall(runner.faceStage, facing.stage, facing.eventId) end
+      -- (no road map at the ATC yet: on the matched file's ATC road point, else turned toward the start, as a rally's
+      --  skipped transit lands; Run stage sets the car down properly later)
+      local ctl = facing.atc and not (fok and placed) and facing.stage.controls
+      if ctl and ctl.atc then
+        local okR, onRoad = pcall(events.controlOnRoad, facing.eventId, facing.stage.id, 'atc', ctl.atc)
+        if okR and onRoad then fok, placed, how = pcall(runner.faceAtcFrom, facing.stage, onRoad) end
+        local st = ctl.start or (facing.stage.line and facing.stage.line[1]
+          and { lat = facing.stage.line[1][1], lon = facing.stage.line[1][2] })
+        if not (fok and placed) and st then
+          fok, placed = pcall(runner.turnToward, st.lat, st.lon)
+          how = 'turned toward the start'
+        end
+      end
       log('I', logTag, 'Go to start: the car set down (' .. tostring(fok and placed and how or 'not moved') .. ')')
       if message == 'Waiting for the world to load...' then message = nil end
       facing = nil

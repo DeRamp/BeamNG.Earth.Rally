@@ -499,7 +499,7 @@ end
 function M._submit(run, key, resent)
   M.request('submit', { run = run }, function(r)
     -- (sent again: the first went through after all, only its answer was lost)
-    if resent and not r.ok and r.status == 409 then r = { ok = true, status = 'ok', error = nil, resentTaken = true } end
+    if resent and not r.ok and r.status == 409 and tostring(r.error or ''):find('sent already', 1, true) then r = { ok = true, status = 'ok', error = nil, resentTaken = true } end
     if (r.offline or r.timedOut) and not r.queued and #unsent < 20 then
       unsent[#unsent + 1] = { run = run, key = key }
       if r.timedOut then resentAt = clock end

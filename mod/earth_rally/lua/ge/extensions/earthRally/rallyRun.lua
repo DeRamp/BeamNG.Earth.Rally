@@ -1071,7 +1071,7 @@ local function goToStageStart(it, skip)
     if landed and stage then  -- (not after a teleport that failed: the car left where the player has it)
       local kind = select(3, runner.arrivalPoint(stage))
       local fok, placed, how
-      if kind == 'ATC' then fok, placed, how = pcall(runner.faceAtc, stage, runner.SKIP_BEFORE_ATC_M)
+      if kind == 'ATC' then fok, placed, how = pcall(runner.faceAtc, stage, runner.SKIP_BEFORE_ATC_M, R.eventId)
       else fok, placed, how = pcall(runner.faceStage, stage, R.eventId) end
       -- (the road map is often not in yet just after a teleport: then on the matched file's ATC road point, turned
       -- along its road, as the auto recce's landing does)
