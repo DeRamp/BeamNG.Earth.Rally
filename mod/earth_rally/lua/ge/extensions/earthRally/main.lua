@@ -2935,6 +2935,7 @@ function M.onExtensionUnloaded()
   pcall(mapOff)                 -- (BeamNG.Earth's map key given back, the map's button hidden)
   pcall(runner.abort, true)
   pcall(earth.holdStrips, false)
+  pcall(earthMenuFix.unwrap)    -- (BeamNG.Earth's setUiState given back)
   pcall(earth.reset)
 end
 
