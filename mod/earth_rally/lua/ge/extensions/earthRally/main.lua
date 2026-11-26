@@ -41,7 +41,7 @@ loadScreen.moving = function() return runner.originMoving() or earth.rebasing() 
 local M = {}
 local logTag = 'earthRally'
 local logPausedSim         -- (below, by onUpdate)
-M.VERSION = '1.10.4-alpha'
+M.VERSION = '1.10.4-alpha+bugsweep'
 M.ROUTE = 'earthRally'            -- the menu page's route (ui/ui-vue/mods/earthRally/index.js)
 M.STREAM_FLOOR_S = 1             -- the HUD's streams sent when what they show changes, and at least this often
 M.STREAM_GAP_S = 0.1              -- ... the stock stream at most this often outside waitStart / running
@@ -2550,6 +2550,9 @@ local function redirectLive()
 end
 local function gameReset()
   trackHeard = false
+  -- (a card up: its buttons are the card's and the game's reset_physics is off, cardInput.BLOCKED; the radial menu's
+  --  reset still gets here, and is taken as nothing, as rallyRecover does)
+  if cardInput.active() then return end
   if samePress() then return end
   log('I', logTag, 'the game\'s reset: our recovery instead')
   M.backOnRoad()

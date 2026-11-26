@@ -247,7 +247,7 @@ function M.clearStrayWorld()
   local sw = package.loaded['earthRally/stageWeather']
   if sw and sw.isOn() then return false end
   local okS, set = pcall(earth.sceneSet)
-  if not (okS and set) then return false end
+  if not (okS and set) then pcall(earth.dropSceneWraps) return false end
   pcall(earth.clearScene)
   world, worldDue, worldFailed = nil, false, false
   log('I', logTag, "rally: BeamNG.Earth's clock or weather left set with no rally running: given back")

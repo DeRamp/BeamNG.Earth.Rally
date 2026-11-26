@@ -78,6 +78,10 @@ local function wrap(ourRoute)
   local c = package.loaded['beamngEarth/credits']
   if type(c) ~= 'table' or type(c.setUiState) ~= 'function' then return end
   if wrapped and wrapped.c == c and c.setUiState == wrapped.w then return end
+  -- (ours from before a reload of this module, kept on BeamNG.Earth's table: given back first, never wrapped twice)
+  local old = c.earthRallyUiState
+  if type(old) == 'table' and c.setUiState == old.w then c.setUiState = old.orig end
+  c.earthRallyUiState = nil
   local orig = c.setUiState
   local w
   w = function(toState, ...)
@@ -86,11 +90,13 @@ local function wrap(ourRoute)
   end
   c.setUiState = w
   wrapped = { c = c, orig = orig, w = w }
+  c.earthRallyUiState = wrapped
 end
 function M.unwrap()
   local x = wrapped
   wrapped = nil
   if x and x.c.setUiState == x.w then x.c.setUiState = x.orig end
+  if x and x.c.earthRallyUiState == x then x.c.earthRallyUiState = nil end
 end
 
 function M.uiState(toState, ourRoute)

@@ -679,6 +679,13 @@ local function unwrapOnWeather(wx)
   wx.earthRallyOnWeather = nil
 end
 
+-- Our wrappers on sky.sync and weather.onWeather taken off, with no scene of ours to give back (a stray one left by a
+-- crash or a reload is given back by clearScene, which takes them off too).
+function M.dropSceneWraps()
+  unwrapSync(sky())
+  unwrapOnWeather(weather())
+end
+
 -- Both hooks there? true, or false and what is missing.
 function M.hasSceneHooks()
   local sk, wx = sky(), weather()
