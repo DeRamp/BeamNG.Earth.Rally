@@ -383,4 +383,25 @@ do
     and menu.mediaUrl('/x.png', 'abc') == '/x.png?v=abc', 'media: cache-busted with the pack\'s fingerprint')
 end
 
+-- (E44) a season left from an import before its pack had ids (orphan "-2" files): its rounds are no pack's any more,
+-- so they are hidden (events.folderCheck, #50), and a season with no round shown is not listed: the season once
+do
+  files['/earthRally/seasons/ns.json'] = { format = 1, id = 'ns', name = 'New Season', rounds = { 'nr' } }
+  files['/earthRally/seasons/ns-2.json'] = { format = 1, id = 'ns-2', name = 'New Season', rounds = { 'nr-2' } }
+  files['/earthRally/events/nr.json'] = { format = 1, id = 'nr', name = 'New Rally', stages = { stage('n1', 'Nut', 3) },
+    season = { id = 'ns', name = 'New Season', round = 1 }, pack = { file = 'P.zip' } }
+  files['/earthRally/events/nr-2.json'] = { format = 1, id = 'nr-2', name = 'New Rally', stages = { stage('n1', 'Nut', 3) },
+    season = { id = 'ns-2', name = 'New Season', round = 1 }, pack = { file = 'P.zip' } }
+  files[events.IMPORT_INDEX] = { files = {}, packs = { ['P.zip'] = { eventIds = { 'nr' } } } }
+  events.forget()
+  events.list(true)
+  local n, loose = 0, 0
+  local h = menu.home()
+  for _, c in ipairs(h.seasons) do if c.name == 'New Season' then n = n + 1 end end
+  for _, c in ipairs(h.rallies) do if c.name == 'New Rally' then loose = loose + 1 end end
+  T.check(n == 1 and loose == 0, 'E44: an orphan "-2" season and its rounds: not listed (' .. n .. ' season(s), ' ..
+    loose .. ' loose)')
+  files[events.IMPORT_INDEX] = nil
+end
+
 T.done('test_menu_rally_files')
