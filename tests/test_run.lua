@@ -2532,6 +2532,8 @@ end
 -- recce lands (test7: an ATC 8 m off the road, 600 m before the start)
 do
   local main = require('earthRally/main')
+  -- (the world's origin first: the road below is built in its frame, and a test before this one can leave it moved)
+  anchor = { lat = 47.0, lon = -123.0 }
   local x0, y0 = toGame(full[1][1], full[1][2], 0)
   local nodes, prev = {}, nil
   for k = -100, 100 do
@@ -2544,7 +2546,6 @@ do
   events.list(true)
   runner.abort(true)
   local atc = files['/earthRally/events/test7.json'].stages[1].controls.atc
-  anchor = { lat = 47.0, lon = -123.0 }
   car.lat, car.lon, car.speed = full[1][1] - 0.02, full[1][2], 0
   local tp
   local tp0 = beamngEarth_api.teleport
