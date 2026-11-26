@@ -484,8 +484,12 @@ function M.build(run, ctx)
   ours.hints = M.hintsFor(s, { rally = run.inRally })
   show.hints = ours.hints and not ctx.preview and true or nil
 
-  -- a menu is up: ours draws nothing (the stock apps are the game's own business)
-  if ctx.uiHidden then ours.show = {} end
+  -- a menu is up: ours draws nothing, and the stock stage apps step aside with it (E48: they drew over the menu where
+  -- ours had gone). Its state is kept, so they come back as they were when the menu closes.
+  if ctx.uiHidden then
+    ours.show = {}
+    rl.showStageApps = false
+  end
   if ctx.noRallyLoop then return nil, ours end
   if rl.activeState == 'inactive' then
     return { activeState = 'inactive', showStageApps = false }, ours

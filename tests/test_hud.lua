@@ -185,7 +185,8 @@ do
   rl, ours = hud.build(run('running', { clock = 60, along = 1500, offRoute = true }),
     { now = 38700, road = 'Maryhill Loops Road', uiHidden = true })
   T.check(next(ours.show) == nil, 'a menu up: our HUD shows nothing')
-  T.check(rl ~= nil and rl.showStageApps == true, '... the stock apps are left to the game')
+  T.check(rl ~= nil and rl.showStageApps == false and rl.activeState == 'stageActive',
+    'E48: ... and the stock stage apps step aside, their state kept')
 
   -- on the stage
   rl, ours = hud.build(run('running', { clock = 0.4, along = 31 }), { now = 38610.4 })
