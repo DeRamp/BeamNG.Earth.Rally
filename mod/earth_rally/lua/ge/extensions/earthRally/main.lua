@@ -941,8 +941,8 @@ local function areaBookLoad()
   areaBook = (ok and type(t) == 'table' and type(t.areas) == 'table') and t.areas or {}
   return areaBook
 end
-local function areaBookPut(key, id, name)
-  areaBookLoad()[key] = { id = id, name = name }
+local function areaBookPut(key, id, name, timedOut)
+  areaBookLoad()[key] = { id = id, name = name, timedOut = timedOut or nil }
   local ok, ret = pcall(jsonWriteFile, M.AREA_BOOK_FILE, { version = 1, areas = areaBook }, true)
   if not ok or ret == false then
     log('W', logTag, 'auto recce: could not save the area list: ' .. tostring(ret))
@@ -951,10 +951,35 @@ end
 -- The status of the area booked for `key`, when BeamNG.Earth still has it; else nil. Matched on the id (BeamNG.Earth
 -- never hands one out twice) and the name we booked it under (a stage renamed is a different corridor) -- not on the
 -- name BeamNG.Earth shows, which it cuts to 60 characters.
+-- (bug sweep 22) An add that timed out is booked with no id (timedOut): BeamNG.Earth may have made it all the same,
+-- so before adding again its area list is looked in for one of that name, and that one followed.
 local function areaBookStatus(key, name)
   local b = areaBookLoad()[key]
-  if type(b) ~= 'table' or type(b.id) ~= 'string' or b.name ~= name then return nil end
+  if type(b) ~= 'table' or b.name ~= name then return nil end
+  if type(b.id) ~= 'string' then
+    if not b.timedOut then return nil end
+    local a = earth.areaNamed(name)
+    if a and type(a.id) == 'string' then
+      areaBookPut(key, a.id, name)
+      log('I', logTag, string.format('auto recce: %s: the add that timed out was made after all (%s)', name, a.id))
+    end
+    return a
+  end
   return earth.areaStatus(b.id)
+end
+-- (bug sweep 22) An add's answer: { ok, id } when BeamNG.Earth took it; one that timed out, the area of that name if
+-- BeamNG.Earth made it all the same (booked), else the answer as it is and the book marked to look again.
+local function addAnswer(key, name, r)
+  if type(r) == 'table' and r.ok == true and type(r.id) == 'string' then return r end
+  if type(r) == 'table' and r.error == 'timed out' then
+    local a = earth.areaNamed(name)
+    if a and type(a.id) == 'string' then
+      log('I', logTag, string.format('auto recce: %s: the add timed out, but BeamNG.Earth has the area (%s)', name, a.id))
+      return { ok = true, id = a.id }
+    end
+    areaBookPut(key, nil, name, true)
+  end
+  return r
 end
 M._areaBookReset = function() areaBook = nil end
 
@@ -1195,7 +1220,7 @@ autoSeqStep = function(what, arg)
     return true
 
   elseif what == 'added' then
-    local r = arg
+    local r = addAnswer(autoKey(sq.ev.id, sq.stage.id), 'Earth Rally: ' .. sq.stage.name, arg)
     if type(r) ~= 'table' or r.ok ~= true or type(r.id) ~= 'string' then
       -- the refusal worth surfacing rather than working around: the saved areas' share of the cache is full, the
       -- disk has no room, or (BeamNG.Earth before 1.10) all ten slots are taken. The player's to act on. The stage
@@ -2293,6 +2318,7 @@ local function queueAdd(q, e)
   local key = autoKey(q.eventId, e.stage.id)
   e.adding = true
   local ok, why = earth.areaAdd(autoRecce.corridor(e.stage.line), name, function(r)
+    r = addAnswer(key, name, r)
     local took = type(r) == 'table' and r.ok == true and type(r.id) == 'string'
     -- (booked whatever became of the rally since: the area is in the player's list now, and the next press or the
     --  next rally must follow it rather than add another)

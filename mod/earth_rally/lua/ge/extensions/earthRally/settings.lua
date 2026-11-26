@@ -44,6 +44,9 @@ M.SCHEMA = {
   -- (notes-rally-loop 2) traffic the rally started (Traffic On, none running): BeamNG.Earth's traffic choice before
   -- it ('on' / 'off'; 'none': the game's own traffic), so a Lua reload mid-rally still takes it away; false: none started
   rallyTrafficSpawned = { default = false, options = { { false }, { 'on' }, { 'off' }, { 'none' } } },
+  -- (bug sweep 18) the player's sky and weather from before a rally's (earthAdapter.setScene), so a full Lua reload
+  -- mid-rally cannot give back the rally's hour as theirs; false: none kept
+  sceneKept = { default = false, check = function(v) return v == false or type(v) == 'table' end },
   -- (plan G) the stage page's Weather pick (stageWeather.lua), the same on every stage until changed
   stageWeather = { default = 'current', options = { { 'current' }, { 'rallyday' }, { 'clear' }, { 'cloudy' }, { 'rain' },
     { 'storm' }, { 'snow' }, { 'fog' } } },
