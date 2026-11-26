@@ -835,7 +835,8 @@ local function stepBuild()
     end
     local at = junctions.placeInOrder(run.line, run.cum, pts, M.LANDMARK_OFF_M)
     for k, lm in ipairs(list) do
-      if at[k] then
+      -- (F52: the junction a stage starts off, behind its start board, is taped but not called)
+      if at[k] and (lm.type == 'overBridge' or at[k].along >= run.startM) then
         local item = { s = at[k].along, type = lm.type }
         -- (a bridge's far end: the stretch whose heights are the valley's; on the line after its start)
         local ex, ey = nil, nil

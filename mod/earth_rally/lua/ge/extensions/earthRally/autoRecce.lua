@@ -585,28 +585,46 @@ end
 -- 'turn' (the stage turns there), 'straight' (on past a side road) or 'fork' (side 'left' / 'right', the way the
 -- stage keeps). tools/auto_recce.py's landmarks(), its bridge half left out (M.BRIDGES_NOT_AVAILABLE); the rule for
 -- one junction is junctions.judge, shared with the live road map's finder.
+-- (F52, GitHub #78) The organisers' line mostly begins at the start board, and a stage often starts right where it
+-- turns off another road: that junction is then the line's first point, or a few metres before it, and the test
+-- above (a node on the line, not at its first point) never saw it -- the first junction had no tape. A node within
+-- START_JUNCTION_M of the first point, at it or behind it (no more than START_JUNCTION_SIDE_M to the side of the
+-- line's first stretch carried back), is the stage's first junction, at along 0, the stage taken as coming in
+-- straight on.
+M.START_JUNCTION_M = 10.0
+M.START_JUNCTION_SIDE_M = 3.0
 function M.junctions(gr, res, resAlong, flags)
   local out = {}
   if gr.edges == 0 or #res < 3 then return out end
   local nearLine = segGrid(res, 25.0)
+  local look = math.max(1, floor(M.JUNCTION_LOOK_M / M.OUT_STEP_M))
+  local r1, rf = res[1], res[math.min(#res, 1 + look)]
+  local fx, fy = rf.x - r1.x, rf.y - r1.y
+  local fl = math.sqrt(fx * fx + fy * fy)
   -- nodes with three or more roads, on the line itself (not merely near one of its points)
   local cand = {}
   for n, nbrs in pairs(gr.nbr) do
     local deg = 0
     for _ in pairs(nbrs) do deg = deg + 1 end
     if deg >= 3 then
-      local d, k = nearLine(gr.xy[n], M.ON_LINE_M)
+      local p = gr.xy[n]
+      local d, k = nearLine(p, M.ON_LINE_M)
       -- (flags[k] ~= 1, not `not flags[k]`: the flag is 0 or 1 as the file carries it, and 0 is true in Lua -- the
       --  Python's `if flags[k]: continue` does not port across as it stands, and written that way this rejected
       --  every junction on every stage)
       if d and k and flags[k] ~= 1 and k > 1 and k < #res then
         cand[#cand + 1] = { s = resAlong[k], n = n, k = k }
+      elseif flags[1] ~= 1 and fl > 1e-6 and dist(p, r1) <= M.START_JUNCTION_M then
+        local ax = ((p.x - r1.x) * fx + (p.y - r1.y) * fy) / fl
+        local side = math.abs((p.x - r1.x) * fy - (p.y - r1.y) * fx) / fl
+        if ax <= M.ON_LINE_M and side <= M.START_JUNCTION_SIDE_M then
+          cand[#cand + 1] = { s = 0, n = n, k = 1, start = true }
+        end
       end
     end
   end
   table.sort(cand, function(p, q) if p.s ~= q.s then return p.s < q.s end return p.n < q.n end)
   local last = -huge
-  local look = math.max(1, floor(M.JUNCTION_LOOK_M / M.OUT_STEP_M))
   for _, c in ipairs(cand) do
     if c.s - last >= M.JUNCTION_GAP_M then
       local p = gr.xy[c.n]
@@ -614,6 +632,7 @@ function M.junctions(gr, res, resAlong, flags)
       local b = res[math.min(#res, c.k + look)]
       local wIn = { x = p.x - a.x, y = p.y - a.y }
       local wOut = { x = b.x - p.x, y = b.y - p.y }
+      if c.start then wIn = { x = fx, y = fy } end      -- (nothing of the line before it: straight on)
       local ways = {}
       for m in pairs(gr.nbr[c.n]) do
         local way, len, halfW = M.branch(gr, c.n, m)

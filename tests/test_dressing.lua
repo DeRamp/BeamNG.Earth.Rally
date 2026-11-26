@@ -1162,5 +1162,9 @@ do
   zoned.atc, zoned.stop = { x = 0, y = -500 }, { x = 0, y = 20000 }
   T.check(taped(D.plan(zoned)) == '300,500,2000,8300,8700', 'controls past the line ends: to its ends (' ..
     taped(D.plan(zoned)) .. ')')
+  -- (F52) the junction a stage starts off, just behind its start board, with no ATC: taped
+  local first = { line = S, startM = 1000, finishM = 8000, junctions = { turn(990), turn(950), turn(2000) } }
+  T.check(taped(D.plan(first)) == '990,2000', 'F52: a junction 10 m before the start taped with no ATC (' ..
+    taped(D.plan(first)) .. ')')
 end
 T.done('test_dressing')
