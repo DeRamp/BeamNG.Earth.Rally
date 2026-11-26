@@ -364,11 +364,25 @@ T.check(not r.jumpStart, 'no jump start')
 local driven = 0
 for i = 11, #full, 25 do
   car.lat, car.lon = full[i][1], full[i][2]
+  local shiftNow = false
   if i > 1500 and not r.shiftDone then
+    r.preShift = { manager = manager, pos = manager.notebook.pacenotes.sorted[2].pacenoteWaypoints[1].pos,
+                   anchor = { lat = anchor.lat, lon = anchor.lon } }
     moveAnchor(car.lat, car.lon, 'rebase')
     r.shiftDone = true
+    shiftNow = true
   end
   frames(1, 1.0)
+  if shiftNow then
+    -- (#65) the co-driver's notes rebuilt in the new frame, picked up from the car, still on
+    local pre = r.preShift
+    local q = manager.notebook.pacenotes.sorted[2].pacenoteWaypoints[1].pos
+    local ox, oy = toGame(pre.anchor.lat, pre.anchor.lon)
+    T.check(manager ~= pre.manager and r.checks.notesRebuilt == 1 and manager.notesOn == true,
+      'a world shift mid-stage: the notes loaded again, still on (' .. tostring(r.checks.notesRebuilt) .. ')')
+    T.check(math.abs((q[1] - pre.pos[1]) - ox) < 0.5 and math.abs((q[2] - pre.pos[2]) - oy) < 0.5,
+      'and a note is where it was on the ground, in the new frame')
+  end
   driven = driven + 1
   if runner.state() ~= 'running' then break end
 end
@@ -965,6 +979,14 @@ do
   end
   T.check(countdown, 'the start clock fed its countdown while the car waits (its picture-in-picture view)')
   T.check(runner.state() == 'running', 'GO')
+  -- (J65) after GO: the launch fed at once, then every START_CLOCK_FEED_S (the clock counts on by itself), not each frame
+  hooks = {}
+  frames(1, 0.02)
+  local launched = hooks[1] and hooks[1].activeState == 'stageActive' and hooks[1].countdownData and
+    hooks[1].countdownData.state == 'launched'
+  frames(49, 0.02)       -- (1 s of 50 fps frames)
+  T.check(launched and #hooks >= 2 and #hooks <= 3, 'after GO the start clock fed its launch, then twice a second (' ..
+    #hooks .. ' feeds in 50 frames)')
   runner.abort(true)
   T.check(not loaded.gameplay_rallyStartClock, 'the start clock unloaded with the run')
   -- again, driving past the ATC to the start: missed, +60 s

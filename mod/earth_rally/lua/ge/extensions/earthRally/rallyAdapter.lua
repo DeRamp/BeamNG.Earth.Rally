@@ -38,6 +38,8 @@ function M.load(id, dir)
     return geom.catmullRomFree(spline, minNumDivisions, nil, nil)
   end
   M.openingM = nil           -- (the stage's own, set after the load: M.setOpening)
+  M.openingStr = nil
+  M.notesAreOn = nil
   local ok, res, why = pcall(r.loadMission, id, dir, nil, nil, { owner = 'external' })
   zSnap.conformSplineGeometry = original
   if not ok then return false, tostring(res) end
@@ -92,6 +94,7 @@ end
 -- The stage's pacenotes called or not (the co-driver's own lines, such as the countdown, are not held back): off from
 -- the load until GO, as the game's own rally countdown does, so nothing is called on the way to the start.
 function M.notesOn(on)
+  M.notesAreOn = on and true or false
   local rm = M.manager()
   -- (#65: said in the log, so a stage with no notes heard shows whether they were ever switched on)
   if rm and rm.setPacenoteProcessingEnabled then
@@ -148,6 +151,23 @@ function M.speaks()
   return out, style, ladder
 end
 
+-- (#65) The stage loaded again from `dir` after a world shift (BeamNG.Earth moved the origin under the loaded notes:
+-- their positions are game coordinates, so the co-driver would wait for the car at the old ones and go quiet). The
+-- runner has rewritten `dir` from its line in the new frame; this loads it in place of the old one and picks up where
+-- the car is (resyncAfterTeleport: the route found again from the car, as after a reset), with the notes on or off as
+-- they were and the same opening distance. The old engine's calls on screen and queued are cleared first.
+function M.reload(id, dir, openingM)
+  local wasOn = M.notesAreOn
+  local old = M.manager()
+  if old and old.resetPacenoteRuntime then pcall(old.resetPacenoteRuntime, old) end
+  local ok, why = M.load(id, dir)
+  if not ok then return false, why end
+  M.openingM = openingM
+  M.resync()
+  if wasOn ~= nil then M.notesOn(wasOn) end
+  return true
+end
+
 -- Stage the co-driver for a fresh run (after the car was put at the start line).
 function M.resync()
   local rm = M.manager()
@@ -172,6 +192,7 @@ M.openingM = nil
 -- m: the metres from the start line to the first note's corner start (stageWriter's built.openingM), or nil: none.
 function M.setOpening(m)
   M.openingM = m
+  M.openingStr = nil
   return M.applyOpening()
 end
 
@@ -187,6 +208,11 @@ function M.applyOpening()
   if not ok or type(pn) ~= 'table' or type(pn.setNoteFieldBefore) ~= 'function' or
      type(pn.getNoteFieldBefore) ~= 'function' then
     return false
+  end
+  -- (J65: set already and still there -- the usual case at GO and on a resync: the compositor not asked again)
+  if M.openingStr then
+    local okB0, cur0 = pcall(pn.getNoteFieldBefore, pn)
+    if okB0 and cur0 == M.openingStr then return true end
   end
   -- (the voice's own distance rules, as autofill reads them: its text compositor's style)
   local rules = nil
@@ -212,7 +238,7 @@ function M.applyOpening()
   end
   local okB, cur = pcall(pn.getNoteFieldBefore, pn)
   if okB and cur == M.BLOCKER then return false end
-  if okB and cur == str then return true end
+  if okB and cur == str then M.openingStr = str return true end
   local okW, err = pcall(function()
     pn:setNoteFieldBefore(str, m)
     -- (the words and audio the queue plays are compiled once and cached: compiled again with the distance)
@@ -224,6 +250,7 @@ function M.applyOpening()
     return false
   end
   log('I', logTag, string.format('co-driver: the first call opens with "%s" (%.0f m to its corner)', str, m))
+  M.openingStr = str
   return true
 end
 

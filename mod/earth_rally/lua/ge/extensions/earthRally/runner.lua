@@ -344,8 +344,9 @@ M.STAGE_LAYOUT = 'earthRallyStage'
 -- The game state's layout now (core_gamestate), or nil.
 local function stateLayout()
   local gs = rawget(_G, 'core_gamestate')
-  local ok, cur = pcall(function() return gs and gs.getGameState and gs.getGameState() end)
-  return ok and cur and cur.appLayout or nil
+  if not (gs and gs.getGameState) then return nil end
+  local ok, cur = pcall(gs.getGameState)     -- (J65: no closure made each second)
+  return ok and type(cur) == 'table' and cur.appLayout or nil
 end
 
 -- Pure: a line on the layout the UI has on screen, from the game state's layout name and the game's current layout
@@ -635,16 +636,19 @@ local function worldShifted()
   return true
 end
 
--- The world's origin moved (earthAdapter): our line follows; the co-driver's does not (yet).
+-- The world's origin moved (earthAdapter): our line follows, and the co-driver's notes are rebuilt (#65, M.update,
+-- once BeamNG.Earth's move is over).
+M.NOTES_STALE_STATES = { place = true, toAtc = true, toStart = true, waitStart = true, running = true, toStop = true }
 function M._moved(info)
   if not run then return end
   if run.state == 'running' or run.state == 'waitStart' or run.state == 'toStart' or run.state == 'toAtc' then
     run.checks.shifts = run.checks.shifts + 1
     run.shiftedAtNote = run.checks.notesCalled
-    log('W', logTag, string.format('the world shifted during the run (%s, %s): the co-driver keeps its old positions',
+    log('W', logTag, string.format('the world shifted during the run (%s, %s): the co-driver notes are rebuilt',
       tostring(info.purpose), tostring(info.source)))
   end
   if run.line then project() end
+  if run.built and run.buildIn and M.NOTES_STALE_STATES[run.state] then run.notesStale = true end
   -- (put down again where they belong, in the new frame; seen here, so the trackers between runs do not do it again)
   props.dropLeft()
   props.reset()
@@ -805,6 +809,36 @@ function M.bridgeEnd(line, cum, s, p)
   return s2
 end
 
+-- The stage's notebook built from run.line (game coordinates now) and run.buildIn.
+local function buildNotes()
+  local b = run.buildIn
+  return writer.build(run.line, { startM = run.startM, finishM = run.finishM, name = run.stage.name,
+    mute = b.mute, landmarks = b.landmarks, speaks = b.speaks, ladder = b.ladder,
+    -- (#47: the notes on past the finish to the stop control)
+    stop = run.stopCtl and (function() local x, y = earth.toGame(run.stopCtl.lat, run.stopCtl.lon, 0)
+      return x and { x = x, y = y } or nil end)() or nil,
+    quatFn = function(x, y, z) local q = quatFromDir(vec3(x, y, z), vec3(0, 0, 1)) return q.x, q.y, q.z, q.w end })
+end
+
+-- (#65) The co-driver's notes put down again after a world shift: their positions are game coordinates of the frame
+-- they were loaded in, so after BeamNG.Earth moves the origin the co-driver waits for the car where the notes no
+-- longer are and goes quiet. Built again from the line (which project() has moved into the new frame, as the HUD's
+-- progress and the props are) and loaded in place of the old ones, picked up from where the car is.
+local function rebuildNotes()
+  run.notesStale = nil
+  local okB, built = pcall(buildNotes)
+  if not okB then
+    log('E', logTag, 'co-driver: could not rebuild the notes after the world shift: ' .. tostring(built))
+    return
+  end
+  local okW, werr = pcall(writer.write, run.dir, built)
+  if not okW then log('E', logTag, 'co-driver: could not write the rebuilt notes: ' .. tostring(werr)) return end
+  run.built = built
+  local ok, why = rallyA.reload(run.id, run.dir, built.openingM)
+  run.checks.notesRebuilt = (run.checks.notesRebuilt or 0) + (ok and 1 or 0)
+  log(ok and 'I' or 'E', logTag, 'co-driver: notes rebuilt after the world shift' .. (ok and '' or (': ' .. tostring(why))))
+end
+
 local function stepBuild()
   if run.oldRebase then earth.setRebaseDistance(M.MAX_REBASE_M) end
   if not project() then fail('could not put the stage into game coordinates') return end
@@ -850,12 +884,9 @@ local function stepBuild()
   local okS, speaks, style, ladder = pcall(rallyA.speaks)
   if not okS then speaks, style, ladder = nil, nil, nil end
   run.checks.voiceStyle = style or 'not known (every call written)'
-  local okB, built = pcall(writer.build, run.line, { startM = run.startM, finishM = run.finishM, name = run.stage.name,
-    mute = mute, landmarks = lms, speaks = speaks, ladder = ladder,
-    -- (#47: the notes on past the finish to the stop control)
-    stop = run.stopCtl and (function() local x, y = earth.toGame(run.stopCtl.lat, run.stopCtl.lon, 0)
-      return x and { x = x, y = y } or nil end)() or nil,
-    quatFn = function(x, y, z) local q = quatFromDir(vec3(x, y, z), vec3(0, 0, 1)) return q.x, q.y, q.z, q.w end })
+  -- (kept for a rebuild after a world shift, #65: the voice is locked for the run, and these are distances along)
+  run.buildIn = { mute = mute, landmarks = lms, speaks = speaks, ladder = ladder }
+  local okB, built = pcall(buildNotes)
   if not okB then fail('could not build the stage: ' .. tostring(built)) return end
   writer.write(run.dir, built)
   run.built = built
@@ -907,6 +938,7 @@ end
 -- The game's start clock fed as its own rally modes feed it (gameplay_rallyStartClock.onRallyDataUpdated): the rally
 -- clock, the seconds to the start, and 'countdown' while the car waits on the line (its picture-in-picture view).
 M.CLOCK_EXT = 'gameplay_rallyStartClock'
+M.START_CLOCK_FEED_S = 0.5      -- (after GO: the start clock fed this often, J65)
 local function feedStartClock()
   if not (run and run.clockBase and extensions and extensions.hook and rawget(_G, M.CLOCK_EXT)) then return end
   local now = M.clock()
@@ -1754,20 +1786,29 @@ local function drawStartLine()
   local s = run.state
   if not (s == 'toAtc' or s == 'toStart' or s == 'waitStart' or (s == 'running' and (run.clock or 0) < 10)) then return end
   local p = carPos()
-  local sp, dir = geo.pointAt(run.line, run.cum, run.startM)
-  if not (p and sp) or (p.x - sp.x) ^ 2 + (p.y - sp.y) ^ 2 > M.START_LINE_SHOW_M ^ 2 then return end
+  -- (J65: the line's ends worked out once per stage line -- a world shift gives a new run.line -- not every frame)
+  local c = run.startLineAt
+  if not (c and c.line == run.line and c.startM == run.startM) then
+    local sp, dir = geo.pointAt(run.line, run.cum, run.startM)
+    if not sp then return end
+    c = { line = run.line, startM = run.startM, sp = sp, dir = dir }
+    run.startLineAt = c
+  end
+  local sp, dir = c.sp, c.dir
+  if not p or (p.x - sp.x) ^ 2 + (p.y - sp.y) ^ 2 > M.START_LINE_SHOW_M ^ 2 then return end
   if not run.startHalf then
     local road = props.roadAt(sp.x, sp.y, dir)
     run.startHalf = road and road.half or 3.5
   end
-  local h = run.startHalf
-  local rx, ry = dir.y, -dir.x
-  local z = (sp.z or p.z) + 0.04
+  if not c.a then
+    local h = run.startHalf
+    local rx, ry = dir.y, -dir.x
+    local z = (sp.z or p.z) + 0.04
+    c.a, c.b = vec3(sp.x - rx * h, sp.y - ry * h, z), vec3(sp.x + rx * h, sp.y + ry * h, z)
+    c.size = Point2F(0.03, 0.45)
+  end
   lineColor = lineColor or ColorF(1, 1, 1, 0.95)
-  local ok = pcall(function()
-    debugDrawer:drawSquarePrism(vec3(sp.x - rx * h, sp.y - ry * h, z), vec3(sp.x + rx * h, sp.y + ry * h, z),
-      Point2F(0.03, 0.45), Point2F(0.03, 0.45), lineColor)
-  end)
+  local ok = pcall(debugDrawer.drawSquarePrism, debugDrawer, c.a, c.b, c.size, c.size, lineColor)
   if not ok then run.noStartLine = true end
 end
 M._drawStartLine = drawStartLine
@@ -2330,8 +2371,15 @@ function M.update(dtReal, dtSim)
       run.clockExtOwned = rawget(_G, M.CLOCK_EXT) ~= nil
     end
   end
-  if s == 'toAtc' or s == 'toStart' or s == 'waitStart' or (s == 'running' and (run.clock or 0) < 8) then
+  -- (J65: after GO the clock counts on by itself -- rallyStartClock.onPreRender adds the sim time to the last time fed
+  --  -- so it is fed the launch and then once every START_CLOCK_FEED_S, not every frame)
+  if s == 'toAtc' or s == 'toStart' or s == 'waitStart' then
     feedStartClock()
+    run.clockFedAt = nil
+  elseif s == 'running' and (run.clock or 0) < 8 and
+         (not run.clockFedAt or (run.realT or 0) - run.clockFedAt >= M.START_CLOCK_FEED_S) then
+    feedStartClock()
+    run.clockFedAt = run.realT or 0
   end
   -- the stage layout held while the run has it on: a car reloaded (Ctrl+R) or replaced mid-stage put the game's own
   -- layout back, and the progress bar, the finish time and the results card were gone (in game, 2026-11-13)
@@ -2369,6 +2417,7 @@ function M.update(dtReal, dtSim)
     run.tidyIn = run.tidyIn - (dtReal or 0)
     if run.tidyIn <= 0 then run.tidyIn = nil tidy(run.resultsOpen, true) end
   end
+  if run.notesStale and M.NOTES_STALE_STATES[s] and not earth.rebasing() then pcall(rebuildNotes) end
   if s == 'travel' then stepTravel(dtReal)
   elseif s == 'anchor' then stepAnchor(dtReal)
   elseif s == 'build' then stepBuild()
