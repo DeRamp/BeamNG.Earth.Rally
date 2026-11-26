@@ -1171,6 +1171,15 @@ do
     runner.current().checks.atcSetDown == 'driven there', 'driven to the ATC: left where it is')
   runner.abort(true)
 
+  -- (D36) the same spot, but where faceAtcFrom set the car down on a matched road point: ours, so set down
+  car.lat, car.lon = before[1], before[2]
+  runner._atcRoadPlaced({ stageId = ev7.stages[1].id, lat = car.lat, lon = car.lon })
+  runner.start(ev7, ev7.stages[1])
+  frames(80)
+  T.check(runner.current().state == 'toAtc' and runner.current().checks.atcSetDown ~= 'driven there'
+    and runner._atcRoadPlaced() == nil, 'D36: left on a matched ATC road point by the auto recce: set down before the board')
+  runner.abort(true)
+
   -- landed ON the ATC point (where the auto recce's teleport puts the car): set down 40 m before the board, never
   -- taken for "driven there" -- the other half of the auto recce landing at the ATC rather than the start
   car.lat, car.lon, car.speed = alat, alon, 0
@@ -3685,9 +3694,15 @@ do
   car.lat, car.lon = ctl.roadLat + 0.0001, ctl.roadLon + 0.0001
   local far = { roadLat = ctl.roadLat, roadLon = ctl.roadLon, deg = 180, offM = 20,
     lat = ctl.roadLat, lon = ctl.roadLon + 20 / (mLat * math.cos(math.rad(ctl.roadLat))) }
-  local la0 = car.lat
-  T.check(runner.faceAtcFrom(stg, far) == false and car.lat == la0,
-    'faceAtcFrom: a road point 20 m from the board is not used: the car is not moved')
+  runner._atcRoadPlaced(false)
+  local okF = runner.faceAtcFrom(stg, far)
+  T.check(okF and geo_m(car.lat, car.lon, far.roadLat, far.roadLon) < 1,
+    'faceAtcFrom (D36): a road point 20 m from the board is used too')
+  local w = runner._atcRoadPlaced()
+  T.check(w and w.stageId == 'fa', 'and remembered, so Run stage does not take it for parked by the player')
+  runner._atcRoadPlaced(false)
+  runner.faceAtcFrom(stg, ctl)
+  T.check(runner._atcRoadPlaced() == nil, 'a road point at the board is not remembered')
   runner.placeCar = hadPlace
   car.lat = ctl.roadLat + 0.01
   T.check(runner.faceAtcFrom(stg, ctl) == false, 'faceAtcFrom: a car driven away from the ATC is not moved')
