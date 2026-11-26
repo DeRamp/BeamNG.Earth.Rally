@@ -247,6 +247,23 @@ function M.areaStatus(id)
   return res
 end
 
+-- (bug sweep 22) The newest saved area called `name` (BeamNG.Earth cuts names to 60 characters), as areaStatus
+-- gives it, or nil. For an add that timed out: BeamNG.Earth may have made it all the same, and its area list is the
+-- truth. Read from core's broadcast list (what api.areaStatus reads), guarded.
+function M.areaNamed(name)
+  if type(name) ~= 'string' or not M.hasAreaRoute() then return nil end
+  local c = core()
+  local ok, st = pcall(function() return c and c.areasState and c.areasState() end)
+  if not (ok and type(st) == 'table' and type(st.areas) == 'table') then return nil end
+  local want, id = name:sub(1, 60), nil
+  for _, a in ipairs(st.areas) do
+    if type(a) == 'table' and type(a.id) == 'string' and type(a.name) == 'string' and a.name:sub(1, 60) == want then
+      id = a.id
+    end
+  end
+  return id and M.areaStatus(id) or nil
+end
+
 -- The world's origin now (lat, lon), or nil.
 function M.anchor()
   local p = M.pose()

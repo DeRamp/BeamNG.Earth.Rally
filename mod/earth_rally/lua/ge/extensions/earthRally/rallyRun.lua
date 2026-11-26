@@ -1368,6 +1368,9 @@ end
 -- Back to the rally saved for it, at its last service (or its start). Returns ok, why.
 function M.resume(id)
   if R and not R.done and R.eventId ~= id then return false, 'another rally is under way: leave it first' end
+  -- (bug sweep 21) over itself while its stages are got ready: a second prep would replace this one while main.lua's
+  -- auto recce runs on for the old (two at once). That one goes on; Stop ends it.
+  if R and not R.done and prep then return false, 'the stages are being got ready' end
   skipFor = nil
   local t = M.readFile(id)
   if not t.current then return false, 'there is no rally saved for this one' end

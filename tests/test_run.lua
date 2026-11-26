@@ -2987,7 +2987,7 @@ do
   beamngEarth_api.areaAdd = function(pts, opts, cb)
     area.adds = area.adds + 1
     area.lastName, area.addOpts = opts.name, opts
-    cb(area.addOk and { ok = true, id = 'a9' } or { ok = false, error = 'the saved areas are full' })
+    cb(area.addOk and { ok = true, id = 'a9' } or { ok = false, error = area.addErr or 'the saved areas are full' })
     return true
   end
   beamngEarth_api.areaStatus = function(id)
@@ -3231,7 +3231,34 @@ do
   T.check(line9 and line9.autoLine and tostring(line9.autoLine.text):find('saved areas are full'),
     'the app own reason reaches the stage page, because only the player can act on it (' ..
     tostring(line9 and line9.autoLine and line9.autoLine.text) .. ')')
-  area.addOk = true
+
+  -- (bug sweep 22) an add that timed out, which BeamNG.Earth made all the same: the next press follows it, no second
+  area.addErr = 'timed out'
+  local hadAreas = beamngEarth_core.areasState
+  local areasNow = {}
+  beamngEarth_core.areasState = function() return { areas = areasNow } end
+  main.uiAction('autoRecce', 'seq', 'n4')
+  main.uiAction('autoRecceDownload')
+  local addsTimed = area.adds
+  T.check(main.uiState().auto == nil, 'add timed out, no area listed: treated as refused, the sequence ends')
+  areasNow = { { id = 'a9', name = area.lastName } }
+  area.addOk, area.addErr = true, nil
+  main.uiAction('autoRecce', 'seq', 'n4')
+  main.uiAction('autoRecceDownload')
+  T.check(area.adds == addsTimed and main.uiState().auto and main.uiState().auto.phase == 'downloading',
+    'add timed out, then listed: the next Download follows it, nothing added twice (' .. area.adds - addsTimed .. ')')
+  main.uiAction('autoRecceStop')
+  -- ... and listed at once: taken there and then
+  main._areaBookReset()
+  files[main.AREA_BOOK_FILE] = nil
+  area.addOk, area.addErr = false, 'timed out'
+  main.uiAction('autoRecce', 'seq', 'n4')
+  main.uiAction('autoRecceDownload')
+  T.check(main.uiState().auto and main.uiState().auto.phase == 'downloading',
+    'add timed out but the area is in the list: downloading it, not refused')
+  main.uiAction('autoRecceStop')
+  beamngEarth_core.areasState = hadAreas
+  area.addOk, area.addErr = true, nil
 
   -- ------------------------------------------------------------ without the capability: exactly 1.3.0
   beamngEarth_api.has = function(n)
@@ -4494,6 +4521,10 @@ do
     local pr = rallyRun.preparing()
     T.check(pr and #pr.list == 2, 'stop all: two stages to get ready (' .. tostring(pr and #pr.list) .. ')')
     T.check(main.uiState().auto == nil or main.uiState().auto.prepLeft == 2, 'stop all: two left')
+    -- (bug sweep 21) Continue on itself while it gets ready: refused, the prep under way kept
+    local okRs, whyRs = rallyRun.resume('test72b')
+    T.check(not okRs and tostring(whyRs):find('got ready', 1, true) and rallyRun.preparing() == pr,
+      'prep: continued over itself refused, the same prep kept (' .. tostring(whyRs) .. ')')
     local r = main.uiAction('autoRecceStop')
     T.check(r.ok and not r.rallyEnded and r.message:find('2 stages with no line held out', 1, true),
       'stop all: one press stops both, and says they are held out (' .. tostring(r.message) .. ')')
