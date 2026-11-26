@@ -1002,7 +1002,8 @@ local function armTransit()
   -- (#42: armed at the flying finish, the stage's own arrows to its stop control clear the GPS: set again once that
   -- run has let them go, M.update)
   tg.set, tg.again = setGps, not runLive()
-  if (not tg.via or tg.via.straight) and kind == 'ATC' then tg.lookVia = { stage = stage, lat = lat, lon = lon, kind = kind, tries = 0 } end
+  -- (bug sweep 17: a start control with no ATC looked for too, not only an ATC)
+  if not tg.via or tg.via.straight then tg.lookVia = { stage = stage, lat = lat, lon = lon, kind = kind, tries = 0 } end
   transitGps = tg
   local ok = runner.armApproach(ev, stage, { sticky = true, title = title, rally = true,
     startOpts = { rally = true, ssLabel = it.ss, keepDamage = true, casual = R.mode == 'casual' },
@@ -1104,6 +1105,9 @@ M.APPROACH_VIA_LOOK_M = 1500      -- (the road map round the ATC looked at from 
 M.APPROACH_VIA_ON_ROAD_M = 4      -- (the walked point still this close to a road running the same way)
 M.APPROACH_VIA_TRIES = 20         -- (looked for at most this many times on the way in: M.update)
 M.APPROACH_VIA_EVERY_S = 2         -- (one look this often: the road map round the ATC comes in as the car nears it)
+M.APPROACH_VIA_NEAR_M = 120        -- (... looked for down to this close: the official BeamNG.Earth's road map is only
+                                   --  the roads near the car, so 300 m out could be too soon to find it. The point is
+                                   --  30-60 m before the ATC: further out than this, the car is not past it yet)
 M.APPROACH_STRAIGHT_M = 60         -- (no road map yet: a point this far back on the line from the start through the ATC)
 M.APPROACH_STRAIGHT_DEG = 25       -- (... only where the stage's first 50 m run within this of the ATC-to-start way)
 
@@ -1752,7 +1756,8 @@ function M.update(dt, dtSim)
         local lv = transitGps.lookVia
         local due = lv and (lv.nextT or 0) <= (transitGps.clock or 0)
         transitGps.clock = (transitGps.clock or 0) + M.ARRIVE_POLL_S
-        if lv and due and far and ap and ap.distM and ap.distM <= M.APPROACH_VIA_LOOK_M then
+        local near = ap and ap.distM and ap.distM <= M.APPROACH_VIA_NEAR_M
+        if lv and due and not near and ap and ap.distM and ap.distM <= M.APPROACH_VIA_LOOK_M then
           -- (a look every APPROACH_VIA_EVERY_S once inside the radius, at most APPROACH_VIA_TRIES: the road map round
           -- the ATC comes in as the car nears it, and the walk along it is not free)
           lv.tries = (lv.tries or 0) + 1
@@ -1768,7 +1773,7 @@ function M.update(dt, dtSim)
             log('I', logTag, 'rally: no road-map approach point for ' .. tostring(cur.ss) .. (transitGps.via
               and ': the GPS kept through the point on the line before its time control' or ': the GPS goes straight in'))
           end
-        elseif lv and not far then
+        elseif lv and near then
           transitGps.lookVia = nil
         end
         if far and (not transitGps.again or earth.gps() == nil) then

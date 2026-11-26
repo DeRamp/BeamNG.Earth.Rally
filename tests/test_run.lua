@@ -4576,6 +4576,14 @@ do
     if via then vx, vy = toGame(via.lat, via.lon) end
     T.check(via and math.abs(vx - ax) < 0.5 and math.abs(vy - (ay - 60)) < 0.5,
       'approach point: 60 m before the ATC on its own road (#70)')
+    -- (bug sweep 17) a start with no ATC: the point before the start, the way the stage's line runs (looked for on
+    -- the way in too, M.update's lookVia, now for a start as well as an ATC)
+    local stgS = { line = { { aLat, aLon }, { toGeo(ax, ay + 60) }, { sLat, sLon } } }
+    local viaS = rallyRun.approachVia(stgS, aLat, aLon, 'start')
+    local sx, sy = 0, 0
+    if viaS then sx, sy = toGame(viaS.lat, viaS.lon) end
+    T.check(viaS and math.abs(sx - ax) < 0.5 and math.abs(sy - (ay - 60)) < 0.5,
+      'approach point: a start with no ATC, 60 m before it on its road (' .. tostring(sx) .. ', ' .. tostring(sy) .. ')')
     -- the road into the ATC turns in from the east 20 m before it: no point rather than one on another road
     nodes = road({ { ax + 200, ay - 20 }, { ax + 100, ay - 20 }, { ax, ay - 20 }, { ax, ay }, { ax, ay + 100 } })
     props.mapChanged()
