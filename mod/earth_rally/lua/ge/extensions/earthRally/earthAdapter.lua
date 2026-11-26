@@ -517,13 +517,131 @@ end
 -- beamngEarth_weather.setPreset(name), with our own entry in its PRESETS table. Neither switches the player's sky or
 -- weather setting to Manual, saves anything or shows a toast; nil gives back the player's own. Not modding API: a
 -- BeamNG.Earth update can rename them, so each is checked, and without them the rally keeps the player's sky and
--- weather (one log line). The clock sets the hour, not the date (the sun is today's at that hour).
+-- weather (one log line). The clock hook sets the hour, not the date: the rally's date is written on the sky's
+-- TimeOfDay after each of its syncs (wrapSync, bug sweep 19), and while ours is on the real weather reports that come
+-- in are kept for the give-back (wrapOnWeather, bug sweep 20). (I64) Every call into these hooks is guarded: a hook
+-- renamed or broken by an update gives up quietly (one log line per hook), never an error.
 M.SCENE_PRESET = 'earthrally'   -- (weather.presetMsg looks names up lower-cased)
 
 local function sky() return rawget(_G, 'beamngEarth_sky') end
 local function weather() return rawget(_G, 'beamngEarth_weather') end
 -- (ours: the clock table BeamNG.Earth keeps, marked earthRally = true -- the mark survives a Lua reload of the mod)
 local function ours(c) return type(c) == 'table' and c.earthRally == true end
+
+-- (I64) One log line per hook that failed.
+local hookSaid = {}
+local function hookFail(name, err)
+  if hookSaid[name] then return end
+  hookSaid[name] = true
+  local lg = rawget(_G, 'log')
+  if lg then lg('W', 'earthRally', "BeamNG.Earth's " .. tostring(name) .. ' failed (' .. tostring(err) .. ')') end
+end
+-- t[name](...) guarded: ok, a, b (ok false: missing or it errored, logged once).
+local function hook(t, name, ...)
+  local f = type(t) == 'table' and t[name] or nil
+  if type(f) ~= 'function' then hookFail(name, 'missing') return false end
+  local ok, a, b = pcall(f, ...)
+  if not ok then hookFail(name, a) return false end
+  return true, a, b
+end
+local function presets(wx) return type(wx) == 'table' and type(wx.PRESETS) == 'table' and wx.PRESETS or nil end
+local function presetNow(wx)
+  if not (type(wx) == 'table' and type(wx.preset) == 'function') then return nil end
+  local ok, p = pcall(wx.preset)
+  return ok and p or nil
+end
+
+-- (bug sweep 18) The player's sky and weather from before the rally, also kept in our settings file (hidden key
+-- sceneKept): a full game Lua reload clears BeamNG.Earth's clock table and PRESETS entry, and what the sky then shows
+-- is the rally's hour, which must not come back as the player's own. Cleared when ours is given back.
+local function settingsMod()
+  local ok, s = pcall(require, 'earthRally/settings')
+  return ok and type(s) == 'table' and s or nil
+end
+local function keptGet()
+  local s = settingsMod()
+  local ok, v = pcall(function() return s and s.get('sceneKept') end)
+  if not (ok and type(v) == 'table') then return {} end
+  local out = {}
+  for k, x in pairs(v) do out[k] = x end
+  return out
+end
+local function keptSet(v)
+  local s = settingsMod()
+  if s then pcall(s.set, 'sceneKept', (type(v) == 'table' and next(v)) and v or false) end
+end
+-- A new rally: nothing kept from one before (a crash's).
+function M.forgetScene()
+  local s = settingsMod()
+  local ok, v = pcall(function() return s and s.get('sceneKept') end)
+  if ok and v then keptSet(false) end
+end
+
+-- (bug sweep 19) The rally's date on the sky. BeamNG.Earth's sky.sync (run every 30 s, and once just after
+-- setServerClock) writes today's date on the TimeOfDay; our wrapper writes the rally's date and zone offset right after
+-- it, in the same call, so no frame shows today's sun. Only while the clock set is ours and carries earthRallyDate.
+local function rallyDate(sk)
+  local okC, c = pcall(sk.serverClock)
+  local d = okC and ours(c) and c.earthRallyDate or nil
+  if type(d) ~= 'table' or not (tonumber(d.year) and tonumber(d.month) and tonumber(d.day)) then return false end
+  local st = rawget(_G, 'scenetree')
+  if not (st and st.findClassObjects and st.findObject) then return false end
+  local names = st.findClassObjects('TimeOfDay')
+  local tod = names and names[1] and st.findObject(names[1])
+  if not tod then return false end
+  tod.year, tod.month, tod.day = tonumber(d.year), tonumber(d.month), tonumber(d.day)
+  if tonumber(d.utcOffset) then tod.utcOffset = tonumber(d.utcOffset) end
+  return true
+end
+local function wrapSync(sk)
+  if type(sk) ~= 'table' or type(sk.sync) ~= 'function' then hookFail('sky.sync', 'missing') return false end
+  local w = sk.earthRallySync
+  if type(w) == 'table' and sk.sync == w.wrap then return true end
+  local orig = sk.sync
+  local wrap
+  wrap = function(...)
+    local r = orig(...)
+    local ok, err = pcall(rallyDate, sk)
+    if not ok then hookFail('sky.sync date', err) end
+    return r
+  end
+  sk.earthRallySync, sk.sync = { orig = orig, wrap = wrap }, wrap
+  return true
+end
+local function unwrapSync(sk)
+  local w = type(sk) == 'table' and sk.earthRallySync or nil
+  if type(w) ~= 'table' then return end
+  if sk.sync == w.wrap then sk.sync = w.orig end
+  sk.earthRallySync = nil
+end
+
+-- (bug sweep 20) While our preset is on, BeamNG.Earth drops the real weather reports (weather.onWeather keeps a
+-- message only with no preset), so the one handed back at the end would be the one from when ours went on. Wrapped:
+-- each real report that comes in is kept on our entry as earthRallyReal, then passed on as before.
+local function wrapOnWeather(wx)
+  if type(wx) ~= 'table' or type(wx.onWeather) ~= 'function' then return false end
+  local w = wx.earthRallyOnWeather
+  if type(w) == 'table' and wx.onWeather == w.wrap then return true end
+  local orig = wx.onWeather
+  local wrap
+  wrap = function(msg, ...)
+    pcall(function()
+      if type(msg) == 'table' and msg.preset == nil and msg.earthRallyReal == nil and wx.preset() == M.SCENE_PRESET then
+        local e = wx.PRESETS[M.SCENE_PRESET]
+        if type(e) == 'table' then e.earthRallyReal = msg end
+      end
+    end)
+    return orig(msg, ...)
+  end
+  wx.earthRallyOnWeather, wx.onWeather = { orig = orig, wrap = wrap }, wrap
+  return true
+end
+local function unwrapOnWeather(wx)
+  local w = type(wx) == 'table' and wx.earthRallyOnWeather or nil
+  if type(w) ~= 'table' then return end
+  if wx.onWeather == w.wrap then wx.onWeather = w.orig end
+  wx.earthRallyOnWeather = nil
+end
 
 -- Both hooks there? true, or false and what is missing.
 function M.hasSceneHooks()
@@ -637,55 +755,98 @@ local function modeBack(x, m, tod, env)
   end
 end
 
--- scene = { hours (local, 0-24) }; msg = the stage's stored weather (BeamNG.Earth's weather message) or nil (the
--- player's own weather). Returns true when set, else false and why. Leaves a clock or weather someone else set alone.
+-- scene = { hours (local, 0-24), date = { year, month, day, utcOffset (hours) } (the rally's day, bug sweep 19) };
+-- msg = the stage's stored weather (BeamNG.Earth's weather message) or nil (the player's own weather). Returns true
+-- when set, else false and why. Leaves a clock or weather someone else set alone.
+-- (bug sweep 18) The player putting BeamNG.Earth's time in Manual while ours is set (its sky's onEnvironmentChanged
+-- never switches by itself while a server clock is set, so only the player does): their time is kept for the rest of
+-- the rally (the clock not set, the sky not put back in Real) and left as they set it at the end. Back in Real: ours
+-- again.
 function M.setScene(scene, msg)
   local ok, why = M.hasSceneHooks()
   if not ok then return false, why end
   if M.sceneTaken() then return false, 'a server clock or weather is set' end
   local sk, wx = sky(), weather()
   local hours = type(scene) == 'table' and tonumber(scene.hours) or nil
+  local st = keptGet()
+  local stDirty = false
   if hours then
-    -- (the player's sky mode, and in Manual their time of day, from before ours: kept from the last set while ours)
-    local okO, old = pcall(sk.serverClock)
-    local prevMode, prevTod
-    if okO and ours(old) then prevMode, prevTod = old.earthRallyMode, old.earthRallyTod
+    -- (the player's sky mode, and in Manual their time of day, from before ours: kept from the last set while ours,
+    -- else from our settings file after a full Lua reload, else read now)
+    local okO, old = hook(sk, 'serverClock')
+    local mode = modeOf(sk)
+    if okO and ours(old) and mode and mode ~= 'real' then
+      -- (the player took the clock: their Manual time stays, now and at the end)
+      if old.earthRallyMode ~= mode or old.earthRallyTod ~= nil then
+        old.earthRallyMode, old.earthRallyTod, old.earthRallyPlayer = mode, nil, true
+        st.sky, st.skyMode, st.skyTod, st.skyPlayer, stDirty = true, mode, nil, true, true
+      end
+    elseif not (okO and ours(old)) and st.skyPlayer and mode and mode ~= 'real' then
+      -- (the same after a full Lua reload: still in their Manual)
     else
-      prevMode = modeOf(sk)
-      if prevMode and prevMode ~= 'real' then prevTod = envTod() end
+      local prevMode, prevTod
+      if (okO and ours(old) and old.earthRallyPlayer) or (not (okO and ours(old)) and st.skyPlayer) then
+        -- (the player put it back in Real after taking it: Real is theirs at the end)
+        prevMode, prevTod = 'real', nil
+        st.sky, st.skyMode, st.skyTod, stDirty = true, 'real', nil, true
+      elseif okO and ours(old) then prevMode, prevTod = old.earthRallyMode, old.earthRallyTod
+      elseif st.sky then prevMode, prevTod = st.skyMode, st.skyTod
+      else
+        prevMode = mode
+        if prevMode and prevMode ~= 'real' then prevTod = envTod() end
+        st.sky, st.skyMode, st.skyTod, stDirty = true, prevMode, prevTod, true
+      end
+      if st.skyPlayer then st.skyPlayer, stDirty = nil, true end
+      local okC, c = hook(sk, 'setServerClock', { hours = hours % 24, speed = 1, epoch = os.time() })
+      if not (okC and type(c) == 'table') then
+        if stDirty then keptSet(st) end
+        return false, 'setServerClock: ' .. tostring(c)
+      end
+      c.earthRally, c.earthRallyMode, c.earthRallyTod = true, prevMode, prevTod
+      local d = type(scene.date) == 'table' and scene.date or nil
+      c.earthRallyDate = d and { year = d.year, month = d.month, day = d.day, utcOffset = d.utcOffset } or nil
+      if c.earthRallyDate then wrapSync(sk) end
+      toReal(sk)
     end
-    local okC, c = pcall(sk.setServerClock, { hours = hours % 24, speed = 1, epoch = os.time() })
-    if not (okC and type(c) == 'table') then return false, 'setServerClock: ' .. tostring(c) end
-    c.earthRally, c.earthRallyMode, c.earthRallyTod = true, prevMode, prevTod
-    toReal(sk)
   end
+  local P = presets(wx)
   if type(msg) == 'table' then
     local real = realOf(wx)
-    local okP0, p0 = pcall(wx.preset)
-    local old = wx.PRESETS[M.SCENE_PRESET]
-    local kept = okP0 and p0 == M.SCENE_PRESET and type(old) == 'table'
-    local prevMode = kept and old.earthRallyMode or modeOf(wx)
-    local prevEnv
-    if kept then prevEnv = old.earthRallyEnv elseif prevMode and prevMode ~= 'real' then prevEnv = envWx() end
+    local p0 = presetNow(wx)
+    local old = P[M.SCENE_PRESET]
+    local kept = p0 == M.SCENE_PRESET and type(old) == 'table'
+    local prevMode, prevEnv
+    if kept then prevMode, prevEnv = old.earthRallyMode, old.earthRallyEnv
+    elseif st.wx then prevMode, prevEnv = st.wxMode, st.wxEnv
+    else
+      prevMode = modeOf(wx)
+      if prevMode and prevMode ~= 'real' then prevEnv = envWx() end
+      st.wx, st.wxMode, st.wxEnv, stDirty = true, prevMode, prevEnv, true
+    end
     local p = {}
     for k, v in pairs(msg) do
       if k ~= 'earthRallyReal' and k ~= 'earthRallyMode' and k ~= 'earthRallyEnv' then p[k] = v end
     end
     p.earthRallyReal, p.earthRallyMode, p.earthRallyEnv = real, prevMode, prevEnv
-    wx.PRESETS[M.SCENE_PRESET] = p
-    local okP, set = pcall(wx.setPreset, M.SCENE_PRESET)
+    P[M.SCENE_PRESET] = p
+    local okP, set = hook(wx, 'setPreset', M.SCENE_PRESET)
     if not (okP and set) then
-      if wx.preset() ~= M.SCENE_PRESET then wx.PRESETS[M.SCENE_PRESET] = nil end
+      if presetNow(wx) ~= M.SCENE_PRESET then P[M.SCENE_PRESET] = nil end
+      if stDirty then keptSet(st) end
       return false, 'setPreset: ' .. tostring(set)
     end
+    wrapOnWeather(wx)
     toReal(wx)
-  elseif wx.preset() == M.SCENE_PRESET then
+  elseif presetNow(wx) == M.SCENE_PRESET then
     -- (no stored weather for this stage: the player's own again, in the mode they had)
-    local e = wx.PRESETS[M.SCENE_PRESET]
+    local e = P[M.SCENE_PRESET]
+    unwrapOnWeather(wx)
     weatherBack(wx, realOf(wx))
     modeBack(wx, type(e) == 'table' and e.earthRallyMode or nil, nil, type(e) == 'table' and e.earthRallyEnv or nil)
-    wx.PRESETS[M.SCENE_PRESET] = nil
+    P[M.SCENE_PRESET] = nil
+    if st.wx then st.wx, st.wxMode, st.wxEnv, stDirty = nil, nil, nil, true end
   end
+  if stDirty then keptSet(st) end
   return true
 end
 
@@ -694,23 +855,28 @@ end
 function M.clearScene()
   local sk, wx = sky(), weather()
   local had = false
-  local okC, c = pcall(function() return sk and sk.serverClock and sk.serverClock() end)
+  local okC, c = false, nil
+  if type(sk) == 'table' and type(sk.serverClock) == 'function' then okC, c = hook(sk, 'serverClock') end
+  unwrapSync(sk)
   if okC and ours(c) then
-    pcall(sk.setServerClock, nil)
+    hook(sk, 'setServerClock', nil)
     modeBack(sk, c.earthRallyMode, c.earthRallyTod)
     had = true
   end
-  local okP, p = pcall(function() return wx and wx.preset and wx.preset() end)
-  if okP and p == M.SCENE_PRESET then
-    local e = wx.PRESETS[M.SCENE_PRESET]
+  local P = presets(wx)
+  unwrapOnWeather(wx)
+  if presetNow(wx) == M.SCENE_PRESET then
+    local e = P and P[M.SCENE_PRESET]
     weatherBack(wx, realOf(wx))
     modeBack(wx, type(e) == 'table' and e.earthRallyMode or nil, nil, type(e) == 'table' and e.earthRallyEnv or nil)
     had = true
   end
-  if type(wx) == 'table' and type(wx.PRESETS) == 'table' and wx.PRESETS[M.SCENE_PRESET] ~= nil then
-    wx.PRESETS[M.SCENE_PRESET] = nil
+  if P and P[M.SCENE_PRESET] ~= nil then
+    P[M.SCENE_PRESET] = nil
     had = true
   end
+  -- (and what our settings file kept: the player has their own back)
+  M.forgetScene()
   return had
 end
 

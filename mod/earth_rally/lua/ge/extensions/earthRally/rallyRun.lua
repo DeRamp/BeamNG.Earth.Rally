@@ -216,7 +216,14 @@ local function setWorld(off, resync)
   if timed() and clockPausedNow() then worldDue = true return end
   worldDue = false
   local hours = timed() and (R.clock.t % 86400) / 3600 or nil
-  local okC, set, no = pcall(earth.setScene, hours and { hours = hours } or nil, w)
+  -- (bug sweep 19) and the rally's date and zone offset, so the sun is the rally day's
+  local date
+  if hours then
+    local y, mo, d = wt.parts(R.clock.t)
+    local pl = placeOf(R)
+    date = { year = y, month = mo, day = d, utcOffset = wt.utcOffset(R.tz, R.clock.t, pl and pl.lon) / 3600 }
+  end
+  local okC, set, no = pcall(earth.setScene, hours and { hours = hours, date = date } or nil, w)
   world = { t = timed() and R.clock.t or nil, real = realT }
   if okC and set then
     worldFailed = false
@@ -1349,6 +1356,7 @@ function M.start(id, opts)
   wait = nil
   M.block(true)
   trafficStart()
+  pcall(earth.forgetScene)   -- (a new rally: no player's sky kept from one a crash cut short)
   log('I', logTag, string.format('rally: %s started (%s, %s, cancelled stages %s)%s', R.name, R.mode, R.class,
     R.cancelled, R.timed and (', timed from ' .. wt.startText(R.clock.t)) or ''))
   setWorld()
