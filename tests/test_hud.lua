@@ -166,6 +166,17 @@ do
     earthBanner = { id = 'noserver', level = 'error', text = 'a very long sentence about the server', visible = true } })
   T.check(ours.where.warn and ours.where.warn.label == 'no server' and ours.where.warn.level == 'error'
     and ours.where.warn.text, 'a warning: our word, its level, the full text kept for the panel')
+  -- (E47) its sentence cut to one line: the part before its detail, at most WARN_TEXT_MAX characters
+  rl, ours = hud.build(run('running', { clock = 60, along = 1500 }), { now = 38700, place = WHERE.place,
+    earthBanner = { id = 'degraded', level = 'warning', visible = true, text = 'Server OK, some internet data sources '
+      .. 'not answering: basemap.nationalmap.gov unreachable (timed out). Areas never visited have no terrain.' } })
+  T.check(ours.where.warn.text == 'Server OK, some internet data sources not answering',
+    'E47: the server notice cut to one line (' .. tostring(ours.where.warn.text) .. ')')
+  local long = hud.shortWarn(string.rep('word ', 30))
+  T.check(#long <= hud.WARN_TEXT_MAX + 3 and long:sub(-3) == '\226\128\166' and not long:find('  '),
+    'E47: a long sentence cut at a word, with an ellipsis (' .. long .. ')')
+  T.check(hud.shortWarn('BeamNG.Earth 1.10 is starting') == 'BeamNG.Earth 1.10 is starting' and hud.shortWarn('') == nil
+    and hud.shortWarn(nil) == nil, 'E47: a dot inside a word is not an end; nothing for no text')
   rl, ours = hud.build(run('running', { clock = 60, along = 1500 }), { now = 38700, place = WHERE.place,
     earthBanner = { id = 'ok', level = 'info', text = '', visible = false } })
   T.check(ours.where and not ours.where.warn, 'all well: no warning, and the road still shown')
