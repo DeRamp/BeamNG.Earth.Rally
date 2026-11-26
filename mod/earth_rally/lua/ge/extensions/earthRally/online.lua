@@ -19,6 +19,7 @@ M.CONNECT_TIMEOUT_S = 2
 M.REQUEST_TIMEOUT_S = 20
 M.BOARD_FRESH_S = 10          -- a board is asked for again after this long (and on every new look: #73)
 M.HELLO_EVERY_S = 10          -- the companion's state (its queue) asked for again this often
+M.RESEND_EVERY_S = 30         -- runs kept because the companion did not answer in time are sent again this often
 M.TRACE_STEP_S = 0.5          -- a trace point every this much stage time
 M.TRACE_MAX = 19000           -- (the server takes 20000)
 M.VERSION = nil               -- the mod's version, sent with each run (main.lua sets it)
@@ -34,6 +35,7 @@ local boards = {}             -- key -> { at, data, error, asking }
 local clock = 0
 local helloAt = 0
 local unsent = {}             -- finished runs the companion was not there to take: sent when it is back
+local resentAt = 0            -- (clock when unsent was last sent again while connected)
 M.lastError = nil
 local probeStep               -- (the helper prompt's look, below: #77)
 M.lastResult = nil            -- the last run's answer: { ok, status, pos, of, best, error, queued, stage, board }
@@ -259,8 +261,16 @@ function M.update(dt)
     p.age = p.age + dt
     if p.age > M.REQUEST_TIMEOUT_S then
       pending[id] = nil
-      pcall(p.cb, { ok = false, error = 'no answer from the companion' })
+      pcall(p.cb, { ok = false, error = 'no answer from the companion', timedOut = true })
     end
+  end
+  -- (a submit with no answer in time: kept and sent again while connected; the board refuses a token used twice,
+  -- 409, which _submit takes as sent)
+  if state == 'connected' and #unsent > 0 and clock - resentAt >= M.RESEND_EVERY_S then
+    resentAt = clock
+    local again = unsent
+    unsent = {}
+    for _, x in ipairs(again) do M._submit(x.run, x.key, true) end
   end
 end
 
@@ -490,8 +500,9 @@ function M._submit(run, key, resent)
   M.request('submit', { run = run }, function(r)
     -- (sent again: the first went through after all, only its answer was lost)
     if resent and not r.ok and r.status == 409 then r = { ok = true, status = 'ok', error = nil, resentTaken = true } end
-    if r.offline and not r.queued and #unsent < 20 then
+    if (r.offline or r.timedOut) and not r.queued and #unsent < 20 then
       unsent[#unsent + 1] = { run = run, key = key }
+      if r.timedOut then resentAt = clock end
       r = { ok = false, queued = true, error = r.error }
     end
     M.lastResult = r
@@ -505,7 +516,7 @@ end
 function M._reset()
   if sock then pcall(sock.close, sock) end
   sock, state, timer, enabled, inbuf, outbuf = nil, 'off', 0, false, '', ''
-  pending, hello, boards, clock, nextId, helloAt, unsent = {}, nil, {}, 0, 0, 0, {}
+  pending, hello, boards, clock, nextId, helloAt, unsent, resentAt = {}, nil, {}, 0, 0, 0, {}, 0
   M.lastError, M.lastResult = nil, nil
   if probeSock then pcall(probeSock.close, probeSock) end
   probeSock, probeT, probeAt, loadedAt, probeResult, dismissed = nil, 0, 0, 0, nil, nil
