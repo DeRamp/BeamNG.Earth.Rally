@@ -393,6 +393,12 @@ function prepBar() {
 function prepPct(p) { const b = prepBar(); return b == null ? "Working" : `${b}%` }
 function prepDetail(p) {
   if (p.state === "failed") return "Not matched: held out if it has no line"
+  if (p.state === "wait" && p.ahead) {
+    // (D35) its download started ahead of its turn
+    let t = AUTO_WORDS.downloading
+    if (p.ahead.total) t += ` · ${p.ahead.done || 0} of ${p.ahead.total}`
+    return p.km ? `${p.km} km · ${t}` : t
+  }
   if (p.state !== "now") return p.km ? `${p.km} km` : ""
   const a = prepAuto()
   if (!a) return "Starting"

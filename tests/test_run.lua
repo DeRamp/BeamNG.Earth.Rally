@@ -3386,6 +3386,9 @@ do
   plans[2](need)
   T.check(nAdds == 2 and addNames[1]:find('Stage One') and addNames[2]:find('Stage Two'),
     'stage 2 needs ground: its area added ahead, after stage 1\'s (' .. nAdds .. ')')
+  local card0 = main.uiRallyCard()
+  T.check(card0.prep.stages[2].ahead and card0.prep.stages[2].ahead.total == nil and card0.prep.stages[3].ahead == nil,
+    'D35: the waiting stage 2 row says its download is starting')
   addQ[2]()                    -- (stage 2's: q2)
   local book = files[main.AREA_BOOK_FILE]
   T.check(book and book.areas['rq|s1'] and book.areas['rq|s2'] and not book.areas['rq|s3'],
@@ -3393,6 +3396,8 @@ do
   local card = main.uiRallyCard()
   T.check(card.prep.stages[2].queued == nil and card.prep.stages[2].area == nil,
     'the tracker rows carry no unused look-ahead fields')
+  T.check(card.prep.stages[2].ahead and card.prep.stages[2].ahead.done == 0 and card.prep.stages[2].ahead.total == 30
+    and card.prep.stages[1].ahead == nil, 'D35: and then its count, on its own row only')
   settle()
   T.check(matchedIds[1] == 's1' and atced == 1, 'and is matched (' .. tostring(matchedIds[1]) .. ')')
   T.check(#fromCalls == 0, 'item 4: not set down from the matched ATC during the prep (the next stage moves it)')

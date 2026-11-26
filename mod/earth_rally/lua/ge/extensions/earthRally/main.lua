@@ -1904,6 +1904,22 @@ function M.uiRallyCard()
       r.prep.auto = { phase = 'planning', eventId = rr and rr.eventId, stageId = q.next.id, stageName = q.next.name,
         prepLeft = prepLeft() }
     end
+    -- (D35) a waiting stage whose look-ahead download is under way says so on its row: { done, total } (both nil
+    -- while BeamNG.Earth has not answered the add yet)
+    local pr = rallyRun.preparing()
+    if q and q.prep == pr and pr and type(pr.list) == 'table' and type(r.prep.stages) == 'table' then
+      for k, row in ipairs(r.prep.stages) do
+        local st = pr.list[k]
+        local e = row.state == 'wait' and st and q.e[st.id] or nil
+        if e and not e.taken then
+          if e.adding then row.ahead = {}
+          elseif e.areaId and not e.had then
+            local a = earth.areaStatus(e.areaId)
+            if a and a.state ~= 'done' and a.state ~= 'failed' then row.ahead = { done = a.done, total = a.total } end
+          end
+        end
+      end
+    end
   end
   return r or { none = true }
 end
