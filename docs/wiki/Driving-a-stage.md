@@ -7,7 +7,7 @@ Press **Drive stage**. The mod runs it like a real event.
 2. **Start line.** Roll up and stop on the line. The start tree and the co-driver count you down. Early? **Shift + E**
    skips to 6 s before your start. A jump start costs 10 s.
 3. **The stage.** Stage clock, distance done and pacenote cards are on screen. Leave the line and an **OFF ROUTE**
-   card shows the way back. Each reset costs 10 s.
+   card shows the way back. A reset or **Back on the road** costs 5 s; **Flip upright** is free.
 4. **Flying finish.** The clock stops there. Drive on to the stop control for your results card.
 
 ![The time control](https://raw.githubusercontent.com/wiki/DeRamp/BeamNG.Earth.Rally/images/time-control.jpg)

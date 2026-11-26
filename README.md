@@ -47,7 +47,6 @@ Details: [player guide](docs/guide.md#the-auto-recce-and-beamngearth).
 
 ## Known issues
 
-* Auto recce is greyed out on a stock BeamNG.Earth (needs API 1.9).
 * Where the map has no road, the organisers' line is used and no notes are called there.
 * A rally pack imported from a `.zip` is untested in game. Folders work.
 * Very broad hilltops are not called as crests.
