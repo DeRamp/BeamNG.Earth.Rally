@@ -161,7 +161,15 @@
               </div>
               <!-- (1.7.2) one Stop for all of them: the owner pressed Stop once a stage before. The stages left are held out,
                    as a Stop on each did; Save and quit stays the way to leave the rally -->
-              <div class="er-prstop"><BngButton :accent="ACCENTS.outlined" @click="stopPrep">{{ prepStopLabel() }}</BngButton></div>
+              <!-- (bug sweep 23) asked first, as Save and quit and Retire are -->
+              <div v-if="prepAsk" class="er-prstop">
+                <div>Stop? Stages with no line are held out of the rally.</div>
+                <div class="er-btns">
+                  <BngButton v-bng-ui-nav-focus="1" :accent="ACCENTS.main" @click="stopPrep">{{ prepStopLabel() }}</BngButton>
+                  <BngButton :accent="ACCENTS.outlined" @click="prepAsk = false">Cancel</BngButton>
+                </div>
+              </div>
+              <div v-else class="er-prstop"><BngButton :accent="ACCENTS.outlined" @click="prepAsk = true">{{ prepStopLabel() }}</BngButton></div>
             </template>
             <template v-else-if="c.phase === 'moving'">
               <h3>ON THE WAY TO {{ (c.at && c.at.label || "").toUpperCase() }}</h3>
@@ -408,10 +416,14 @@ function prepDetail(p) {
 }
 // the stripes: working with no count moving to show for it
 function prepLive() { const a = prepAuto(); return !a || (a.phase !== "matching" && a.phase !== "asking") }
+// (bug sweep 23) Stop asked first (prepAsk)
+const prepAsk = ref(false)
+watch(() => c.value && c.value.phase, () => { prepAsk.value = false })
 // (1.7.2) Stop: no more auto recces. The prep ends as after the last one -- a stage with no line held out -- and the
 // rally goes on (main.lua autoRecceStop), so the card stays; with no stage left to drive the rally ended, so its page
 function stopPrep() {
   const id = c.value && c.value.id
+  prepAsk.value = false
   action("autoRecceStop", null, null, r => { if (r && r.rallyEnded) emit("view", "rally", id) })
 }
 function prepStopLabel() {
