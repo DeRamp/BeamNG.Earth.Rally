@@ -3,6 +3,7 @@ queued while the board cannot be reached and sent when it can, refused ones drop
 import io
 import json
 import shutil
+import ssl
 import sys
 import tempfile
 import urllib.error
@@ -126,6 +127,42 @@ def main():
         check(not sb.handle({"op": "stats", "events": []})["ok"], "no events: refused")
         r = c.Board("https://board", tmp, opener=f).handle({"op": "stats", "events": [{"event": "x"}]})
         check(not r["ok"] and r.get("offline"), "no stats server: kept for later")
+
+        # #81: the PC's certificate stores fail the check -> Earth Rally's own roots, then they stay in use.
+        ctx = ssl.create_default_context(cadata=c.OWN_ROOTS)
+        check(len(ctx.get_ca_certs()) == 7, "own roots: all 7 load")
+
+        def verify_error(code):
+            e = ssl.SSLCertVerificationError(1, "certificate verify failed")
+            e.verify_code = code
+            return urllib.error.URLError(e)
+
+        seen = []
+
+        def fake_urlopen(req, timeout=None, context=None):
+            seen.append(context)
+            if context is None:
+                raise verify_error(10)
+            return Resp(io.BytesIO(b"{}")) if fake_urlopen.good else (_ for _ in ()).throw(verify_error(10))
+        fake_urlopen.good = True
+        real = c.urllib.request.urlopen
+        c.urllib.request.urlopen = fake_urlopen
+        try:
+            cb = c.Board("https://board", tmp)
+            st, a = cb.call("GET", "/x", auth=False)
+            check(st == 200 and seen[0] is None and seen[1] is cb.own_roots, "certs fail: retried with own roots")
+            cb.call("GET", "/x", auth=False)
+            check(len(seen) == 3 and seen[2] is cb.own_roots, "own roots kept for the next call")
+            fake_urlopen.good = False
+            st, a = cb.call("GET", "/x", auth=False)
+            check(st == 0 and "date and time" in a["error"], "own roots also expired: asks to check the clock")
+            seen.clear()
+            c.urllib.request.urlopen = lambda req, timeout=None, context=None: seen.append(context) or (
+                _ for _ in ()).throw(urllib.error.URLError("down"))
+            st, a = c.Board("https://board", tmp).call("GET", "/x", auth=False)
+            check(st == 0 and seen == [None], "not a certificate error: no retry")
+        finally:
+            c.urllib.request.urlopen = real
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print("test_online_companion: %s" % ("FAILED: " + ", ".join(fails) if fails else "all passed"))
