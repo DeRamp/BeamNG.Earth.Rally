@@ -288,8 +288,10 @@ class Board:
             self.own_roots = ssl.create_default_context(cadata=OWN_ROOTS)  # (two threads may both build it: harmless)
         try:
             return urllib.request.urlopen(req, timeout=timeout, context=self.own_roots)
+        except urllib.error.HTTPError:
+            raise  # (the server answered: nothing to do with certificates)
         except urllib.error.URLError as e:
-            log.warning("Earth Rally's own certificates failed the check too (%s)", e.reason)
+            log.warning("with Earth Rally's own certificates too: %s", e.reason)
             code = getattr(e.reason, "verify_code", None)
             if isinstance(e.reason, ssl.SSLCertVerificationError) and code in CERT_DATE_CODES:
                 raise urllib.error.URLError("the board's certificate looks %s: check your PC's date and time, and "
