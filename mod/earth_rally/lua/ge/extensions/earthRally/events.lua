@@ -280,13 +280,25 @@ function M.stageLine(eventId, stageId, stage)
   local r = M.recce(eventId, stageId)
   local m = M.matched(eventId, stageId)
   if m and stage and m.mapKey and m.mapKey ~= M.mapKey(stage.line) then m = nil end
-  -- (a matched line made by an older auto recce is not run on: the stage is recced again live as it is driven, and
-  --  the new line replaces the file. A recce the player drove is never redone)
-  if m and M.matchedStale(m) then m = nil end
+  -- (shortness is measured against any matched line, stale or not: it says where the road ends)
   local short = r and ((type(r.share) == 'number' and r.share < 0.9) or M.recceShortM(r, stage, m) >= M.RECCE_SHORT_OF_FF_M)
+  -- (a matched line made by an older auto recce is not run on where the stage can be recced again as it is driven:
+  --  the new line replaces the file. Where it cannot, the old line is still driven. A recce the player drove is never
+  --  redone)
+  local stale = m and M.matchedStale(m) and M.liveAvailable()
   if r and (not m or not short) then return r, 'recce' end
+  if stale then return nil end
   if m then return m, 'matched' end
   return nil
+end
+
+-- Can this BeamNG.Earth recce a stage as it is driven (liveRecce.available)? (liveRecce is asked here, not at the
+-- top: it requires this module.)
+function M.liveAvailable()
+  local ok, lr = pcall(require, 'earthRally/liveRecce')
+  if not ok or type(lr) ~= 'table' then return false end
+  local okA, yes = pcall(lr.available)
+  return okA and yes == true
 end
 
 -- What the stage's own line says about itself: { corners, gainM, lossM } (lineStats.lua), or nil when the stage has
@@ -540,6 +552,13 @@ end
 -- map's line is all there is to measure).
 function M.stageLineInfo(eventId, stageId, stage)
   local line, kind = M.stageLine(eventId, stageId, stage)
+  -- (a stale matched line, waiting to be recced again as it is driven: its times are judged on it until the new line
+  --  is saved, and then on that one, which is the same road matched again)
+  if not line then
+    local m = M.matched(eventId, stageId)
+    if m and stage and m.mapKey and m.mapKey ~= M.mapKey(stage.line) then m = nil end
+    if m and M.matchedStale(m) then line, kind = m, 'matched' end
+  end
   if not line then return nil end
   local span = M.timedSpan(line, stage) or {}
   return { kind = kind, key = M.lineKey(line, kind), lengthM = span.lengthM, start = span.start,

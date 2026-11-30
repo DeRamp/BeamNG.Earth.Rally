@@ -180,6 +180,20 @@ do
   local line = events.stageLine('ev', 'ss1', stage)
   T.check(line == nil, 'a line with no recce version is not run on')
   T.check(events.staleMatched('ev', 'ss1', stage) == true, 'it is stale')
+  T.check(events.stageLineInfo('ev', 'ss1', stage) ~= nil, 'its times are still judged on it until it is replaced')
+  -- a short recce beside a stale line: recced again as it is driven, not the short recce run off its end
+  files['/earthRally/recce/ev__ss1.json'] = { format = 1, points = { { 47, -123 }, { 47.001, -123 } }, share = 0.5 }
+  events.forget()
+  T.check(events.stageLine('ev', 'ss1', stage) == nil, 'a short recce and a stale line: recced live')
+  files['/earthRally/recce/ev__ss1.json'] = nil
+  -- where it cannot be recced as it is driven, the stale line is still driven
+  local nav = package.loaded['beamngEarth/navgraph']
+  package.loaded['beamngEarth/navgraph'] = nil
+  events.forget()
+  local l2, k2 = events.stageLine('ev', 'ss1', stage)
+  T.check(l2 ~= nil and k2 == 'matched', 'no road graph round the car: the stale line is still driven')
+  package.loaded['beamngEarth/navgraph'] = nav
+  events.forget()
   -- the cache: a stage read before is matched before the car moves
   local cache = require('earthRally/walkCache')
   local covered, read = 0, 0

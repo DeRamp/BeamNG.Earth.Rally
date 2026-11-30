@@ -19,14 +19,15 @@ every later change.
 - `liveRecce.lua`. A stage with no line (or a stale one) starts on the organisers' line, flagged as having no road:
   no notes on it. BeamNG.Earth's navgraph round the car (built again every 400 m driven) is read as it arrives,
   stitched by node name, kept in the walk cache, and its roads' ground sampled with rays. The walk cache along the
-  stage is read at the start, so ground read before is matched before the car moves.
+  stage is read at the start, so ground read before is matched before the car moves. On a BeamNG.Earth with
+  `api.roadGraph` (the fork), the whole stage is also matched at once by the auto recce's own job, car left in place.
 - `reach`: how far the organisers' line is read without a break, `EDGE_M` (150 m) inside a read. A read covers its
-  farthest node and `GRAPH_M - 500 m` round the car. Each time reach grows by `REMATCH_M` (150 m), the stage cut at
+  farthest node and `GRAPH_M - 700 m` round the car (only when the car is among its roads). Each time reach grows by `REMATCH_M` (150 m), the stage cut at
   reach is matched with `autoRecce.match`, then the organisers' line on from there, flagged.
 - `runner.takeLive`. The run takes the new line: projected, start and finish found on it again, the car's place
   followed on to it, the notes built again and the rally engine loaded again (`rallyAdapter.load`, as at the build),
   then notes on and `resync` once the stage is under way. The dressing is planned again every 1 km of reach.
-- Once reach is the whole stage it is matched whole, saved (`events.saveMatched`, stamped `recceVersion`), and the
+- Once reach is within `END_SLACK_M` (250 m) of the end it is matched whole, saved (`events.saveMatched`, stamped `recceVersion`), and the
   time is kept against that line. A run left part way saves nothing.
 - `autoRecce.VERSION` (1). `events.stageLine` skips a matched line whose `recceVersion` is not it (every line made
   before this build). `tests/test_recce_version.lua` fingerprints `autoRecce.lua`, `junctions.lua` and
@@ -47,12 +48,18 @@ every later change.
 6. A stage with a line from before this build: driven as in 1, its old line replaced at the end.
 7. A full rally with stages never recced: starts at once, no "getting the stages ready".
 8. Course tape and marshals appear on the part matched so far, and further on as the recce reads on.
-9. Online board on a first run: it is told the map's start and finish, not the matched line's (see below).
+9. A stage with a recce line from before this build: its old times still show as placed, then on the new line.
+10. With BeamNG.Earth's traffic or roads off: after 45 s, "No pacenotes: turn on BeamNG.Earth's roads and traffic."
+11. Match and notes times per swap in the log (`match N ms, notes N ms`), on a long stage near its end.
 
 ## Known gaps
 
-- The online board's run is described when the run starts, so a first run of a stage is sent with the map's start
-  and finish, a few metres off the matched line's.
+- A run whose line is not whole at its start is not sent to the online board (the board finds a stage by its line's
+  ends). A stage's first run after this build is therefore off the board.
+- A road graph that never arrives for one stretch (a rebase, a reset at the wrong moment) stops reach there: no more
+  notes after it on that run, and nothing saved. The next run tries again.
+- Each swap matches the stage from its start again; cheap on the stages measured (14 ms for 7 km), unmeasured at 20 km.
+- A time set before the whole line was known keeps the line it was set on, and may not count as placed later.
 - A stage with no road graph round the car (BeamNG.Earth traffic or roads off) drives with no notes at all.
 - Swapping notes reloads the whole stage in the rally engine; nothing in the mod says the game supports that
   mid-run. It is the one thing only the game can show.

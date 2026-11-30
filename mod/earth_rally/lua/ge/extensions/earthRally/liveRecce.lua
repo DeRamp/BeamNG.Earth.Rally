@@ -32,7 +32,9 @@ M.EDGE_M = 150             -- the organisers' line counts as read up to this far
                            -- stretch nearest a read's edge is matched again when the next read comes in)
 M.KEEP_MARGIN_M = 25       -- a read's extent taken in by this on every side (roadWalk.KEEP_MARGIN_M)
 M.REMATCH_M = 150          -- matched again once reach has grown this far (a graph comes every 400 m driven)
-M.CACHE_RADIUS_M = 1000    -- the walk cache read along the stage in windows of this half size (roadWalk.RADIUS_M)
+M.END_SLACK_M = 250        -- the stage counts as all read with reach this short of its end
+M.CACHE_RADIUS_M = 350     -- the walk cache read along the stage in windows of this half size: one kept read
+                           -- must hold a whole window, and a live read keeps a square of 400 m half size or more
 M.CACHE_MARGIN_M = 200
 M.MIN_NODES = 2            -- a read with fewer nodes than this says nothing about where it reaches
 -- The ground a read covers for certain round the car as it comes in, where its roads do not show it (a stage that
@@ -40,7 +42,8 @@ M.MIN_NODES = 2            -- a read with fewer nodes than this says nothing abo
 -- again every REBUILD_M the car moves, and the car may have moved on a little before it arrives.
 M.GRAPH_M = 1100
 M.REBUILD_M = 400
-M.CAR_HALF_M = M.GRAPH_M - M.REBUILD_M - 100
+M.CAR_HALF_M = M.GRAPH_M - M.REBUILD_M - 300   -- (300: the car's way on while the graph is built and sent)
+M.CAR_IN_READ_M = 300      -- ... counted only when the car is inside the read's roads, or this near them
 
 ------------------------------------------------------------------------------------------ pure
 
@@ -80,6 +83,12 @@ function M.rectFor(lr, nodes, car)
       n = n + 1
     end
   end
+  -- (the car's square only for a read whose roads are round the car: a graph still from where the car was before a
+  --  teleport, in the same world frame, must not be taken for the ground round where it is now)
+  if car and n >= M.MIN_NODES and (car.x < x0 - M.CAR_IN_READ_M or car.x > x1 + M.CAR_IN_READ_M or
+     car.y < y0 - M.CAR_IN_READ_M or car.y > y1 + M.CAR_IN_READ_M) then
+    car = nil
+  end
   if car then
     local h = M.CAR_HALF_M
     x0, y0 = math.min(x0, car.x - h), math.min(y0, car.y - h)
@@ -98,6 +107,7 @@ function M.addRead(lr, nodes, edges, rect)
   for name, nd in pairs(nodes or {}) do
     if lr.graph.nodes[name] == nil and type(nd) == 'table' and nd.lat ~= nil then
       lr.graph.nodes[name] = { lat = nd.lat, lon = nd.lon, alt = nd.alt, radius = nd.radius }
+      lr.nodeCount = (lr.nodeCount or 0) + 1
     end
   end
   local fresh = {}
@@ -200,7 +210,11 @@ function M.rematch(lr, force)
   if next(lr.graph.nodes) == nil then return false end
   local reach = M.reach(lr)
   lr.reachM = reach
-  local whole = reach >= lr.total - ar.COVER_SAMPLE_M
+  -- (the stage's last END_SLACK_M need not be EDGE_M inside a read: roads round the line matter less there than a
+  --  line saved while the car is still at the finish)
+  local whole = reach >= lr.total - M.END_SLACK_M
+  -- (the whole stage matched already with no road anywhere: again only once more roads have come in)
+  if whole and lr.wholeAt == lr.nodeCount and not force then return false end
   if not whole then
     if reach <= 0 then return false end
     if not force and lr.matchedM and reach - lr.matchedM < M.REMATCH_M then return false end
@@ -212,12 +226,15 @@ function M.rematch(lr, force)
     sub = { id = stage.id, line = M.cut(lr, reach), controls = { atc = (stage.controls or {}).atc } }
     if #sub.line < 2 then return false end
   end
+  local t0 = os.clock()
   local ok, m, why = pcall(ar.match, sub, lr.graph)
+  lr.matchMs = (os.clock() - t0) * 1000
   if not ok or not m then
     log('W', 'earthRally', 'live recce: the stage could not be matched: ' .. tostring(ok and why or m))
     return false
   end
   lr.matchedM = whole and lr.total or reach
+  if whole then lr.wholeAt = lr.nodeCount end
   lr.version = lr.version + 1
   if whole then
     -- (as autoRecce's own ending: a line with no road anywhere is not kept)
@@ -228,6 +245,12 @@ function M.rematch(lr, force)
     lr.source = M.stitch(lr, m)
   end
   return true
+end
+
+-- The start's height known (lr.baseAlt): the line before any match given it.
+function M.setBaseAlt(lr, alt)
+  lr.baseAlt = alt
+  if lr.version == 0 then lr.source = M.stitch(lr, nil) end
 end
 
 -- Save the whole line, once (and only a whole one). Returns true when saved now.
@@ -339,7 +362,7 @@ local function readGraph(lr)
   -- (kept for next time, as a walk's read is: the square inside the box, round its middle)
   if rect then
     local cx, cy = (rect[1] + rect[3]) / 2, (rect[2] + rect[4]) / 2
-    local half = math.min(rect[3] - rect[1], rect[4] - rect[2]) / 2
+    local half = math.min(rect[3] - rect[1], rect[4] - rect[2]) / 2 - M.KEEP_MARGIN_M
     local la, lo = lr.fr.latlon(cx, cy)
     local okC, cache = pcall(require, 'earthRally/walkCache')
     if okC then pcall(cache.store, geoNodes, edges, la, lo, half) end
@@ -349,11 +372,41 @@ local function readGraph(lr)
   return true
 end
 
+-- A BeamNG.Earth that hands out the road graph anywhere (the fork's api.roadGraph: earthAdapter.roadGraphMode 'api')
+-- has the whole stage matched at once, with the car left where it is, by the auto recce's own job (autoRecce.start),
+-- which writes the file itself, stamped. The road graph round the car goes on being read meanwhile, and the first to
+-- have the whole stage wins.
+function M.startWhole(lr)
+  local okE, earth = pcall(require, 'earthRally/earthAdapter')
+  if not okE or lr.wholeJob ~= nil then return false end
+  if not (earth.roadGraphMode and earth.roadGraphMode() == 'api') or ar.active() then lr.wholeJob = false return false end
+  local ok, why = ar.start(lr.event, lr.stage, function(done, m)
+    lr.wholeJob = 'done'
+    if done and m and not lr.final then
+      lr.final, lr.saved = m, true          -- (autoRecce wrote it)
+      lr.matchedM, lr.version = lr.total, lr.version + 1
+      lr.source = m
+      lr.source.live = true
+      log('I', 'earthRally', 'live recce: the whole stage matched from BeamNG.Earth\'s road graph at once')
+    end
+  end)
+  lr.wholeJob = ok and 'running' or false
+  if not ok then log('I', 'earthRally', 'live recce: no whole-stage match at once (' .. tostring(why) .. ')') end
+  return ok
+end
+
+-- The run over: a whole-stage job still going stopped.
+function M.stop(lr)
+  if lr and lr.wholeJob == 'running' and ar.active() then pcall(ar.cancel) end
+end
+
 -- Every frame of a run that is recced live. Returns true when lr.source is new.
 function M.update(lr)
   if not lr or lr.final then return false end
+  if lr.wholeJob == nil then pcall(M.startWhole, lr) end
   -- (the ground under the new roads first, RAY_BUDGET rays a frame, then the match)
   if lr.rayWait then
+    if not settled() then return false end       -- (no rays, no toGame / toGeo, while the origin moves)
     if not ar.rayStep(lr, ar.RAY_BUDGET) then return false end
     lr.rayWait, lr.rayQueue = nil, nil
     return M.rematch(lr)

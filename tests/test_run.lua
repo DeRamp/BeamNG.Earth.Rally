@@ -1531,7 +1531,7 @@ do
   local function oldLineToasts()
     local n = 0
     for _, t in ipairs(toasts) do
-      if t.msg == 'Old auto recce line: re-run Auto recce for course tape and marshals' then n = n + 1 end
+      if t.msg == 'Old auto recce line: no course tape or marshals' then n = n + 1 end
     end
     return n
   end

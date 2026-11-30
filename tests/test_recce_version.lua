@@ -13,7 +13,7 @@ local T = dofile(TESTS .. '/testlib.lua')
 
 local ROOT = TESTS .. '/../mod/earth_rally/lua/ge/extensions/earthRally/'
 -- The code that decides what a matched line holds.
-local FILES = { 'autoRecce.lua', 'junctions.lua', 'liveRecce.lua' }
+local FILES = { 'autoRecce.lua', 'junctions.lua', 'liveRecce.lua', 'geo.lua' }
 local RECORD = TESTS .. '/recce_version.txt'
 
 function log() end
