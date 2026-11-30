@@ -1,0 +1,67 @@
+# Labels for reports sent from the game, and the backstop for auto-fix.yml: if a run's runner is lost before its finish
+# job can take `claude-fixing` off, this sweep does it.
+name: Issue labels
+
+on:
+  issues:
+    types: [opened]
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+env:
+  REPO: ${{ github.repository }}
+
+jobs:
+  in-game-report:
+    # report.lua asks for the `bug` label in the issue address, but GitHub drops it for anyone without triage access,
+    # which is every player. Its body always carries the versions block.
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Label reports sent from the game
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          BODY: ${{ github.event.issue.body }}
+        run: |
+          case "$BODY" in
+            *'**Versions**'*'- Earth Rally: '*) ;;
+            *) echo 'Not an in-game report.'; exit 0 ;;
+          esac
+          gh api "repos/$REPO/labels" -f name=in-game -f color=1d76db \
+            -f description='Sent from the game with Report a problem' >/dev/null 2>&1 || true
+          gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=bug' -f 'labels[]=in-game' >/dev/null
+
+  stuck-auto-fix:
+    if: github.event_name != 'issues'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      actions: read
+    steps:
+      - name: Take claude-fixing off issues with no auto-fix run going
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          active=$(for s in queued in_progress waiting pending requested; do
+            gh api "repos/$REPO/actions/workflows/auto-fix.yml/runs?status=$s&per_page=100" \
+              --jq '.workflow_runs[].display_title'
+          done | sed -n 's/^Auto-fix issue #\([0-9]*\)$/\1/p' | sort -u)
+          stuck=$(gh api "repos/$REPO/issues?labels=claude-fixing&state=all&per_page=100" --jq '.[].number')
+          printf 'Running auto-fix for: %s\n' "${active:-none}"
+          printf 'The auto-fix run for this issue stopped without finishing, so `claude-fixing` was taken off. Add `claude-fix` again to retry.\n' \
+            > "$RUNNER_TEMP/msg.md"
+          for n in $stuck; do
+            if printf '%s\n' "$active" | grep -qx "$n"; then continue; fi
+            echo "Issue #$n: claude-fixing with no run going"
+            gh api -X DELETE "repos/$REPO/issues/$n/labels/claude-fixing" >/dev/null 2>&1 || true
+            gh api "repos/$REPO/issues/$n/labels" -f 'labels[]=claude-failed' >/dev/null
+            gh api "repos/$REPO/issues/$n/comments" -F body=@"$RUNNER_TEMP/msg.md" >/dev/null
+          done

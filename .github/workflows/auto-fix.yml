@@ -1,0 +1,293 @@
+# Claude tries a fix for an issue the owner labels `claude-fix`, and opens a pull request when the offline tests show no
+# new failures.
+#
+# The work is split so that no job holds both untrusted input and a credential worth stealing:
+#   start   (issues: write)              labels the issue `claude-fixing`.
+#   fix     (read only + Anthropic key)  Claude reads the issue and edits files: file tools only, confined to the
+#                                        checkout, no shell, no web tools, no git credentials. Its output is a patch,
+#                                        checked for the key and for protected paths before it leaves the job.
+#   verify  (read only, no secrets)      runs the tests before and after the patch. The patch's code runs only here.
+#   finish  (contents/PR/issues write)   never runs the patch's code: applies it, commits, pushes, opens the PR, and
+#                                        always moves the label off `claude-fixing`, even after a failure, a timeout
+#                                        or a cancel. issue-labels.yml sweeps up any label a lost runner leaves.
+#
+# Setup: secret ANTHROPIC_API_KEY, and Settings > Actions > General > "Allow GitHub Actions to create and approve
+# pull requests" on.
+name: Auto-fix
+run-name: 'Auto-fix issue #${{ github.event.issue.number || inputs.issue }}'
+
+on:
+  issues:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number
+        required: true
+        type: number
+
+permissions: {}
+
+concurrency:
+  group: auto-fix-${{ github.event.issue.number || inputs.issue }}
+  cancel-in-progress: false
+
+env:
+  ISSUE: ${{ github.event.issue.number || inputs.issue }}
+  REPO: ${{ github.repository }}
+
+jobs:
+  start:
+    # Only the owner starts a run: labelling alone needs just triage access.
+    if: >-
+      github.actor == github.repository_owner &&
+      (github.event_name == 'workflow_dispatch' || github.event.label.name == 'claude-fix')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Label the issue claude-fixing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for l in claude-fix:5319e7 claude-fixing:fbca04 claude-pr:0e8a16 claude-failed:d93f0b; do
+            gh api "repos/$REPO/labels" -f name="${l%%:*}" -f color="${l##*:}" >/dev/null 2>&1 || true
+          done
+          gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/claude-fix" >/dev/null 2>&1 || true
+          gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/claude-failed" >/dev/null 2>&1 || true
+          gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=claude-fixing' >/dev/null
+
+  fix:
+    needs: start
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      has_patch: ${{ steps.patch.outputs.has_patch }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Write the issue to a file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p .claude-fix .git/info
+          echo '.claude-fix/' >> .git/info/exclude
+          gh api "repos/$REPO/issues/$ISSUE" \
+            --jq '"# Issue #\(.number): \(.title)\n\n\(.body // "(no description)")"' > .claude-fix/issue.md
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code@2.1.332
+
+      - name: Claude
+        # The key is only in this step and the check after it. --bare: no repository hooks or settings, file tools
+        # confined to the checkout. --tools: no shell, no web.
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          claude -p "Fix issue #$ISSUE as your instructions say. The issue is in .claude-fix/issue.md." \
+            --bare \
+            --tools "Read,Edit,Write,Glob,Grep" \
+            --permission-mode acceptEdits \
+            --settings .github/auto-fix/settings.json \
+            --append-system-prompt-file .github/auto-fix/instructions.md \
+            --output-format text < /dev/null
+
+      - name: Check that the key went nowhere
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -n "$ANTHROPIC_API_KEY" ] && grep -rqF --exclude-dir=.git -- "$ANTHROPIC_API_KEY" .; then
+            echo "::error::The Anthropic key was written into the working tree; nothing from this run is kept."
+            exit 1
+          fi
+
+      - name: Make the patch
+        id: patch
+        run: |
+          out="$RUNNER_TEMP/out"
+          mkdir -p "$out"
+          for f in commit-msg.txt summary.md no-fix.md; do
+            if [ -f ".claude-fix/$f" ]; then cp ".claude-fix/$f" "$out/$f"; fi
+          done
+          git add -A
+          protected=$(git diff --cached --name-only \
+            | grep -E '^(\.github/|\.claude/|tools/ci/|tests/run_tests\.py$|tests/testlib\.lua$)' || true)
+          if [ -n "$protected" ]; then
+            printf 'The change touched files an automatic fix may not change:\n\n%s\n' "$protected" > "$out/no-fix.md"
+            git reset -q --hard
+          fi
+          git diff --cached --stat
+          git diff --cached --binary > "$out/fix.patch"
+          if [ -s "$out/fix.patch" ] && [ -f "$out/commit-msg.txt" ] && [ -f "$out/summary.md" ]; then
+            echo has_patch=true >> "$GITHUB_OUTPUT"
+          else
+            echo has_patch=false >> "$GITHUB_OUTPUT"
+            if [ ! -f "$out/no-fix.md" ]; then
+              echo 'Claude finished without a complete fix (no change, commit message or summary).' > "$out/no-fix.md"
+            fi
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fix
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  verify:
+    needs: fix
+    if: needs.fix.outputs.has_patch == 'true'
+    runs-on: ubuntu-latest
+    # Each test file has its own time limit (tools/ci/test_results.py). If this job is killed anyway, the results
+    # file still says "complete": false, and finish reads that as no verdict, never as clean.
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install test dependencies
+        run: pip install lupa
+
+      - name: Keep the results script from before the patch
+        run: cp tools/ci/test_results.py "$RUNNER_TEMP/test_results.py"
+
+      - name: Tests before the patch
+        run: python "$RUNNER_TEMP/test_results.py" run "$RUNNER_TEMP/before.json"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: fix
+          path: ${{ runner.temp }}/fix
+
+      - name: Apply the patch
+        run: git apply --index "$RUNNER_TEMP/fix/fix.patch"
+
+      - name: Tests after the patch
+        run: python "$RUNNER_TEMP/test_results.py" run "$RUNNER_TEMP/after.json"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tests
+          path: |
+            ${{ runner.temp }}/before.json
+            ${{ runner.temp }}/after.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  finish:
+    needs: [start, fix, verify]
+    # always(): runs after a failure, a timeout or a cancel, so the issue never keeps claude-fixing.
+    if: always() && needs.start.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Keep the results script
+        run: cp tools/ci/test_results.py "$RUNNER_TEMP/test_results.py"
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: fix
+          path: ${{ runner.temp }}/fix
+
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: tests
+          path: ${{ runner.temp }}/tests
+
+      - name: Open the pull request, or say on the issue why not
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULTS: 'start ${{ needs.start.result }}, fix ${{ needs.fix.result }}, verify ${{ needs.verify.result }}'
+          HAS_PATCH: ${{ needs.fix.outputs.has_patch }}
+        run: |
+          fix="$RUNNER_TEMP/fix"
+          msg="$RUNNER_TEMP/comment.md"
+          verdict=none
+          if [ "$HAS_PATCH" = true ]; then
+            set +e
+            python "$RUNNER_TEMP/test_results.py" compare \
+              "$RUNNER_TEMP/tests/before.json" "$RUNNER_TEMP/tests/after.json" > "$RUNNER_TEMP/tests.md"
+            code=$?
+            set -e
+            case $code in 0) verdict=clean ;; 1) verdict=new-failures ;; *) verdict=incomplete ;; esac
+          fi
+          echo "verdict: $verdict ($RESULTS)"
+
+          if [ "$verdict" = clean ]; then
+            branch="claude/issue-$ISSUE-$GITHUB_RUN_ID"
+            git switch -c "$branch"
+            git apply --index "$fix/fix.patch"
+            git -c user.name='github-actions[bot]' \
+                -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+                commit -q -F "$fix/commit-msg.txt"
+            git push -q origin "$branch"
+            {
+              cat "$fix/summary.md"
+              printf '\n\n## Offline tests\n\n'
+              cat "$RUNNER_TEMP/tests.md"
+              printf '\n\nCloses #%s. Written by Claude in [this run](%s); drive it before merging.\n' "$ISSUE" "$RUN_URL"
+            } > "$RUNNER_TEMP/pr-body.md"
+            title=$(head -n 1 "$fix/commit-msg.txt")
+            pr=$(gh pr create --base main --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/pr-body.md")
+            printf 'Claude opened a fix: %s\n' "$pr" > "$msg"
+            label=claude-pr
+          else
+            label=claude-failed
+            {
+              case $verdict in
+                new-failures)
+                  printf 'Claude wrote a fix, but it breaks tests that passed before, so no pull request was opened.\n\n' ;;
+                incomplete)
+                  printf 'Claude wrote a fix, but the test run did not finish (a test may hang), so there is no verdict and no pull request was opened.\n\n' ;;
+                *)
+                  if [ -f "$fix/no-fix.md" ]; then
+                    printf 'Claude did not open a fix.\n\n'
+                    cat "$fix/no-fix.md"
+                    printf '\n\n'
+                  else
+                    printf 'The run stopped before Claude finished (%s), so no pull request was opened.\n\n' "$RESULTS"
+                  fi ;;
+              esac
+              if [ -f "$RUNNER_TEMP/tests.md" ]; then
+                cat "$RUNNER_TEMP/tests.md"
+                printf '\n\n'
+              fi
+              printf 'The patch and logs are in [the run](%s). Add `claude-fix` again to retry.\n' "$RUN_URL"
+            } > "$msg"
+          fi
+          gh api "repos/$REPO/issues/$ISSUE/comments" -F body=@"$msg" >/dev/null
+          gh api "repos/$REPO/issues/$ISSUE/labels" -f "labels[]=$label" >/dev/null
+
+      - name: Take claude-fixing off
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/claude-fixing" >/dev/null 2>&1 || true

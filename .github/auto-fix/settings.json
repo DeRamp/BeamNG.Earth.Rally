@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "permissions": {
+    "deny": [
+      "Edit(./.github/**)",
+      "Edit(./.claude/**)",
+      "Edit(./.git/**)",
+      "Edit(./tools/ci/**)",
+      "Edit(./tests/run_tests.py)",
+      "Edit(./tests/testlib.lua)",
+      "Read(./.git/**)",
+      "Read(//proc/**)",
+      "Read(//sys/**)",
+      "Read(//etc/**)",
+      "Read(//home/**)",
+      "Read(//root/**)",
+      "Read(//tmp/**)",
+      "Read(//opt/**)",
+      "Read(//usr/**)",
+      "Read(//var/**)"
+    ]
+  }
+}
