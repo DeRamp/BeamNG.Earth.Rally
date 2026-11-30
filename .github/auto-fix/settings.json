@@ -14,6 +14,7 @@
       "Read(//etc/**)",
       "Read(//home/runner/.*/**)",
       "Read(//home/runner/runners/**)",
+      "Read(//home/runner/actions-runner/**)",
       "Read(//home/runner/work/_temp/**)",
       "Read(//home/runner/work/_actions/**)",
       "Read(//root/**)",

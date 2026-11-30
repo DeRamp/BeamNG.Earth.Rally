@@ -31,7 +31,9 @@ permissions: {}
 # (every label on an issue starts this workflow; only claude-fix runs share a group, so another label added meanwhile
 # cannot replace a waiting fix)
 concurrency:
-  group: auto-fix-${{ github.event.issue.number || inputs.issue }}-${{ github.event.label.name || 'dispatch' }}
+  group: >-
+    auto-fix-${{ github.event.issue.number || inputs.issue }}-${{
+    (github.event_name == 'workflow_dispatch' || github.event.label.name == 'claude-fix') && 'fix' || github.event.label.name }}
   cancel-in-progress: false
 
 env:
@@ -71,11 +73,17 @@ jobs:
     outputs:
       has_patch: ${{ steps.patch.outputs.has_patch }}
       patch_sha: ${{ steps.patch.outputs.patch_sha }}
+      base_sha: ${{ steps.base.outputs.sha }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main
           persist-credentials: false
+
+      - name: Note the commit the fix is made on
+        id: base
+        # (verify and finish use this commit, not main as it is when they start)
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Write the issue to a file
         # The issue as it was when the owner labelled it: the title and body from the label event, and only comments
@@ -140,7 +148,7 @@ jobs:
             if [ -f ".claude-fix/$f" ]; then cp ".claude-fix/$f" "$out/$f"; fi
           done
           git add -A
-          protected=$(git diff --cached --name-only \
+          protected=$(git -c core.quotePath=false diff --cached --name-only \
             | grep -E '^(\.github/|\.claude/|tools/ci/|tests/run_tests\.py$|tests/testlib\.lua$)' || true)
           if [ -n "$protected" ]; then
             printf 'The change touched files an automatic fix may not change:\n\n%s\n' "$protected" > "$out/no-fix.md"
@@ -176,10 +184,12 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    outputs:
+      applied: ${{ steps.apply.outcome }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ needs.fix.outputs.base_sha }}
           persist-credentials: false
 
       - uses: actions/setup-python@v5
@@ -201,6 +211,7 @@ jobs:
           path: ${{ runner.temp }}/fix
 
       - name: Apply the patch
+        id: apply
         run: git apply --index "$RUNNER_TEMP/fix/fix.patch"
 
       - name: Tests after the patch
@@ -229,7 +240,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ needs.fix.outputs.base_sha || 'main' }}
 
       - name: Keep the results script
         run: cp tools/ci/test_results.py "$RUNNER_TEMP/test_results.py"
@@ -252,7 +263,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RESULTS: 'start ${{ needs.start.result }}, fix ${{ needs.fix.result }}, verify ${{ needs.verify.result }}'
           HAS_PATCH: ${{ needs.fix.outputs.has_patch }}
-          VERIFY: ${{ needs.verify.result }}
+          APPLIED: ${{ needs.verify.outputs.applied }}
           PATCH_SHA: ${{ needs.fix.outputs.patch_sha }}
         run: |
           fix="$RUNNER_TEMP/fix"
@@ -265,7 +276,7 @@ jobs:
             code=$?
             set -e
             case $code in 0) verdict=clean ;; 1) verdict=new-failures ;; *) verdict=incomplete ;; esac
-            if [ ! -f "$RUNNER_TEMP/tests/after.json" ] && [ "$VERIFY" != cancelled ]; then
+            if [ "$APPLIED" = failure ]; then
               verdict=not-applied
             fi
           fi
@@ -273,7 +284,7 @@ jobs:
 
           open_pr() {
             [ "$(sha256sum "$fix/fix.patch" | cut -d' ' -f1)" = "$PATCH_SHA" ] &&
-            ! git apply --numstat "$fix/fix.patch" | cut -f3- \
+            ! git -c core.quotePath=false apply --numstat "$fix/fix.patch" | cut -f3- \
               | grep -qE '^(\.github/|\.claude/|tools/ci/|tests/run_tests\.py$|tests/testlib\.lua$)' &&
             git switch -c "$branch" &&
             git apply --index "$fix/fix.patch" &&

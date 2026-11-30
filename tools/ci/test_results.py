@@ -19,6 +19,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -50,21 +51,22 @@ def run(out):
         return 1
     for name in todo:
         start = time.monotonic()
-        p = subprocess.Popen([sys.executable, str(TESTS / 'run_tests.py'), name], cwd=ROOT, start_new_session=True,
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
-        try:
-            output, _ = p.communicate(timeout=LIMIT)
-            result = 'pass' if p.returncode == 0 else 'fail'
-        except subprocess.TimeoutExpired:
-            result = 'timeout'
+        # (output to a file, not a pipe: a grandchild left holding a pipe would block reading it)
+        with tempfile.TemporaryFile() as log:
+            p = subprocess.Popen([sys.executable, str(TESTS / 'run_tests.py'), name], cwd=ROOT,
+                                 start_new_session=True, stdout=log, stderr=subprocess.STDOUT)
             try:
-                os.killpg(p.pid, signal.SIGKILL)
+                p.wait(timeout=LIMIT)
+                result = 'pass' if p.returncode == 0 else 'fail'
+            except subprocess.TimeoutExpired:
+                result = 'timeout'
+            try:
+                os.killpg(p.pid, signal.SIGKILL)  # (the test and everything it started)
             except ProcessLookupError:
                 pass
-            p.stdout.close()  # (a grandchild may still hold the pipe: do not wait for it)
             p.wait()
-            output = ''
-        tail = output[-3000:]
+            log.seek(0)
+            tail = log.read().decode('utf-8', 'replace')[-3000:]
         secs = round(time.monotonic() - start, 1)
         print(f'{name}: {result} ({secs}s)', flush=True)
         if result != 'pass':
