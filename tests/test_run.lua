@@ -929,7 +929,7 @@ do
     line = event.stages[1].line } } }
   files['/earthRally/events/test3.json'] = ev3
   -- no recce: the map line matched to the roads (tools/auto_recce.py) instead
-  files['/earthRally/matched/test3__hill.json'] = { format = 1, points = recFrom }
+  files['/earthRally/matched/test3__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom }
   local function toAtcRun()
     anchor = { lat = 47.0, lon = -123.0 }
     car.lat, car.lon, car.speed = full[1][1] - 0.01, full[1][2], 0
@@ -996,7 +996,7 @@ do
   files['/earthRally/events/test5.json'] = nil
   events.forget()
   -- a matched line from this map, and a recce saved short ("Save anyway", 60 %): the matched line covers the stage
-  files['/earthRally/matched/test5__hill.json'] = { format = 1, points = recFrom, mapKey = events.mapKey(st.line) }
+  files['/earthRally/matched/test5__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom, mapKey = events.mapKey(st.line) }
   files['/earthRally/recce/test5__hill.json'] = { format = 1, points = recFrom, share = 0.6 }
   local _, kind = events.stageLine('test5', 'hill', st)
   T.check(kind == 'matched', 'a recce saved short loses to a whole matched line (' .. tostring(kind) .. ')')
@@ -1097,7 +1097,7 @@ do
                  atc = { lat = full[11][1] - 600 / 111195, lon = full[11][2] } },      -- 600 m before the start
     line = event.stages[1].line } } }
   files['/earthRally/events/test6.json'] = ev6
-  files['/earthRally/matched/test6__hill.json'] = { format = 1, points = recFrom }
+  files['/earthRally/matched/test6__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom }
   anchor = { lat = 47.0, lon = -123.0 }
   car.lat, car.lon, car.speed = full[1][1] - 0.02, full[1][2], 0
   runner.start(ev6, ev6.stages[1])
@@ -1150,7 +1150,7 @@ do
     controls = { start = event.stages[1].controls.start, ff = event.stages[1].controls.ff, atc = { lat = alat, lon = alon } },
     line = event.stages[1].line } } }
   files['/earthRally/events/test7.json'] = ev7
-  files['/earthRally/matched/test7__hill.json'] = { format = 1, points = recFrom }
+  files['/earthRally/matched/test7__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom }
   anchor = { lat = 47.0, lon = -123.0 }
   car.lat, car.lon, car.speed = full[1][1] - 0.02, full[1][2], 0
   runner.start(ev7, ev7.stages[1])
@@ -1206,7 +1206,7 @@ do
     controls = { start = event.stages[1].controls.start, ff = event.stages[1].controls.ff, atc = { lat = clat, lon = clon } },
     line = event.stages[1].line } } }
   files['/earthRally/events/test9.json'] = ev9
-  files['/earthRally/matched/test9__close.json'] = { format = 1, points = recFrom }
+  files['/earthRally/matched/test9__close.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom }
   local sx0, sy0 = toGame(full[11][1], full[11][2])
   for _, intoM in ipairs({ -4, 30, 90 }) do
     car.lat, car.lon = toGeo(sx0, sy0 + intoM)
@@ -1242,7 +1242,7 @@ do
       atc = { lat = s2lat - 8 / 111195, lon = full[11][2] } },
     line = event.stages[1].line } } }
   files['/earthRally/events/test10.json'] = ev10
-  files['/earthRally/matched/test10__onl.json'] = { format = 1, points = recFrom }
+  files['/earthRally/matched/test10__onl.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom }
   local s2x, s2y = toGame(s2lat, full[11][2])
   car.lat, car.lon = toGeo(s2x, s2y - 28)
   car.speed = 0
@@ -1271,7 +1271,7 @@ do
       atc = (function() local la, lo = toGeo(s2x + 11, s2y - 6) return { lat = la, lon = lo } end)() },
     line = event.stages[1].line } } }
   files['/earthRally/events/test11.json'] = ev11
-  files['/earthRally/matched/test11__tight.json'] = { format = 1, points = recFrom }
+  files['/earthRally/matched/test11__tight.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom }
   car.lat, car.lon = toGeo(s2x, s2y + 6)
   car.speed = 0
   runner.start(ev11, ev11.stages[1])
@@ -1463,7 +1463,7 @@ do
   -- ------------------------------------------------------------ a format 2 file: every junction with its roads
   -- a side road east 300 m up the first straight; a fork keeping left ~1 km along the second
   local evA = evFor('dressA')
-  files['/earthRally/matched/dressA__hill.json'] = { format = 2, points = recFrom, junctions = {
+  files['/earthRally/matched/dressA__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 2, points = recFrom, junctions = {
     J.encode({ kind = 'straight', side = '', inDeg = 0, outDeg = 0, sides = { { deg = 90, halfW = 3 } } },
       full[311][1], full[311][2]),
     J.encode({ kind = 'fork', side = 'left', inDeg = 90, outDeg = 90, sides = { { deg = 60, halfW = 3 } } },
@@ -1499,7 +1499,7 @@ do
   -- The file has the junction 300 m up but not its roads; the live road map has that side road. Nothing is read off
   -- the map for it: no tape, no board, no marshal, and the log says once how to get them (Auto recce).
   local evB = evFor('dressB')
-  files['/earthRally/matched/dressB__hill.json'] = { format = 1, points = recFrom,
+  files['/earthRally/matched/dressB__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom,
     junctions = { { full[311][1], full[311][2], 'straight', '' } } }
   map = { getMap = function()
     local nodes = {}
@@ -1553,7 +1553,7 @@ do
   -- screen or in the log, but its own line in the log
   said, other, toasts0 = {}, {}, oldLineToasts()
   local evN = evFor('dressNone')
-  files['/earthRally/matched/dressNone__hill.json'] = { format = 2, points = recFrom }
+  files['/earthRally/matched/dressNone__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 2, points = recFrom }
   local rN = toTheLine(evN)
   T.check(runner.state() == 'waitStart' and rN and rN.dress and (props.dressingSites().tape or 0) == 0 and #said == 0 and
     oldLineToasts() == toasts0 and #other == 1 and other[1]:find('no junctions', 1, true),
@@ -1563,7 +1563,7 @@ do
   -- a format 2 file whose junction does not place on the line (5 km off it): said as such, not as an old line
   said, other, toasts0 = {}, {}, oldLineToasts()
   local evF = evFor('dressFar')
-  files['/earthRally/matched/dressFar__hill.json'] = { format = 2, points = recFrom, junctions = {
+  files['/earthRally/matched/dressFar__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 2, points = recFrom, junctions = {
     J.encode({ kind = 'straight', side = '', inDeg = 0, outDeg = 0, sides = { { deg = 90, halfW = 3 } } },
       full[311][1] + 0.05, full[311][2]) } }
   local rF = toTheLine(evF)
@@ -2856,7 +2856,7 @@ do
   events.list(true)
 
   local function matched(id)
-    events.saveMatched('rst', id, { format = 1, points = line, lengthM = 3000, gapM = 0 })
+    events.saveMatched('rst', id, { format = 1, recceVersion = require('earthRally/autoRecce').VERSION, points = line, lengthM = 3000, gapM = 0 })
   end
   local function driven(id)
     events.saveRecce('rst', id, { format = 1, points = recFrom, lengthM = 3000, share = 1 })
@@ -3724,7 +3724,7 @@ do
                  atc = { lat = atcLat, lon = atcLon } },
     line = event.stages[1].line } } }
   files['/earthRally/events/test19.json'] = ev
-  files['/earthRally/matched/test19__hill.json'] = { format = 1, points = recFrom }
+  files['/earthRally/matched/test19__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom }
   local st = ev.stages[1]
 
   -- BeamNG.Earth's GPS: a destination, cleared by gpsClear; teleports counted
@@ -3866,7 +3866,7 @@ do
         place = { name = 'Park', lat = parkLat, lon = parkLon } } },
       rallyStart = { name = 'Park', lat = parkLat, lon = parkLon } }
     files['/earthRally/events/test19r.json'] = evR
-    files['/earthRally/matched/test19r__hill.json'] = { format = 1, points = recFrom }
+    files['/earthRally/matched/test19r__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom }
     events.list(true)
     local opened = 0
     rallyRun.ui.openCard = function() opened = opened + 1 end
@@ -4163,7 +4163,7 @@ do
       rallyStops = { { after = 1, kind = 'service', label = 'Service A', name = 'Park',
         place = { name = 'Park', lat = parkLat, lon = parkLon } } },
       rallyStart = { name = 'Park', lat = parkLat, lon = parkLon } }
-    files['/earthRally/matched/test19f__hill.json'] = { format = 1, points = recFrom }
+    files['/earthRally/matched/test19f__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom }
     events.list(true)
     local opened = 0
     rallyRun.ui.openCard = function() opened = opened + 1 end
@@ -4222,7 +4222,7 @@ do
       rallyStops = { { after = 1, kind = 'service', label = 'Service A', name = 'Park',
         place = { name = 'Park', lat = parkLat, lon = parkLon } } },
       rallyStart = { name = 'Park', lat = parkLat, lon = parkLon }, timing = timing }
-    files['/earthRally/matched/test19t__hill.json'] = { format = 1, points = recFrom }
+    files['/earthRally/matched/test19t__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom }
     events.list(true)
     rallyRun.ui.openCard = function() end
     core_input_actionFilter = { setGroup = function() end, addAction = function() end }
@@ -4309,7 +4309,7 @@ do
         inType = 'SVC_IN', inTargetMin = 10 } },
       rallyStops = { { after = 1, kind = 'service', label = 'Service A', inType = 'SVC_IN', inTargetMin = 10 } },
       rallyStart = { name = 'Park', lat = parkLat, lon = parkLon }, timing = timing }
-    files['/earthRally/matched/test19u__hill.json'] = { format = 1, points = recFrom }
+    files['/earthRally/matched/test19u__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom }
     events.list(true)
     car.lat, car.lon, car.speed = parkLat, parkLon, 0
     T.check(rallyRun.start('test19u', { mode = 'casual', class = 'L4WD' }), 'no place: started')
@@ -4413,7 +4413,7 @@ do
         outAt = '08:00', outTargetMin = 20 } },
       rallyStops = {}, rallyStart = { name = 'Park', lat = parkLat, lon = parkLon },
       timing = { timezone = 'America/Chicago', start = { date = '2031-02-07', time = '08:00' } } }
-    files['/earthRally/matched/test19s__flat.json'] = { format = 1, points = recFrom }
+    files['/earthRally/matched/test19s__flat.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom }
     events.list(true)
     car.lat, car.lon, car.speed = parkLat, parkLon, 0
     T.check(rallyRun.start('test19s', { mode = 'casual', class = 'L4WD' }), 'skip no ATC: started')
@@ -4441,7 +4441,7 @@ do
     files['/earthRally/events/test19n.json'] = { format = 1, id = 'test19n', name = 'Test Rally 19N', stages = ev.stages,
       itinerary = { { ss = 'SS1', stage = 'hill', run = 1, day = 1, km = 3 }, { ss = 'SS2', stage = 'hill', run = 2, day = 1, km = 3 } },
       rallyStops = {}, rallyStart = { name = 'Square', lat = parkLat, lon = parkLon } }
-    files['/earthRally/matched/test19n__hill.json'] = { format = 1, points = recFrom }
+    files['/earthRally/matched/test19n__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom }
     events.list(true)
     car.lat, car.lon, car.speed = parkLat, parkLon, 0
     T.check(rallyRun.start('test19n', { mode = 'realistic', class = 'L4WD' }), 'skip realistic: started')
@@ -4482,7 +4482,7 @@ do
     end
     evFor('test72a')
     evFor('test72b')
-    files['/earthRally/matched/test72b__hill.json'] = { format = 1, points = recFrom }
+    files['/earthRally/matched/test72b__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom }
     events.list(true)
     rallyRun.ui.openCard = function() end
     core_input_actionFilter = { setGroup = function() end, addAction = function() end }
@@ -4563,7 +4563,7 @@ do
       itinerary = { { ss = 'SS1', stage = 'hill', run = 1, day = 1, km = 3 }, { ss = 'SS2', stage = 'hill', run = 2, day = 1, km = 3 },
         { ss = 'SS3', stage = 'hill', run = 3, day = 1, km = 3 } }, rallyStops = {},
       rallyStart = { name = 'Square', lat = parkLat, lon = parkLon } }
-    files['/earthRally/matched/test19n__hill.json'] = { format = 1, points = recFrom }
+    files['/earthRally/matched/test19n__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = recFrom }
     events.list(true)
     rallyRun.ui.openCard = function() end
     core_input_actionFilter = { setGroup = function() end, addAction = function() end }
@@ -5278,6 +5278,101 @@ do
   T.check(main.mapToMenu() == false and main.openMap() == false, "no rally: the map's button and Map do nothing")
   main.onUiChangedState('play')
   beamngEarth_settings, guihooks, ui_router = oldSt, oldGh, oldRouter
+end
+
+------------------------------------------------------------------------------------------ the live recce
+-- A stage with no line (and one with a stale line, from an older auto recce) is driven at once: the run starts on
+-- the organisers' line with no notes, BeamNG.Earth's road graph round the car is read as it drives (its navgraph,
+-- built again every 400 m), the notes are built again from the matched road as it reads on, and the whole line is
+-- saved, stamped with the auto recce's version, once the stage is all read.
+do
+  local ar = require('earthRally/autoRecce')
+  local graph = { serial = 0, nodes = {}, edges = {} }
+  local builtAt = nil
+  local function anchorId() return string.format('%.6f:%.6f', anchor.lat, anchor.lon) end
+  local function rebuild()
+    graph.serial = graph.serial + 1
+    graph.anchor = anchorId()
+    graph.nodes, graph.edges = {}, {}
+    local cx, cy = toGame(car.lat, car.lon)
+    local prev = nil
+    for i = 1, #full, 10 do
+      local p = full[i]
+      local x, y, z = toGame(p[1], p[2], p[3])
+      local inside = math.abs(x - cx) <= 1100 and math.abs(y - cy) <= 1100
+      if inside then graph.nodes['n' .. i] = { x, y, z, 3.5 } end
+      if inside and prev then graph.edges[#graph.edges + 1] = { 'n' .. prev, 'n' .. i } end
+      prev = inside and i or nil
+    end
+    builtAt = { lat = car.lat, lon = car.lon, anchor = graph.anchor }
+  end
+  package.loaded['beamngEarth/navgraph'] = { currentGraph = function()
+    if not builtAt or builtAt.anchor ~= anchorId() or
+       math.sqrt(((car.lat - builtAt.lat) * 111195) ^ 2 + ((car.lon - builtAt.lon) * 75800) ^ 2) >= 400 then rebuild() end
+    return graph
+  end }
+  beamngEarth_core._state = function() return { anchorId = anchorId() } end
+  local live = require('earthRally/liveRecce')
+  T.check(live.available(), 'live: BeamNG.Earth hands out the road graph round the car')
+
+  local function liveEvent(id)
+    local ev = { format = 1, id = id, name = 'Live ' .. id, stages = { {
+      id = 'hill', name = 'Hill', lengthM = 3000, radiusM = 1200, centre = event.stages[1].centre,
+      controls = { start = event.stages[1].controls.start, ff = event.stages[1].controls.ff },
+      line = event.stages[1].line } } }
+    files['/earthRally/events/' .. id .. '.json'] = ev
+    return ev
+  end
+
+  for _, case in ipairs({ 'none', 'stale' }) do
+    local id = 'live' .. case
+    local ev = liveEvent(id)
+    events.forget()
+    if case == 'stale' then
+      -- an older auto recce's line (no version): not run on, recced again
+      files['/earthRally/matched/' .. id .. '__hill.json'] = { format = 1, points = recFrom, mapKey = events.mapKey(ev.stages[1].line) }
+      T.check(events.stageLine(id, 'hill', ev.stages[1]) == nil, 'live: a stale line is not run on')
+    end
+    manager = nil
+    local r, ok5, why5 = toTheLine(ev)
+    T.check(ok5 and r and r.checks.line == 'live', 'live (' .. case .. '): the run starts with no line (' .. tostring(why5) .. ')')
+    T.check(r and r.live ~= nil, 'live (' .. case .. '): recced as it is driven')
+    local notesAtStart = manager and #manager.notebook.pacenotes.sorted or 0
+    go(r)
+    T.check(runner.state() == 'running', 'live (' .. case .. '): GO')
+    local loads, sawNotes = 0, notesAtStart
+    for i = 11, #full, 25 do
+      car.lat, car.lon = full[i][1], full[i][2]
+      local before = manager
+      frames(1, 1.0)
+      if manager ~= before then loads = loads + 1 end
+      if manager then sawNotes = math.max(sawNotes, #manager.notebook.pacenotes.sorted) end
+      if runner.state() ~= 'running' then break end
+    end
+    T.check((r.checks.liveSwaps or 0) >= 1 and loads >= 1, 'live (' .. case .. '): the notes given again as the stage was read (' ..
+      tostring(r.checks.liveSwaps) .. ' swaps, ' .. loads .. ' loads)')
+    T.check(sawNotes > 0, 'live (' .. case .. '): the co-driver had notes during the run (' .. sawNotes .. ')')
+    T.check(manager == nil or manager.notesOn ~= false or runner.state() ~= 'running',
+      'live (' .. case .. '): notes on again after a swap')
+    local f = files['/earthRally/matched/' .. id .. '__hill.json']
+    T.check(f and f.recceVersion == ar.VERSION and f.live == nil, 'live (' .. case .. '): the whole line saved, stamped')
+    T.check(r.live.saved == true, 'live (' .. case .. '): saved once')
+    T.check(runner.state() == 'finished' or runner.state() == 'toStop', 'live (' .. case .. '): finished (' .. runner.state() .. ')')
+    local _, kind = events.stageLine(id, 'hill', ev.stages[1])
+    T.check(kind == 'matched', 'live (' .. case .. '): the next run loads the saved line')
+    local res = events.results(id, 'hill')
+    local last = res.runs[#res.runs]
+    T.check(last and last.finished and last.lineKey and last.lineKey:match('^matched:'),
+      'live (' .. case .. '): the time kept on the saved line (' .. tostring(last and last.lineKey) .. ')')
+    T.check(events.bestPlaceable(id, 'hill', ev.stages[1]) ~= nil, 'live (' .. case .. '): the time is on the line the stage runs on')
+    runner.abort(true)
+  end
+  -- no road graph: as before, a recce is asked for
+  package.loaded['beamngEarth/navgraph'] = nil
+  beamngEarth_core._state = nil
+  local ev = liveEvent('livenone2')
+  local okN, whyN = runner.start(ev, ev.stages[1])
+  T.check(not okN and tostring(whyN):match('recce'), 'live: without a road graph, a recce is asked for')
 end
 
 ------------------------------------------------------------------------------------------ plan F: off in multiplayer

@@ -343,9 +343,9 @@ do
   end
 
   -- Alpha: a matched line all on the map; Bravo: a matched line with a gap; Charlie: nothing
-  files['/earthRally/matched/ev__a.json'] = { points = bent(), mapKey = events.mapKey(line),
+  files['/earthRally/matched/ev__a.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, points = bent(), mapKey = events.mapKey(line),
     junctions = { { 47.001, -123, 'turn' }, { 47.002, -123, 'fork', 'left' } }, bridges = { { 47.003, -123 } } }
-  files['/earthRally/matched/ev__b.json'] = { points = { { 47, -123, 0 }, { 47.01, -123, 0 } }, gapM = 1200 }
+  files['/earthRally/matched/ev__b.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, points = { { 47, -123, 0 }, { 47.01, -123, 0 } }, gapM = 1200 }
   files['/earthRally/results/ev__a.json'] = { runs = {
     { finished = true, timeS = 300, penaltyS = 0, date = '2026-11-12T10:00:00Z', checks = { cornersFound = 41 } },
     { finished = true, timeS = 290, penaltyS = 20, resets = 2, date = '2026-11-12T11:00:00Z' },
