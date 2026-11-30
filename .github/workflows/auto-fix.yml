@@ -28,8 +28,10 @@ on:
 
 permissions: {}
 
+# (every label on an issue starts this workflow; only claude-fix runs share a group, so another label added meanwhile
+# cannot replace a waiting fix)
 concurrency:
-  group: auto-fix-${{ github.event.issue.number || inputs.issue }}
+  group: auto-fix-${{ github.event.issue.number || inputs.issue }}-${{ github.event.label.name || 'dispatch' }}
   cancel-in-progress: false
 
 env:
@@ -56,6 +58,7 @@ jobs:
           done
           gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/claude-fix" >/dev/null 2>&1 || true
           gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/claude-failed" >/dev/null 2>&1 || true
+          gh api -X DELETE "repos/$REPO/issues/$ISSUE/labels/claude-pr" >/dev/null 2>&1 || true
           gh api "repos/$REPO/issues/$ISSUE/labels" -f 'labels[]=claude-fixing' >/dev/null
 
   fix:
@@ -67,19 +70,35 @@ jobs:
       issues: read
     outputs:
       has_patch: ${{ steps.patch.outputs.has_patch }}
+      patch_sha: ${{ steps.patch.outputs.patch_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           persist-credentials: false
 
       - name: Write the issue to a file
+        # The issue as it was when the owner labelled it: the title and body from the label event, and only comments
+        # not written or edited since, so text the owner never saw cannot slip in while the run waits.
         env:
           GH_TOKEN: ${{ github.token }}
+          TITLE: ${{ github.event.issue.title }}
+          BODY: ${{ github.event.issue.body }}
+          CUTOFF: ${{ github.event.issue.updated_at }}
         run: |
           mkdir -p .claude-fix .git/info
           echo '.claude-fix/' >> .git/info/exclude
-          gh api "repos/$REPO/issues/$ISSUE" \
-            --jq '"# Issue #\(.number): \(.title)\n\n\(.body // "(no description)")"' > .claude-fix/issue.md
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            TITLE=$(gh api "repos/$REPO/issues/$ISSUE" --jq .title)
+            BODY=$(gh api "repos/$REPO/issues/$ISSUE" --jq '.body // ""')
+            CUTOFF=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          fi
+          {
+            printf '# Issue #%s: %s\n\n%s\n' "$ISSUE" "$TITLE" "${BODY:-(no description)}"
+            gh api "repos/$REPO/issues/$ISSUE/comments?per_page=100" \
+              --jq '.[] | select(.user.type != "Bot" and .updated_at <= $ENV.CUTOFF)
+                    | "\n## Comment by \(.user.login)\n\n\(.body)\n"'
+          } > .claude-fix/issue.md
 
       - uses: actions/setup-node@v4
         with:
@@ -100,6 +119,7 @@ jobs:
             --permission-mode acceptEdits \
             --settings .github/auto-fix/settings.json \
             --append-system-prompt-file .github/auto-fix/instructions.md \
+            --max-budget-usd 10 \
             --output-format text < /dev/null
 
       - name: Check that the key went nowhere
@@ -130,6 +150,8 @@ jobs:
           git diff --cached --binary > "$out/fix.patch"
           if [ -s "$out/fix.patch" ] && [ -f "$out/commit-msg.txt" ] && [ -f "$out/summary.md" ]; then
             echo has_patch=true >> "$GITHUB_OUTPUT"
+            # (finish checks the patch it commits is this one, not one swapped in by the patch's code in verify)
+            echo "patch_sha=$(sha256sum "$out/fix.patch" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
           else
             echo has_patch=false >> "$GITHUB_OUTPUT"
             if [ ! -f "$out/no-fix.md" ]; then
@@ -157,6 +179,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: main
           persist-credentials: false
 
       - uses: actions/setup-python@v5
@@ -205,6 +228,8 @@ jobs:
       issues: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Keep the results script
         run: cp tools/ci/test_results.py "$RUNNER_TEMP/test_results.py"
@@ -227,6 +252,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           RESULTS: 'start ${{ needs.start.result }}, fix ${{ needs.fix.result }}, verify ${{ needs.verify.result }}'
           HAS_PATCH: ${{ needs.fix.outputs.has_patch }}
+          VERIFY: ${{ needs.verify.result }}
+          PATCH_SHA: ${{ needs.fix.outputs.patch_sha }}
         run: |
           fix="$RUNNER_TEMP/fix"
           msg="$RUNNER_TEMP/comment.md"
@@ -238,33 +265,54 @@ jobs:
             code=$?
             set -e
             case $code in 0) verdict=clean ;; 1) verdict=new-failures ;; *) verdict=incomplete ;; esac
+            if [ ! -f "$RUNNER_TEMP/tests/after.json" ] && [ "$VERIFY" != cancelled ]; then
+              verdict=not-applied
+            fi
           fi
           echo "verdict: $verdict ($RESULTS)"
 
-          if [ "$verdict" = clean ]; then
-            branch="claude/issue-$ISSUE-$GITHUB_RUN_ID"
-            git switch -c "$branch"
-            git apply --index "$fix/fix.patch"
+          open_pr() {
+            [ "$(sha256sum "$fix/fix.patch" | cut -d' ' -f1)" = "$PATCH_SHA" ] &&
+            ! git apply --numstat "$fix/fix.patch" | cut -f3- \
+              | grep -qE '^(\.github/|\.claude/|tools/ci/|tests/run_tests\.py$|tests/testlib\.lua$)' &&
+            git switch -c "$branch" &&
+            git apply --index "$fix/fix.patch" &&
             git -c user.name='github-actions[bot]' \
                 -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
-                commit -q -F "$fix/commit-msg.txt"
-            git push -q origin "$branch"
+                commit -q -F "$fix/commit-msg.txt" &&
+            git push -q origin "$branch" &&
+            gh pr create --base main --head "$branch" --title "$title" \
+              --body-file "$RUNNER_TEMP/pr-body.md" > "$RUNNER_TEMP/pr-url"
+          }
+
+          branch="claude/issue-$ISSUE-$GITHUB_RUN_ID"
+          title=$(head -n 1 "$fix/commit-msg.txt" 2>/dev/null | sed 's/^#* *//' || true)
+          title=${title:-Fix issue #$ISSUE}
+          if [ "$verdict" = clean ]; then
             {
               cat "$fix/summary.md"
               printf '\n\n## Offline tests\n\n'
               cat "$RUNNER_TEMP/tests.md"
-              printf '\n\nCloses #%s. Written by Claude in [this run](%s); drive it before merging.\n' "$ISSUE" "$RUN_URL"
+              printf '\n\nThe table is a guide, not proof: the patch'"'"'s own code ran the tests. Written by Claude in [this run](%s)\n' "$RUN_URL"
+              printf 'with no /handoff review. Drive it before merging. Closes #%s.\n' "$ISSUE"
             } > "$RUNNER_TEMP/pr-body.md"
-            title=$(head -n 1 "$fix/commit-msg.txt")
-            pr=$(gh pr create --base main --head "$branch" --title "$title" --body-file "$RUNNER_TEMP/pr-body.md")
-            printf 'Claude opened a fix: %s\n' "$pr" > "$msg"
-            label=claude-pr
-          else
+            if open_pr; then
+              printf 'Claude opened a fix: %s\n' "$(cat "$RUNNER_TEMP/pr-url")" > "$msg"
+              label=claude-pr
+            else
+              verdict=pr-failed
+            fi
+          fi
+          if [ "$verdict" != clean ]; then
             label=claude-failed
             {
               case $verdict in
                 new-failures)
                   printf 'Claude wrote a fix, but it breaks tests that passed before, so no pull request was opened.\n\n' ;;
+                pr-failed)
+                  printf 'Claude wrote a fix and the tests showed no new failures, but pushing the branch or opening the pull request failed. Check that Settings > Actions > General allows GitHub Actions to create pull requests.\n\n' ;;
+                not-applied)
+                  printf 'Claude wrote a fix, but the test job failed before testing it (the patch may not apply), so no pull request was opened.\n\n' ;;
                 incomplete)
                   printf 'Claude wrote a fix, but the test run did not finish (a test may hang), so there is no verdict and no pull request was opened.\n\n' ;;
                 *)

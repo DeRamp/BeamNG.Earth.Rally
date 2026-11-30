@@ -50,11 +50,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          active=$(for s in queued in_progress waiting pending requested; do
-            gh api "repos/$REPO/actions/workflows/auto-fix.yml/runs?status=$s&per_page=100" \
-              --jq '.workflow_runs[].display_title'
-          done | sed -n 's/^Auto-fix issue #\([0-9]*\)$/\1/p' | sort -u)
-          stuck=$(gh api "repos/$REPO/issues?labels=claude-fixing&state=all&per_page=100" --jq '.[].number')
+          # (labelled issues first, runs second: a run that starts in between is then seen as running. Any API
+          # error stops the sweep, so a failed lookup never makes a running fix look stuck.)
+          stuck=$(gh api "repos/$REPO/issues?labels=claude-fixing&state=all&per_page=100" \
+            --jq '.[] | select([.labels[].name] | index("claude-pr") | not) | .number')
+          titles=""
+          for s in queued in_progress waiting pending requested; do
+            t=$(gh api "repos/$REPO/actions/workflows/auto-fix.yml/runs?status=$s&per_page=100" \
+              --jq '.workflow_runs[].display_title')
+            titles="$titles$t"$'\n'
+          done
+          active=$(printf '%s' "$titles" | sed -n 's/^Auto-fix issue #\([0-9]*\)$/\1/p' | sort -u)
           printf 'Running auto-fix for: %s\n' "${active:-none}"
           printf 'The auto-fix run for this issue stopped without finishing, so `claude-fixing` was taken off. Add `claude-fix` again to retry.\n' \
             > "$RUNNER_TEMP/msg.md"
@@ -62,6 +68,8 @@ jobs:
             if printf '%s\n' "$active" | grep -qx "$n"; then continue; fi
             echo "Issue #$n: claude-fixing with no run going"
             gh api -X DELETE "repos/$REPO/issues/$n/labels/claude-fixing" >/dev/null 2>&1 || true
-            gh api "repos/$REPO/issues/$n/labels" -f 'labels[]=claude-failed' >/dev/null
-            gh api "repos/$REPO/issues/$n/comments" -F body=@"$RUNNER_TEMP/msg.md" >/dev/null
+            gh api "repos/$REPO/issues/$n/labels" -f 'labels[]=claude-failed' >/dev/null \
+              || echo "::warning::Could not label issue #$n claude-failed"
+            gh api "repos/$REPO/issues/$n/comments" -F body=@"$RUNNER_TEMP/msg.md" >/dev/null \
+              || echo "::warning::Could not comment on issue #$n"
           done

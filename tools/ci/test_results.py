@@ -6,23 +6,28 @@
 
 `run` records pass, fail or timeout per file. A file still running when the limit is reached is a timeout, never a
 pass, and OUT.json only says "complete": true once every file has a result, so a run the job's own timeout killed
-is read as incomplete instead of as clean.
+is read as incomplete instead of as clean. A file over its limit is stopped with everything it started (its own
+process group), so one hanging test cannot hold up the rest.
 
 `compare` prints a Markdown table and exits 0 only when the after-run is complete and every file that passed before
 still passes. A file that did not pass before (fail or timeout) cannot prove anything either way, so it is listed as
-unverified. Exit 1: new failures. Exit 2: a run is incomplete, so nothing can be said.
+unverified. A file the patch adds counts as passing before, so a new test that fails blocks the fix. Exit 1: new
+failures. Exit 2: a run is incomplete or ran no tests, so nothing can be said.
 """
 import json
+import os
+import signal
 import subprocess
 import sys
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+# (the workflow runs a copy of this file from outside the checkout, so the checkout is the working directory)
+ROOT = Path(os.environ.get('TEST_ROOT') or Path.cwd()).resolve()
 TESTS = ROOT / 'tests'
 # (they download from BeamNG.Earth and can hang for an hour: CLAUDE.md, "Checking work")
 SKIP = {'test_arearoute_e2e.py', 'test_roadgraph_e2e.py'}
-LIMIT = 300  # seconds per file
+LIMIT = int(os.environ.get('TEST_LIMIT', '300'))  # seconds per file
 
 
 def names():
@@ -39,17 +44,27 @@ def save(path, data):
 def run(out):
     data = {'complete': False, 'results': {}}
     save(out, data)
-    for name in names():
+    todo = names()
+    if not todo:
+        print(f'No test files found under {TESTS}', flush=True)
+        return 1
+    for name in todo:
         start = time.monotonic()
+        p = subprocess.Popen([sys.executable, str(TESTS / 'run_tests.py'), name], cwd=ROOT, start_new_session=True,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
         try:
-            r = subprocess.run([sys.executable, str(TESTS / 'run_tests.py'), name], cwd=ROOT, timeout=LIMIT,
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors='replace')
-            result = 'pass' if r.returncode == 0 else 'fail'
-            tail = r.stdout[-3000:]
-        except subprocess.TimeoutExpired as e:
+            output, _ = p.communicate(timeout=LIMIT)
+            result = 'pass' if p.returncode == 0 else 'fail'
+        except subprocess.TimeoutExpired:
             result = 'timeout'
-            tail = (e.stdout or b'')[-3000:]
-            tail = tail.decode('utf-8', 'replace') if isinstance(tail, bytes) else tail
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            p.stdout.close()  # (a grandchild may still hold the pipe: do not wait for it)
+            p.wait()
+            output = ''
+        tail = output[-3000:]
         secs = round(time.monotonic() - start, 1)
         print(f'{name}: {result} ({secs}s)', flush=True)
         if result != 'pass':
@@ -75,19 +90,22 @@ def compare(before_path, after_path):
     for name in sorted(set(b) | set(a)):
         was = b.get(name, {}).get('result', 'not run')
         now = a.get(name, {}).get('result', 'not run')
-        if was == 'pass' and now != 'pass':
+        if name not in b and now != 'pass':
+            new.append(name)
+            note = '**new test file, failing**'
+        elif was == 'pass' and now != 'pass':
             new.append(name)
             note = '**new failure**'
         elif was != 'pass' and now != 'pass':
             unverified.append(name)
             note = 'already not passing before, unverified'
         elif was != 'pass' and now == 'pass':
-            note = 'fixed'
+            note = 'new test' if name not in b else 'fixed'
         else:
             note = ''
         rows.append(f'| `{name}` | {was} | {now} | {note} |')
     lines = ['| Test file | Before | After | |', '|---|---|---|---|'] + rows
-    incomplete = not before.get('complete') or not after.get('complete')
+    incomplete = not before.get('complete') or not after.get('complete') or not b or not a
     if incomplete:
         verdict = 'incomplete'
         head = 'A test run did not finish, so there is no verdict on new failures.'
