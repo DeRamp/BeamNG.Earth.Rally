@@ -152,10 +152,35 @@ def main():
             st, a = cb.call("GET", "/x", auth=False)
             check(st == 200 and seen[0] is None and seen[1] is cb.own_roots, "certs fail: retried with own roots")
             cb.call("GET", "/x", auth=False)
-            check(len(seen) == 3 and seen[2] is cb.own_roots, "own roots kept for the next call")
+            check(len(seen) == 4 and seen[2] is None and seen[3] is cb.own_roots,
+                  "next call: the PC's certificates first again, then own roots")
             fake_urlopen.good = False
             st, a = cb.call("GET", "/x", auth=False)
             check(st == 0 and "date and time" in a["error"], "own roots also expired: asks to check the clock")
+
+            def other_ca(req, timeout=None, context=None):
+                seen.append(context)
+                if context is None:
+                    return Resp(io.BytesIO(b"{}"))
+                raise verify_error(20)
+            seen.clear()
+            c.urllib.request.urlopen = other_ca
+            st, a = cb.call("GET", "/x", auth=False)
+            check(st == 200 and seen == [None], "board on a CA outside own roots: the PC's stores still work")
+
+            def untrusted(req, timeout=None, context=None):
+                raise verify_error(20)
+            c.urllib.request.urlopen = untrusted
+            st, a = cb.call("GET", "/x", auth=False)
+            check(st == 0 and "date and time" not in a["error"], "untrusted issuer on both: plain error")
+
+            def http_err(req, timeout=None, context=None):
+                seen.append(context)
+                raise urllib.error.HTTPError(req.full_url, 404, "x", {}, io.BytesIO(b'{"error": "nope"}'))
+            seen.clear()
+            c.urllib.request.urlopen = http_err
+            st, a = cb.call("GET", "/x", auth=False)
+            check(st == 404 and a["error"] == "nope" and seen == [None], "HTTP error: passed on, no retry")
             seen.clear()
             c.urllib.request.urlopen = lambda req, timeout=None, context=None: seen.append(context) or (
                 _ for _ in ()).throw(urllib.error.URLError("down"))

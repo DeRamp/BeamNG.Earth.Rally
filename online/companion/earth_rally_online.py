@@ -215,7 +215,7 @@ class Board:
         self.data = data_dir
         self.lock = threading.RLock()
         self.open = opener or self._urlopen
-        self.own_roots = None  # an SSL context with OWN_ROOTS only, once the PC's stores failed a check (#81)
+        self.own_roots = None  # an SSL context with OWN_ROOTS only, built the first time the PC's stores fail (#81)
         os.makedirs(self.data, exist_ok=True)
         self.player = self._read("player.json", None)
         if self.player is None and legacy_dir:
@@ -275,25 +275,26 @@ class Board:
             return 0, {"error": "the server cannot be reached (%s)" % getattr(e, "reason", e)}
 
     def _urlopen(self, req, timeout):
-        """urlopen, with the PC's certificate stores first and OWN_ROOTS when those fail the check (#81)."""
-        if self.own_roots is not None:
-            return self._open_own(req, timeout)
+        """urlopen with the PC's certificate stores, and again with OWN_ROOTS when those fail the check (#81).
+        The PC's stores come first on every call, so a board that moves to another CA still works."""
         try:
             return urllib.request.urlopen(req, timeout=timeout)
         except urllib.error.URLError as e:
             if not isinstance(e.reason, ssl.SSLCertVerificationError):
                 raise
-            log.warning("the PC's certificates failed the check (%s): trying Earth Rally's own", e.reason)
-            self.own_roots = ssl.create_default_context(cadata=OWN_ROOTS)
-            return self._open_own(req, timeout)
-
-    def _open_own(self, req, timeout):
+            first = e.reason
+        if self.own_roots is None:
+            log.warning("the PC's certificates failed the check (%s): trying Earth Rally's own", first)
+            self.own_roots = ssl.create_default_context(cadata=OWN_ROOTS)  # (two threads may both build it: harmless)
         try:
             return urllib.request.urlopen(req, timeout=timeout, context=self.own_roots)
         except urllib.error.URLError as e:
-            if isinstance(e.reason, ssl.SSLCertVerificationError) and e.reason.verify_code in CERT_DATE_CODES:
-                raise urllib.error.URLError("check your PC's date and time: the server's certificate looks %s"
-                                            % ("expired" if e.reason.verify_code == 10 else "not valid yet"))
+            log.warning("Earth Rally's own certificates failed the check too (%s)", e.reason)
+            code = getattr(e.reason, "verify_code", None)
+            if isinstance(e.reason, ssl.SSLCertVerificationError) and code in CERT_DATE_CODES:
+                raise urllib.error.URLError("the board's certificate looks %s: check your PC's date and time, and "
+                                            "report it if they are right" % ("expired" if code == 10 else
+                                                                             "not valid yet")) from e
             raise
 
     # ---- ops
