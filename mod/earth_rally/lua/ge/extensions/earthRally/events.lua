@@ -206,6 +206,36 @@ function M.saveMatched(eventId, stageId, matched)
   return path
 end
 
+-- A stage being recced live (liveRecce.lua, through runner.lua): its matched line so far, read by landmarks,
+-- junctions and controlOnRoad below in place of the file (which is missing, or stale), for that run only. Never by
+-- stageLine: the menu goes on saying the stage has no line until the live recce saves a whole one.
+local live = {}
+function M.setLive(eventId, stageId, m) live[key(eventId, stageId)] = m end
+local function matchedData(eventId, stageId)
+  local l = live[key(eventId, stageId)]
+  if l then return l end
+  return M.matched(eventId, stageId)
+end
+
+-- Was this matched line made by an older auto recce (autoRecce.VERSION), or one that kept no version? Then it is
+-- stale: not run on (M.stageLine), and recced again live as the stage is driven (liveRecce.lua). (autoRecce is
+-- asked here, not at the top: it requires this module.)
+function M.recceVersion()
+  local ok, ar = pcall(require, 'earthRally/autoRecce')
+  return ok and type(ar) == 'table' and ar.VERSION or nil
+end
+function M.matchedStale(m)
+  if type(m) ~= 'table' then return false end
+  local v = M.recceVersion()
+  if not v then return false end
+  return m.recceVersion ~= v
+end
+function M.staleMatched(eventId, stageId, stage)
+  local m = M.matched(eventId, stageId)
+  if not m or (stage and m.mapKey and m.mapKey ~= M.mapKey(stage.line)) then return false end
+  return M.matchedStale(m)
+end
+
 -- A stage's map line in short (its points, first and last): a matched line made from another version of the map
 -- (the map changed and was imported again since) is not used. tools/auto_recce.py writes the same as mapKey.
 function M.mapKey(line)
@@ -250,6 +280,9 @@ function M.stageLine(eventId, stageId, stage)
   local r = M.recce(eventId, stageId)
   local m = M.matched(eventId, stageId)
   if m and stage and m.mapKey and m.mapKey ~= M.mapKey(stage.line) then m = nil end
+  -- (a matched line made by an older auto recce is not run on: the stage is recced again live as it is driven, and
+  --  the new line replaces the file. A recce the player drove is never redone)
+  if m and M.matchedStale(m) then m = nil end
   local short = r and ((type(r.share) == 'number' and r.share < 0.9) or M.recceShortM(r, stage, m) >= M.RECCE_SHORT_OF_FF_M)
   if r and (not m or not short) then return r, 'recce' end
   if m then return m, 'matched' end
@@ -289,7 +322,7 @@ end
 -- of stageWriter.LANDMARKS (a bridge with endLat, endLon too, its far end, when the recce has it); empty without a
 -- matched line made from this map.
 function M.landmarks(eventId, stageId, stage)
-  local m = M.matched(eventId, stageId)
+  local m = matchedData(eventId, stageId)
   if not m or (stage and m.mapKey and m.mapKey ~= M.mapKey(stage.line)) then return {} end
   local out = {}
   local J = require('earthRally/junctions')
@@ -394,7 +427,7 @@ end
 -- last three nil in a format 1 file, which kept no roads (an Auto recce run again writes them). nil without a
 -- matched line made from this map.
 function M.junctions(eventId, stageId, stage)
-  local m = M.matched(eventId, stageId)
+  local m = matchedData(eventId, stageId)
   if not m or (stage and m.mapKey and m.mapKey ~= M.mapKey(stage.line)) then return nil end
   local J = require('earthRally/junctions')
   local out = {}
@@ -413,7 +446,7 @@ end
 M.CONTROL_SAME_M = 2
 function M.controlOnRoad(eventId, stageId, kind, ctl)
   if type(ctl) ~= 'table' or type(ctl.lat) ~= 'number' or type(ctl.lon) ~= 'number' then return nil end
-  local okM, m = pcall(M.matched, eventId, stageId)
+  local okM, m = pcall(matchedData, eventId, stageId)
   local c = okM and type(m) == 'table' and type(m.controls) == 'table' and m.controls[kind]
   if type(c) ~= 'table' or type(c.lat) ~= 'number' or type(c.lon) ~= 'number' or type(c.roadLat) ~= 'number' or
     type(c.roadLon) ~= 'number' then return nil end

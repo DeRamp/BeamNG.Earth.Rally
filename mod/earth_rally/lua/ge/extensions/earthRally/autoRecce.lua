@@ -44,6 +44,14 @@ local lineStats = require('earthRally/lineStats')
 
 local M = {}
 
+-- The auto recce's own version, written into every matched line it makes (`recceVersion`). A matched line with an
+-- older one, or none (every line made before this was kept, and tools/auto_recce.py's), is stale: events.stageLine
+-- does not run on it, so the stage is recced again live as it is driven (liveRecce.lua) and the new line replaces it.
+-- **Bump it with every change that can alter a matched line** -- the matching, its constants, junctions.lua's rules,
+-- the live recce's stitching. tests/test_recce_version.lua holds a fingerprint of that code and fails until it is
+-- bumped (or, for a change that cannot alter a line, the fingerprint is recorded again on purpose).
+M.VERSION = 1
+
 local floor, sqrt, abs, huge = math.floor, math.sqrt, math.abs, math.huge
 local R_EARTH = 6371008.8
 
@@ -1040,6 +1048,7 @@ function M.match(stage, graph, info)
   return {
     controls = ctlOut,
     format = 2,
+    recceVersion = M.VERSION,
     stage = stage.id,
     source = M.SOURCE,
     date = os.date('!%Y-%m-%dT%H:%M:%SZ'),
