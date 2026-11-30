@@ -55,6 +55,10 @@ BeamNG.drive 0.40.5 mod (Lua, `mod/earth_rally/`) that runs real rally stages on
 - `tools/selftest.py` exits 1 on every run (it cannot hear the co-driver). Read its checks, not its exit code.
 - `tools/playtest.py` installs, launches and drives a stage: it touches the live game, so ask first.
 - The real check is the owner driving it.
+- **Auto recce changes bump `autoRecce.VERSION`.** Matched lines carry the version that made them; an older one is
+  recced again as it is driven. `test_recce_version` fails when `autoRecce.lua`, `junctions.lua` or `liveRecce.lua`
+  change: bump the version, then `RECORD=1 python tests/run_tests.py test_recce_version` (add `SAME_VERSION=1` only
+  for a change that cannot alter a line, and say why in the commit).
 
 ## Before handing a build over
 
