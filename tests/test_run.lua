@@ -5343,6 +5343,11 @@ do
   main.onUpdate(0.016, 0.016)
   T.check(filterOn == true and not main._resetWrapped() and main.resetRouted() == false,
     "the game's reset by another road: held off")
+  -- the game's actions there but reset_physics not yet: asked again, not decided
+  core_input_actions = { getActiveActions = function() return {} end }
+  main._resetRoutedClear()
+  main.onUpdate(0.016, 0.016)
+  T.check(filterOn == true and not main._resetWrapped(), 'reset_physics not in the actions yet: held off for now')
   -- the stock action: taken, not held off
   core_input_actions = { getActiveActions = function() return { reset_physics = {
     onDown = "extensions.hook('trackVehReset') resetGameplay(0)" } } end }
@@ -5386,25 +5391,55 @@ do
   -- another seat's reset is the game's
   resetGameplay(1)
   T.check(gameResets == 1, "another player's reset: the game's own")
+  -- something else puts its own resetGameplay over ours mid-stage: ours wrapped round it again
+  local otherCalls = 0
+  local other = function() otherCalls = otherCalls + 1 end
+  resetGameplay = other
+  main.onUpdate(0.016, 0.016)
+  frames(10)
+  clk = clk + 1
+  tp = #teleports
+  resetGameplay(0)
+  T.check(resetGameplay ~= other and otherCalls == 0 and #teleports == tp + 1,
+    "resetGameplay replaced on the stage: wrapped again, the press still Back on the road")
   -- a full rally: the game's reset left open while it is the rally's recovery
   local rallyRun = require('earthRally/rallyRun')
   local has = function(l, x) for _, v in ipairs(l) do if v == x then return true end end return false end
   T.check(not has(rallyRun.blockedFor('realistic'), 'reset_physics') and not has(rallyRun.blockedFor('casual'), 'reset_physics')
     and has(rallyRun.blockedFor('realistic'), 'recover_vehicle') and has(rallyRun.blockedFor('casual'), 'reset_all_physics'),
     "a rally: the game's reset open (the rally's recovery), the rest blocked as before")
-  -- the stage gone: given back
+  -- the stage gone: given back (to whatever was there when ours went over it)
   frames(10)
   local saved = runner.singleStageLive
   runner.singleStageLive = function() return false end
   main.onUpdate(0.016, 0.016)
-  T.check(not main._resetWrapped() and resetGameplay == origReset and filterOn == false,
+  T.check(not main._resetWrapped() and resetGameplay == other and filterOn == false,
     "off the stage: the game's reset given back")
   resetGameplay(0)
-  T.check(gameResets == 2, "off the stage: the game's reset is the game's")
+  T.check(otherCalls == 1 and #teleports == tp + 1, "off the stage: the game's reset is the game's")
+  -- a full rally: the game's reset is the rally's recovery key, never a free Back on the road
+  resetGameplay = origReset
+  local keys, rk = 0, rallyRun.recoverKey
+  rallyRun.recoverKey = function() keys = keys + 1 return true end
+  rallyRun._setRally({ id = 'rst', mode = 'realistic', order = {}, pos = 1, serviced = {} })
+  main.onUpdate(0.016, 0.016)
+  clk = clk + 1
+  tp = #teleports
+  resetGameplay(0)
+  T.check(keys == 1 and gameResets == 1 and #teleports == tp, "a rally: the game's reset is the rally's recovery key")
+  rallyRun.recoverKey = function() error('boom') end
+  clk = clk + 1
+  resetGameplay(0)
+  T.check(#teleports == tp and gameResets == 1, 'a rally, its recovery failing: no free move instead')
+  rallyRun.recoverKey = rk
+  rallyRun._setRally(nil)
+  main.onUpdate(0.016, 0.016)
+  T.check(not main._resetWrapped() and resetGameplay == origReset, "the rally over: the game's reset given back")
   runner.singleStageLive = saved
   main._resetRoutedClear()
   core_input_actionFilter, core_input_actions, resetGameplay = oldAf, oldCa, oldRg
   main._resetClock = oldClock
+  main._recoverReset()
   runner.abort(true)
   spawn = oldSpawn
   settings.reset()

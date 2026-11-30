@@ -2488,37 +2488,47 @@ local function readResetAction()
       local ok, acts = pcall(ca[name])
       if ok and type(acts) == 'table' and type(acts.reset_physics) == 'table' then
         local s = acts.reset_physics.onDown
-        return type(s) == 'string' and s:find('resetGameplay', 1, true) ~= nil
+        return type(s) == 'string' and s:find('resetGameplay', 1, true) ~= nil, tostring(s)
       end
     end
   end
-  return false
+  return nil   -- (no reset_physics in the game's actions yet: asked again later)
 end
 function M.resetRouted()
   if routedKnown then return routedOk end
-  local ok, r = pcall(readResetAction)
+  local ok, r, onDown = pcall(readResetAction)
   if not ok or r == nil then return false end
   routedKnown, routedOk = true, r == true and type(rawget(_G, 'resetGameplay')) == 'function'
-  log(routedOk and 'I' or 'W', logTag, routedOk and "the game's reset is Back on the road on a stage"
+  -- (the game's action logged as read: the line to look for in beamng.log when the reset does not do what it says)
+  log(routedOk and 'I' or 'W', logTag, (routedOk and "the game's reset is Back on the road on a stage"
     or "the game's reset could not be taken to Back on the road; on a stage it is off (Backspace is the reset)")
+    .. ' (reset_physics: ' .. tostring(onDown) .. ')')
   return routedOk
 end
 rallyRun.resetRouted = function() return M.resetRouted() end
-M._resetRoutedClear = function() routedKnown, routedOk = false, false end
+M._resetRoutedClear = function() routedKnown, routedOk = false, false end   -- (the tests)
 
 -- The recovery for any key: on a stage Back on the road, in a rally the rally's recovery key. Once a press.
 local function recoverOnce()
   local t = resetClock()
   if t - recoverAt < M.RECOVER_SAME_PRESS_S then return true end
   recoverAt = t
+  -- (a rally: its recovery key only -- never a free Back on the road should it fail)
+  if rallyOn() then
+    local ok, r = pcall(rallyRun.recoverKey)
+    if not ok then log('E', logTag, 'rally recovery: ' .. tostring(r)) end
+    return ok and r
+  end
   return M.backOnRoad()
 end
-M._recoverOnce = recoverOnce
+M._recoverReset = function() recoverAt = -math.huge end
 
 local function resetTaken() return rallyOn() or (select(2, pcall(runner.singleStageLive)) == true) end
 local function resetWrapSync(on)
   local cur = rawget(_G, 'resetGameplay')
   if on then
+    -- (something has put its own over ours since: ours wrapped round that one now, or the press would be the game's)
+    if resetWrap and cur ~= resetWrap.fn then resetWrap = nil end
     if resetWrap or type(cur) ~= 'function' then return end
     local w = { orig = cur }
     w.fn = function(playerId, ...)
@@ -2527,6 +2537,8 @@ local function resetWrapSync(on)
         tookReset = true
         -- (a card up -- Recover?, the finish card: its buttons, the game's reset with them, are the card's)
         if cardInput.active() then return end
+        -- (a single stage's start line: the car is where it should be, nothing to do -- as when it was held off)
+        if not rallyOn() and runner.state() == 'waitStart' then return end
         recoverOnce()
         return
       end
@@ -2541,9 +2553,15 @@ local function resetWrapSync(on)
 end
 -- Every frame: the game's reset taken (or held off) while a stage or a rally runs, given back after; a
 -- trackVehReset of a press we took dropped, any other (a held rewind) counted as before.
+local lastRouted = false
 local function resetStep()
   local single = select(2, pcall(runner.singleStageLive)) == true
   local routed = M.resetRouted()
+  -- (known only after a rally was blocked -- a resume at load: its filter sent again, the reset left open)
+  if routed ~= lastRouted then
+    lastRouted = routed
+    if rallyOn() and rallyRun.blocked() then pcall(rallyRun.block, true) end
+  end
   resetWrapSync(routed and (single or rallyOn()))
   stageResetBlock(single and not routed)
   if pendingHook then
@@ -2841,7 +2859,7 @@ function M.backOnRoad()
   if mpOn then return false end
   local okR, mine = pcall(rallyRun.recoverKey)
   if okR and mine then return true end
-  -- (a single stage: the car mended as well, as the game's own reset would -- that one is held off, stageResetBlock)
+  -- (a single stage: the car mended as well, as the game's own reset does -- that one is taken here too, resetStep)
   local okS, single = pcall(runner.singleStageLive)
   local ok, r = pcall(runner.backOnRoad, { repair = okS and single == true }) return ok and r end
 function M.flipUpright() local ok, r = pcall(runner.flipUpright) return ok and r end
