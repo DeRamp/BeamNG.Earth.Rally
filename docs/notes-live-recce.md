@@ -22,12 +22,14 @@ every later change.
   stage is read at the start, so ground read before is matched before the car moves. On a BeamNG.Earth with
   `api.roadGraph` (the fork), the whole stage is also matched at once by the auto recce's own job, car left in place.
 - `reach`: how far the organisers' line is read without a break, `EDGE_M` (150 m) inside a read. A read covers its
-  farthest node and `GRAPH_M - 700 m` round the car (only when the car is among its roads). Each time reach grows by `REMATCH_M` (150 m), the stage cut at
+  farthest node and `GRAPH_M - 600 m` round the car (only when the car is among its roads). Each time reach grows by `REMATCH_M` (150 m), the stage cut at
   reach is matched with `autoRecce.match`, then the organisers' line on from there, flagged.
 - `runner.takeLive`. The run takes the new line: projected, start and finish found on it again, the car's place
   followed on to it, the notes built again and the rally engine loaded again (`rallyAdapter.load`, as at the build),
-  then notes on and `resync` once the stage is under way. The dressing is planned again every 1 km of reach.
-- Once reach is within `END_SLACK_M` (250 m) of the end it is matched whole, saved (`events.saveMatched`, stamped `recceVersion`), and the
+  then `resync`, notes on once the stage is under way. Not in the 35 s before GO or the 5 s after it. A swap that
+  fails keeps the old line and notes. The dressing is planned again every 1 km of reach; the finish boards are set
+  again when the finish moves. The recce reads on for 60 s after the finish, to save the whole line.
+- Once reach is the whole stage (its last `END_SLACK_M`, 250 m, need only be inside a read) it is matched whole, saved (`events.saveMatched`, stamped `recceVersion`), and the
   time is kept against that line. A run left part way saves nothing.
 - `autoRecce.VERSION` (1). `events.stageLine` skips a matched line whose `recceVersion` is not it (every line made
   before this build). `tests/test_recce_version.lua` fingerprints `autoRecce.lua`, `junctions.lua` and

@@ -1179,7 +1179,11 @@ end
 local job = nil        -- { event, stage, plan, windows, graph, i, done, radius, inner, tries, gen }
 local gen = 0
 
-function M.active() return job ~= nil end
+-- (a job a live run started for itself, liveRecce.startWhole, is not "an auto recce under way" to the menu: it has
+--  no button, nothing on the page and is stopped by the run. busy(): any job at all, for whoever starts one)
+function M.active() return job ~= nil and not job.run end
+function M.busy() return job ~= nil end
+function M.markRun() if job then job.run = true end end
 
 -- How far along the auto recce is: { windows, done, stage, event }, or nil.
 function M.progress()
@@ -1201,8 +1205,9 @@ function M.update()
   M.ask(j.i)
 end
 
-function M.cancel()
+function M.cancel(run)
   if not job then return false end
+  if job.run and not run then return false end     -- (the run's own: only the run stops it)
   gen = gen + 1                      -- (a window still in flight answers into nothing)
   job = nil
   if earth.roadGraphHome then earth.roadGraphHome() end   -- (a walk: the car back where it was)

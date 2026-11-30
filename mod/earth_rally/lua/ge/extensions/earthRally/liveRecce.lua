@@ -32,9 +32,9 @@ M.EDGE_M = 150             -- the organisers' line counts as read up to this far
                            -- stretch nearest a read's edge is matched again when the next read comes in)
 M.KEEP_MARGIN_M = 25       -- a read's extent taken in by this on every side (roadWalk.KEEP_MARGIN_M)
 M.REMATCH_M = 150          -- matched again once reach has grown this far (a graph comes every 400 m driven)
-M.END_SLACK_M = 250        -- the stage counts as all read with reach this short of its end
-M.CACHE_RADIUS_M = 350     -- the walk cache read along the stage in windows of this half size: one kept read
-                           -- must hold a whole window, and a live read keeps a square of 400 m half size or more
+M.END_SLACK_M = 250        -- the stage's last this many metres count as read once inside a read (M.reach)
+M.CACHE_RADIUS_M = 300     -- the walk cache read along the stage in windows of this half size (one kept read must
+M.CACHE_STEP_M = 200       -- hold a whole window), centred every this far along the organisers' line
 M.CACHE_MARGIN_M = 200
 M.MIN_NODES = 2            -- a read with fewer nodes than this says nothing about where it reaches
 -- The ground a read covers for certain round the car as it comes in, where its roads do not show it (a stage that
@@ -42,7 +42,7 @@ M.MIN_NODES = 2            -- a read with fewer nodes than this says nothing abo
 -- again every REBUILD_M the car moves, and the car may have moved on a little before it arrives.
 M.GRAPH_M = 1100
 M.REBUILD_M = 400
-M.CAR_HALF_M = M.GRAPH_M - M.REBUILD_M - 300   -- (300: the car's way on while the graph is built and sent)
+M.CAR_HALF_M = M.GRAPH_M - M.REBUILD_M - 200   -- (200: the car's way on while the graph is built and sent)
 M.CAR_IN_READ_M = 300      -- ... counted only when the car is inside the read's roads, or this near them
 
 ------------------------------------------------------------------------------------------ pure
@@ -130,9 +130,11 @@ end
 -- How far along the organisers' line (m) it has been read without a break from its start: each sample point of it
 -- EDGE_M or more inside some read.
 function M.reach(lr)
-  local e = M.EDGE_M
   local out = 0
   for k, p in ipairs(lr.walk) do
+    -- (the stage's last END_SLACK_M only inside a read, not EDGE_M in: the roads round the line matter less there
+    --  than a line saved while the car is still at the finish. Still read, every metre of it)
+    local e = (lr.walkAlong[k] >= lr.total - M.END_SLACK_M) and 0 or M.EDGE_M
     local ok = false
     for _, r in ipairs(lr.rects) do
       if p.x >= r[1] + e and p.x <= r[3] - e and p.y >= r[2] + e and p.y <= r[4] - e then ok = true break end
@@ -210,9 +212,7 @@ function M.rematch(lr, force)
   if next(lr.graph.nodes) == nil then return false end
   local reach = M.reach(lr)
   lr.reachM = reach
-  -- (the stage's last END_SLACK_M need not be EDGE_M inside a read: roads round the line matter less there than a
-  --  line saved while the car is still at the finish)
-  local whole = reach >= lr.total - M.END_SLACK_M
+  local whole = reach >= lr.total - ar.COVER_SAMPLE_M
   -- (the whole stage matched already with no road anywhere: again only once more roads have come in)
   if whole and lr.wholeAt == lr.nodeCount and not force then return false end
   if not whole then
@@ -304,9 +304,13 @@ end
 function M.readCache(lr)
   local okC, cache = pcall(require, 'earthRally/walkCache')
   if not okC then return 0 end
-  local plan = ar.plan(lr.stage.line, M.CACHE_RADIUS_M)
+  local plan = {}
+  for _, q in ipairs((ar.resample(lr.kml, M.CACHE_STEP_M))) do
+    local la, lo = lr.fr.latlon(q.x, q.y)
+    plan[#plan + 1] = { lat = la, lon = lo, x = q.x, y = q.y }
+  end
   local n = 0
-  for _, w in ipairs(plan or {}) do
+  for _, w in ipairs(plan) do
     local okV, hit = pcall(cache.covered, w.lat, w.lon, M.CACHE_RADIUS_M)
     if okV and hit then
       local okR, r = pcall(cache.read, w.lat, w.lon, M.CACHE_RADIUS_M, M.CACHE_MARGIN_M)
@@ -379,7 +383,7 @@ end
 function M.startWhole(lr)
   local okE, earth = pcall(require, 'earthRally/earthAdapter')
   if not okE or lr.wholeJob ~= nil then return false end
-  if not (earth.roadGraphMode and earth.roadGraphMode() == 'api') or ar.active() then lr.wholeJob = false return false end
+  if not (earth.roadGraphMode and earth.roadGraphMode() == 'api') or ar.busy() then lr.wholeJob = false return false end
   local ok, why = ar.start(lr.event, lr.stage, function(done, m)
     lr.wholeJob = 'done'
     if done and m and not lr.final then
@@ -391,13 +395,14 @@ function M.startWhole(lr)
     end
   end)
   lr.wholeJob = ok and 'running' or false
+  if ok then ar.markRun() end          -- (the run's own: not an auto recce the menu shows, guards or stops)
   if not ok then log('I', 'earthRally', 'live recce: no whole-stage match at once (' .. tostring(why) .. ')') end
   return ok
 end
 
 -- The run over: a whole-stage job still going stopped.
 function M.stop(lr)
-  if lr and lr.wholeJob == 'running' and ar.active() then pcall(ar.cancel) end
+  if lr and lr.wholeJob == 'running' and ar.busy() then pcall(ar.cancel, true) end
 end
 
 -- Every frame of a run that is recced live. Returns true when lr.source is new.
