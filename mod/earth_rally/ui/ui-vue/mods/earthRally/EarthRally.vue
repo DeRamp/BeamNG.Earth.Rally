@@ -174,7 +174,6 @@
                 <BngButton :accent="ACCENTS.outlined" @click.stop="action('autoRecceSkip')">Not now</BngButton>
               </template>
               <BngButton v-else-if="autoRow(s)" :accent="ACCENTS.outlined" @click.stop="action('autoRecceStop')">{{ autoStopLabel }}</BngButton>
-              <BngButton v-else-if="st.autoOk && s.status === 'none'" :accent="ACCENTS.secondary" :disabled="busy" @click.stop="action('autoRecce', rly.id, s.id)">{{ outcomeFor(s) ? "Try again" : "Auto recce" }}</BngButton>
               <!-- Reset takes the same cell on a stage that HAS a line, so every row has exactly one control and
                    the column reads as one question. Deliberately NOT gated on st.autoOk: it removes files and asks
                    BeamNG.Earth for nothing, so a player on a stock BeamNG.Earth still has their way back from a
@@ -202,8 +201,7 @@
         <div class="er-muted er-help">
           <b>Ready</b>: notes from the stage's own roads or your recce. <b>Missing road segments</b>: part of the stage has
           no road on the map (no notes there) until you drive its recce. <b>Recce stops short</b>: your recce ends before
-          the finish; drive it again. <b>Recce needed</b>:
-          {{ st.autoOk ? "run the auto recce, or drive its recce." : "drive its recce." }}
+          the finish; drive it again. <b>Recce needed</b>: drive its recce.
         </div>
         <details v-if="arr(rly.report).length" class="er-report er-report-full">
           <summary>Import report</summary>
@@ -305,7 +303,6 @@
               <BngButton :accent="ACCENTS.outlined" @click="action('autoRecceSkip')">Not now</BngButton>
             </template>
             <BngButton v-else-if="autoHere" :accent="ACCENTS.outlined" @click="action('autoRecceStop')">{{ auto.prepLeft > 1 ? autoStopLabel : "Stop the auto recce" }}</BngButton>
-            <BngButton v-else-if="stg.autoCan" :accent="ACCENTS.secondary" :disabled="busy || !st.autoOk" @click="action('autoRecce', stg.eventId, stg.id)">Auto recce</BngButton>
             <!-- menu.lua sets autoCan only on a stage with no line, so on a stage that has one the Auto recce
                  button is already absent and Reset is simply its v-else-if: the row keeps four buttons, never
                  five. A matched line goes at once (1.25 s to make again); a driven recce asks first, because it
@@ -323,8 +320,8 @@
               <!-- It does NOT promise the auto recce will manage one here: whether the map has roads for this
                    stage on this computer is only known by asking for them, and a confirm that guessed would be
                    worse than one that does not say. -->
-              <span v-if="stg.line === 'matched'">Afterwards you can run the auto recce again, or drive the recce.</span>
-              <span v-else>This cannot be undone. Afterwards you can run the auto recce, or drive the recce again.</span>
+              <span v-if="stg.line === 'matched'">A new one is made the next time you drive the stage.</span>
+              <span v-else>This cannot be undone.</span>
               <template v-if="stg.best"><br><span>{{ PLACED_WARN }}</span></template>
             </div>
             <div class="er-confirm-row">
@@ -347,14 +344,7 @@
           <div class="er-act-help">
             <b>Drive stage</b>: takes you to the {{ stg.atc ? "time control before the start" : "start" }}, then through the stage as in a real rally.<br>
             <b>Route to start</b>: the way there on the GPS, arrows on the road. No teleport.<br>
-            <template v-if="stg.autoCan"><b>Auto recce</b>: {{ !st.autoOk
-              ? "works the line out from the map's roads. Not available with this BeamNG.Earth."
-              : st.autoWalks
-                ? "works the line out from the map's roads. Takes the car along the stage to read them, then brings it back."
-              : st.autoCanFetch
-                ? "takes you to the start, then works the line out from the map's roads. Where the map data is missing it tells you how much there is to download and asks first."
-                : "works the line out from the map's roads." }}<br></template>
-            <template v-if="stg.line"><b>Reset</b>: removes this stage's line, so you can make it again -- with the auto recce or by driving a recce. Your times are kept.<br></template>
+            <template v-if="stg.line"><b>Reset</b>: removes this stage's line, so you can make it again. Your times are kept.<br></template>
             <b>Recce</b>: drive the stage once at your own pace; the line you drive gives the notes.
           </div>
         </div>

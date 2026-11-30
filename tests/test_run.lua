@@ -2706,16 +2706,16 @@ do
   T.check(rr.list[1].status == 'ready' and rr.list[2].status == 'none',
     'uiRally: SS2 is the Recce needed row, which is the only row that gets the button')
   local two = main.uiStage('test8', 'two')
-  T.check(two.autoCan == true and two.autoWhy == nil, 'uiStage: the button is offered on a stage with no line')
-  T.check(two.note:find('run the auto recce'), 'and the note says so (' .. tostring(two.note) .. ')')
+  -- (2026-11-30: no Auto recce button any more; with no road graph round the car here, no live recce either)
+  T.check(two.autoCan == nil and two.autoWhy == nil, 'uiStage: no Auto recce button on a stage with no line')
+  T.check(two.note:find('drive its recce'), 'and the note asks for its recce (' .. tostring(two.note) .. ')')
   T.check(main.uiStage('test8', 'hill').autoCan == nil, 'a stage that has a line is not offered one')
 
   -- the capability missing: no button anywhere, and the reason in words instead of a greyed button with none
   beamngEarth_api.has = hadHas
   T.check(main.uiState().autoOk == false, 'without the capability the page is told there is no auto recce')
   local off = main.uiStage('test8', 'two')
-  T.check(off.autoWhy and off.autoWhy:find('road graph'), 'and the stage page is given the reason (' ..
-    tostring(off.autoWhy) .. ')')
+  T.check(off.autoWhy == nil, 'and no reason for a button that is not there (' .. tostring(off.autoWhy) .. ')')
   T.check(not off.note:find('auto recce'), 'the note does not offer what cannot be run (' .. tostring(off.note) .. ')')
   beamngEarth_api.has = withRoadGraph
 
@@ -2869,8 +2869,10 @@ do
   T.check(r ~= nil and r.matched == true and r.recce == nil, 'reset reports what it removed (matched)')
   T.check(events.matched('rst', 'am') == nil, 'and the matched line is gone')
   T.check(events.stageLine('rst', 'am', evr.stages[1]) == nil, 'the stage has no line at all')
-  T.check(menu.stageStatus('rst', evr.stages[1], true).status == 'none',
-    'and its pill is back to Recce needed, which is what makes Auto recce show again')
+  T.check(menu.stageStatus('rst', evr.stages[1], false).status == 'none',
+    'and its pill is back to Recce needed where it cannot be recced as it is driven')
+  local stLive = menu.stageStatus('rst', evr.stages[1], true)
+  T.check(stLive.status == 'ready' and stLive.live == true, 'and Ready where it is recced as it is driven')
 
   -- ------------------------------------------------------------ a driven recce: the same, reported as a recce
   driven('dr')
@@ -4491,12 +4493,10 @@ do
     -- one stage has its line: the other two held out, the rally goes on
     local okB, whyB = rallyRun.start('test72b', { mode = 'casual', class = 'L4WD' })
     T.check(okB, 'stop all: a rally with two stages to recce started (' .. tostring(whyB) .. ')')
-    local pr = rallyRun.preparing()
-    T.check(pr and #pr.list == 2, 'stop all: two stages to get ready (' .. tostring(pr and #pr.list) .. ')')
-    T.check(main.uiState().auto == nil or main.uiState().auto.prepLeft == 2, 'stop all: two left')
-    local r = main.uiAction('autoRecceStop')
-    T.check(r.ok and not r.rallyEnded and r.message:find('2 stages with no line held out', 1, true),
-      'stop all: one press stops both, and says they are held out (' .. tostring(r.message) .. ')')
+    -- (2026-11-30: no auto recce before a rally any more. With no road graph round the car here the two stages with
+    --  no line cannot be recced as they are driven either, so they are held out at once)
+    T.check(rallyRun.preparing() == nil, 'stop all: no stages got ready before the rally')
+    T.check(main.uiState().auto == nil, 'stop all: no auto recce')
     local act = rallyRun.active()
     T.check(rallyRun.preparing() == nil and act ~= nil and #(act.heldOut or {}) == 2,
       'stop all: the prep is over, the rally goes on with both held out (' .. tostring(act and #(act.heldOut or {})) .. ')')
@@ -4506,11 +4506,8 @@ do
     rallyRun.quit()
 
     -- no stage has its line: nothing left to drive, the rally ends -- and the message says so
-    T.check(rallyRun.start('test72a', { mode = 'casual', class = 'L4WD' }), 'stop all: a rally with every stage to recce started')
-    r = main.uiAction('autoRecceStop')
-    T.check(r.ok and r.rallyEnded and r.message:find('rally ended', 1, true),
-      'stop all: with no line anywhere, Stop says the rally ended (' .. tostring(r.message) .. ')')
-    T.check(rallyRun.active() == nil and rallyRun.preparing() == nil, 'stop all: and it has')
+    rallyRun.start('test72a', { mode = 'casual', class = 'L4WD' })
+    T.check(rallyRun.active() == nil and rallyRun.preparing() == nil, 'stop all: with no line anywhere, the rally ends')
     core_input_actionFilter = nil
     rallyRun.abandon('test72a')
     rallyRun.abandon('test72b')
@@ -5334,6 +5331,12 @@ do
       T.check(events.stageLine(id, 'hill', ev.stages[1]) == nil, 'live: a stale line is not run on')
     end
     manager = nil
+    T.check(require('earthRally/rallyRun').stageProblem(id, ev.stages[1]) == nil,
+      'live (' .. case .. '): a full rally keeps the stage in')
+    events.list(true)
+    local stp = require('earthRally/main').uiStage(id, 'hill')
+    T.check(stp and stp.canDrive and stp.status == 'ready' and stp.autoCan == nil,
+      'live (' .. case .. '): the stage page offers Drive stage, no Auto recce (' .. tostring(stp and stp.missing) .. tostring(stp and stp.status) .. tostring(stp and stp.canDrive) .. ')')
     local r, ok5, why5 = toTheLine(ev)
     T.check(ok5 and r and r.checks.line == 'live', 'live (' .. case .. '): the run starts with no line (' .. tostring(why5) .. ')')
     T.check(r and r.live ~= nil, 'live (' .. case .. '): recced as it is driven')

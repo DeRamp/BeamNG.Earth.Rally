@@ -25,14 +25,15 @@ local function basename(f) return f and tostring(f):match('([^/\\]+)$') or nil e
 --          'short'  recce stops short: the player's own recce ends before the flying finish
 --          'none'   no line yet: a recce is needed before it can be driven
 --
--- autoRecce: can this BeamNG.Earth run an auto recce (earthAdapter.hasRoadGraph, passed in -- no game calls here)?
--- It changes only the wording of the 'none' note: "drive its recce first" stopped being the only answer the moment
--- the auto recce had a button, and offering it where it cannot run would be worse than not mentioning it.
+-- autoRecce: can this BeamNG.Earth recce a stage as it is driven (liveRecce.available, passed in -- no game calls
+-- here)? Then a stage with no line (or a stale one) is 'ready', with `live` set: it can be driven at once.
 function M.stageStatus(eventId, stage, autoRecce)
   local line, kind = events.stageLine(eventId, stage.id, stage)
-  local out = { kind = kind, status = 'none',
-    note = autoRecce and 'No line on the roads yet: run the auto recce, or drive its recce.'
-                      or 'No line on the roads yet: drive its recce.' }
+  local out = { kind = kind, status = 'none', note = 'No line on the roads yet: drive its recce.' }
+  -- (no line, or a stale one, where the roads round the car can be read: recced as it is driven, liveRecce.lua)
+  if not kind and autoRecce then
+    out.status, out.live, out.note = 'ready', true, "Notes from the map's roads. No recce needed."
+  end
   if kind == 'recce' then
     local shortM = events.recceShortM(events.recce(eventId, stage.id), stage, events.matched(eventId, stage.id))
     if shortM >= events.RECCE_SHORT_OF_FF_M then
@@ -185,7 +186,7 @@ function M.stageBase(e, s, i, arrival, autoRecce)
     corners = fig.corners, gainM = fig.gainM, lossM = fig.lossM,
     atc = arrival == 'ATC', stop = ctl.stop ~= nil, best = events.best(e.id, s.id), runs = runs,
     bestSplits = bestSplits,
-    canDrive = st.kind ~= nil,
+    canDrive = st.kind ~= nil or st.live == true,
     -- the row under the tiles (docs/mockups-1.6.0/stage-points.html): how many of each kind of organisers' point
     -- the map marks on the stage, { radio, medical, spectator, marshal }, every kind there and 0 for none -- the
     -- marks the dressing reads as source = 'map', counted with its off-line and stage-span limits (on the map's
@@ -196,8 +197,9 @@ function M.stageBase(e, s, i, arrival, autoRecce)
     marked = events.markedKinds(e.id, e),
     -- the Auto recce button's own two answers: it is offered on a stage with no line, and when it cannot be
     -- offered at all the page says why beside it rather than greying it with nothing to read
-    autoCan = st.status == 'none' or nil,
-    autoWhy = (st.status == 'none' and not autoRecce) and M.AUTO_UNAVAILABLE or nil,
+    -- (no Auto recce button any more: a stage with no line is recced as it is driven, the owner, 2026-11-30)
+    autoCan = nil,
+    autoWhy = nil,
   }
 end
 
