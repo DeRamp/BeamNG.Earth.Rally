@@ -586,9 +586,9 @@ do
   T.check(hf.recceFlag(run, 'km', 0) == nil, 'recce flag: nothing while the recce is fine')
   run.gaps = { { 2000, 2400 } }
   T.check(hf.recceFlag(run, 'km', 0) == nil, 'recce flag: a stretch with no road far ahead is not flagged yet')
-  run.gapFoundAt = 45
+  run.gapFound, run.gapFoundAt = run.gaps[1], 45
   local f = hf.recceFlag(run, 'km', 0)
-  T.check(f and f.level == 'warn' and f.text == 'No road on the map ahead: no notes for 0.4 km',
+  T.check(f and f.level == 'warn' and f.text == 'No road on the map ahead: no notes for 400 m',
     'recce flag: a stretch just found is flagged at once (' .. tostring(f and f.text) .. ')')
   run.realT = 45 + hf.RECCE_FLAG_S + 1
   T.check(hf.recceFlag(run, 'km', 0) == nil, 'recce flag: ... for RECCE_FLAG_S only, while it is far ahead')
@@ -598,6 +598,14 @@ do
   T.check(hf.recceFlag(run, 'km', 0).text == 'No road on the map: no notes here', 'recce flag: inside it')
   run.along = 2500
   T.check(hf.recceFlag(run, 'km', 0) == nil, 'recce flag: gone once past it')
+  -- (the one just found named, not a known one nearer the car; lengths in the player's units; a sliver not flagged)
+  run.gaps = { { 3000, 3200 }, { 6000, 7500 } }
+  run.gapFound, run.gapFoundAt = run.gaps[2], run.realT - 1
+  T.check(hf.recceFlag(run, 'km', 0).text == 'No road on the map ahead: no notes for 1.5 km', 'recce flag: the new stretch named')
+  T.check(hf.recceFlag(run, 'mi', 0).text == 'No road on the map ahead: no notes for 0.9 mi', 'recce flag: in miles')
+  run.gaps, run.gapFound = { { 2900, 2910 } }, nil
+  T.check(hf.recceFlag(run, 'km', 0) == nil, 'recce flag: a stretch under GAP_MIN_M is not flagged')
+  run.gaps = {}
   run.recceErrAt = run.realT - 1
   T.check(hf.recceFlag(run, 'km', 0).level == 'error', 'recce flag: a match that failed')
   run.noRoads = true

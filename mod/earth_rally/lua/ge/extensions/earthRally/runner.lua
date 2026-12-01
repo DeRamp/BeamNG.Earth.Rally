@@ -260,7 +260,7 @@ local function project()
     local x, y, z = earth.toGame(p[1], p[2], (p[3] or 0) - M.Z_BELOW_POSE_M)
     if not x then return false end
     -- (gap: a stretch of a matched line with no road on the map, the organisers' line there: no notes on it)
-    pts[i] = { x = x, y = y, z = z, gap = p[4] == 1 or nil }
+    pts[i] = { x = x, y = y, z = z, gap = p[4] == 1 or nil, unread = p[5] == 1 or nil }
   end
   local recceEnd = geo.cumulative(pts)
   recceEnd = recceEnd[#recceEnd]
@@ -859,17 +859,14 @@ buildNotes = function(soft)
   end
   if from then mute[#mute + 1] = { from - M.MUTE_PAD_M, run.cum[#run.cum] } end
   run.mute = mute
-  -- (the same stretches unpadded, for the HUD's flag (hudFrame.recceFlag). On a live line still being read, the last
-  --  is the part not read yet (liveRecce.stitch: the organisers' line from reach on, then the timing run-out), not
-  --  road missing from the map)
+  -- (the same stretches unpadded, for the HUD's flag (hudFrame.recceFlag): not a live line's part not read yet
+  --  (liveRecce.stitch: unread), which is not road missing from the map)
   local gaps, gFrom = {}, nil
   for i, p in ipairs(run.line) do
-    if p.gap then gFrom = gFrom or run.cum[i]
+    if p.gap and not p.unread then gFrom = gFrom or run.cum[i]
     elseif gFrom then gaps[#gaps + 1] = { gFrom, run.cum[i] } gFrom = nil end
   end
   if gFrom then gaps[#gaps + 1] = { gFrom, run.cum[#run.cum] } end
-  local lr = run.live
-  if lr and not lr.final and lr.source and (lr.source.reachM or 0) < (lr.total or 0) - 1 then gaps[#gaps] = nil end
   -- (a stretch ahead of the car that the last line did not have: flagged at once, however far ahead it is)
   local along = run.along or run.startM or 0
   for _, g in ipairs(gaps) do
@@ -877,7 +874,7 @@ buildNotes = function(soft)
     for _, o in ipairs(run.gaps or {}) do
       if math.abs(o[1] - g[1]) < 50 and math.abs(o[2] - g[2]) < 50 then known = true break end
     end
-    if not known and g[2] > along and run.gaps then run.gapFoundAt = run.realT or 0 end
+    if not known and g[2] > along and run.gaps then run.gapFound, run.gapFoundAt = g, run.realT or 0 break end
   end
   run.gaps = gaps
   run.checks.notesMutedKm = 0
@@ -989,7 +986,7 @@ local function takeLive()
   for i = 2, #latlon do flatLen = flatLen + geo.metres(latlon[i - 1][1], latlon[i - 1][2], latlon[i][1], latlon[i][2]) end
   -- (everything the swap changes, kept to be put back if it cannot be made)
   local keys = { 'latlon', 'latlonLength', 'startFlat', 'finishFlat', 'line', 'cum', 'startM', 'finishM', 'finishInGap',
-    'prevAlong', 'along', 'mute', 'lineKey', 'lineStart', 'lineFinish' }
+    'prevAlong', 'along', 'mute', 'lineKey', 'lineStart', 'lineFinish', 'gaps', 'gapFound', 'gapFoundAt' }
   local was = {}
   for _, k in ipairs(keys) do was[k] = run[k] end
   local wasChecks = { line = run.checks.line, notesMutedKm = run.checks.notesMutedKm }
@@ -1066,6 +1063,10 @@ local function liveTick()
   if lr.reads == 0 and not lr.final and not run.liveWarned and (run.realT or 0) > M.LIVE_NO_ROADS_S then
     run.liveWarned, run.noRoads = true, true
     log('W', logTag, 'live recce: no road graph round the car in ' .. M.LIVE_NO_ROADS_S .. ' s')
+    -- (before the stage the flag is not up yet: said now, while there is time to turn them on)
+    if run.state ~= 'running' and run.state ~= 'waitStart' then
+      say('No pacenotes: turn on BeamNG.Earth\'s roads and traffic.', 8, 'warning', run.stage.name)
+    end
   end
   if run.noRoads and (lr.reads > 0 or lr.final) then run.noRoads = nil end
   -- (the stage could not be matched: flagged for a few seconds; the next road graph tries again)

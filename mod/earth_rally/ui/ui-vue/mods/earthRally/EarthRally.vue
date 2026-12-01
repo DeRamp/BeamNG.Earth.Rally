@@ -152,7 +152,7 @@
              section 3). Its header cell is deliberately empty -- an AUTO RECCE heading over a column blank on most
              rows reads as data, and advertises on every row something half of them cannot do. -->
         <div class="er-card er-stages">
-          <div class="er-srow er-hdr" :style="srowCols"><span>Stage</span><span>Name</span><span class="er-r">Length</span><span class="er-st">Status</span><span></span><span class="er-r">Best</span><span v-if="rly.hasBoard" class="er-r">Place</span><span></span></div>
+          <div class="er-srow er-hdr" :style="srowCols"><span>Stage</span><span>Name</span><span class="er-r">Length</span><span class="er-st">{{ anyFlag ? "Status" : "" }}</span><span></span><span class="er-r">Best</span><span v-if="rly.hasBoard" class="er-r">Place</span><span></span></div>
           <div v-for="(s, i) in arr(rly.list)" :key="s.id" v-bng-ui-nav-focus="i === 0 ? 1 : undefined" class="er-srow er-click" :class="{ 'er-running': autoRow(s) }" :style="srowCols" tabindex="0" bng-nav-item @click="openStage(rly.id, s.id)" @keydown.enter="rowEnter($event, s)">
             <!-- a stage run twice is one row: SS2 · SS4, a pass cancelled on the day struck out -->
             <span v-if="s.notRun" class="er-ss er-notrun">Not run</span>
@@ -201,7 +201,7 @@
           </div>
         </div>
         <!-- (only under a list with a flag on it to explain) -->
-        <div v-if="arr(rly.list).some(x => x.status !== 'ready')" class="er-muted er-help">
+        <div v-if="anyFlag" class="er-muted er-help">
           <b>Missing road segments</b>: part of the stage has no road on the map (no notes there) until you drive its
           recce. <b>Recce stops short</b>: your recce ends before the finish; drive it again. <b>Recce needed</b>: drive
           its recce.
@@ -808,6 +808,8 @@ watch(stage, x => {
   }
 })
 const pill = status => STATUS[status] || STATUS.none
+// a stage in the list with a flag on it (a stage that is fine shows none: the Status heading and the help line go too)
+const anyFlag = computed(() => !!(rly.value && arr(rly.value.list).some(x => x.status !== 'ready')))
 const dash = v => (v === null || v === undefined ? "–" : v)
 function openSeason(id) {
   sel.value = { seasonId: id, eventId: null, stageId: null, pass: null }

@@ -173,11 +173,12 @@ end
 --   run.recceErrAt   the live recce could not match what it read (run.realT then): flagged RECCE_FLAG_S
 --   run.gaps         the stretches of run.line with no road on the map ({ { fromM, toM }... }, along run.line):
 --                    flagged from GAP_WARN_M before one until the car is past it, and for RECCE_FLAG_S once a new
---                    one is found ahead (run.gapFoundAt). A live line's unread tail is not one: it is not a problem.
+--                    one is found ahead (run.gapFound, at run.gapFoundAt). A live line's unread tail is not one.
 -- now: the rally clock (the start line's timecard is up until TIMECARD_UNTIL_S before the start; no flag under it).
 -- Returns { level = 'warn' | 'error', text, gapM } or nil.
 M.RECCE_FLAG_S = 8
 M.GAP_WARN_M = 500
+M.GAP_MIN_M = 30           -- a shorter stretch with no road is not flagged (its notes are muted all the same)
 function M.recceFlag(run, units, now)
   if not run then return nil end
   local s = run.state
@@ -191,13 +192,24 @@ function M.recceFlag(run, units, now)
     return { level = 'error', text = 'Recce error: notes may stop ahead' }
   end
   local along = run.along or run.startM or 0
-  local fresh = run.gapFoundAt and t - run.gapFoundAt < M.RECCE_FLAG_S
-  for _, g in ipairs(run.gaps or {}) do
-    if g[2] > along and (fresh or g[1] - along <= M.GAP_WARN_M) then
-      if g[1] <= along then return { level = 'warn', text = 'No road on the map: no notes here' } end
-      return { level = 'warn', text = 'No road on the map ahead: no notes for ' .. M.lengthText(g[2] - g[1], units) ..
-        (units == 'mi' and ' mi' or ' km'), gapM = g[2] - g[1] }
+  local function ahead(g)
+    if g[1] <= along then return { level = 'warn', text = 'No road on the map: no notes here' } end
+    local len = g[2] - g[1]
+    local amount = len < 1000 and string.format('%d %s', math.max(50, math.floor(len / 50 + 0.5) * 50), 'm')
+      or (M.lengthText(len, units) .. ' km')
+    if units == 'mi' then
+      local ft = len / 0.3048
+      amount = ft < 1000 and string.format('%d ft', math.floor(ft / 100 + 0.5) * 100) or (M.lengthText(len, units) .. ' mi')
     end
+    return { level = 'warn', text = 'No road on the map ahead: no notes for ' .. amount, gapM = len }
+  end
+  -- (one just found ahead, named at once however far off; then each from GAP_WARN_M before it until past it)
+  local nf = run.gapFound
+  if nf and run.gapFoundAt and t - run.gapFoundAt < M.RECCE_FLAG_S and nf[2] > along and nf[2] - nf[1] >= M.GAP_MIN_M then
+    return ahead(nf)
+  end
+  for _, g in ipairs(run.gaps or {}) do
+    if g[2] > along and g[1] - along <= M.GAP_WARN_M and g[2] - g[1] >= M.GAP_MIN_M then return ahead(g) end
   end
   return nil
 end
