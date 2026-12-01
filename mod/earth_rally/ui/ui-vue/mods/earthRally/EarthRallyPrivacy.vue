@@ -69,33 +69,33 @@ function send() {
 </script>
 
 <style lang="scss" scoped>
-.er-privacy { padding: 0.5em 0.75em; color: #f0f0f0; }
+.er-privacy { padding: 0.5em 0.75em; color: var(--er-ink); }
 .er-pv-title { font-size: 1.4em; font-weight: 700; padding-bottom: 0.4em; }
 .er-pv-row {
   display: flex; align-items: center; justify-content: space-between; gap: 1.2em; padding: 0.7em 0.5em;
   border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
-.er-pv-t { display: flex; flex-direction: column; b { font-size: 1.1em; font-weight: 600; } span { font-size: 0.9em; color: #b8bcc6; margin-top: 2px; } }
+.er-pv-t { display: flex; flex-direction: column; b { font-size: 1.1em; font-weight: 600; } span { font-size: 0.9em; color: var(--er-muted); margin-top: 2px; } }
 .er-seg {
-  display: flex; flex-shrink: 0; border-radius: 0.25rem; overflow: hidden; box-shadow: inset 0 0 0 1px #5a6070;
-  span { padding: 0.45em 0.9em; cursor: pointer; color: #b8bcc6; }
+  display: flex; flex-shrink: 0; border-radius: 0.25rem; overflow: hidden; box-shadow: inset 0 0 0 1px var(--er-faint);
+  span { padding: 0.45em 0.9em; cursor: pointer; color: var(--er-muted); }
   span:hover { background: rgba(255, 255, 255, 0.08); }
-  span.on { background: #c75b1e; color: #fff; font-weight: 600; }
+  span.on { background: var(--er-orange-500); color: var(--er-ink); font-weight: 600; }
 }
-.er-pv-note { margin-top: 0.8em; font-size: 0.9em; color: #b8bcc6; }
-.er-pv-label { margin-top: 1.1em; font-size: 0.85em; color: #b8bcc6; text-transform: uppercase; letter-spacing: 0.05em; }
+.er-pv-note { margin-top: 0.8em; font-size: 0.9em; color: var(--er-muted); }
+.er-pv-label { margin-top: 1.1em; font-size: 0.85em; color: var(--er-muted); text-transform: uppercase; letter-spacing: 0.05em; }
 .er-pv-code {
   margin: 0.4em 0 0; padding: 0.7em 0.8em; background: rgba(0, 0, 0, 0.45); border-radius: 0.25rem; font-size: 0.8em;
-  white-space: pre-wrap; word-break: break-all; color: #d8dbe2; max-height: 9em; overflow: auto;
+  white-space: pre-wrap; word-break: break-all; color: var(--er-ink-2); max-height: 9em; overflow: auto;
 }
 .er-pv-dim { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.62); display: flex; align-items: center; justify-content: center; }
 .er-pv-card {
-  width: 900px; max-width: 92%; background: #16181c; border-radius: 0.5rem; padding: 30px 36px; color: #f0f0f0;
+  width: 900px; max-width: 92%; background: var(--er-panel); border-radius: 0.5rem; padding: 30px 36px; color: var(--er-ink);
   h1 { margin: 0 0 6px; font-size: 28px; }
-  textarea { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 10px; font: inherit; font-size: 16px; color: #f0f0f0;
-    background: rgba(0, 0, 0, 0.5); border: 1px solid #5a6070; border-radius: 0.25rem; resize: vertical; }
+  textarea { width: 100%; box-sizing: border-box; margin-top: 6px; padding: 10px; font: inherit; font-size: 16px; color: var(--er-ink);
+    background: rgba(0, 0, 0, 0.5); border: 1px solid var(--er-faint); border-radius: 0.25rem; resize: vertical; }
 }
 .er-pv-check { display: flex; gap: 10px; align-items: center; margin-top: 14px; font-size: 16px; }
-.er-pv-small { font-size: 14px; color: #b8bcc6; line-height: 1.5; }
+.er-pv-small { font-size: 14px; color: var(--er-muted); line-height: 1.5; }
 .er-pv-btns { display: flex; gap: 14px; justify-content: flex-end; margin-top: 10px; }
 </style>

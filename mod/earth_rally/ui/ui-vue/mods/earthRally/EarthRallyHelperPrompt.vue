@@ -39,13 +39,13 @@ onMounted(() => nextTick(() => focusButton(gotIt.value)))
   background: rgba(0, 0, 0, 0.62);
 }
 .er-hp-card {
-  width: 720px; max-width: 92%; background: #16181c; border-radius: 0.5rem; padding: 34px 40px 30px; color: #f0f0f0;
+  width: 720px; max-width: 92%; background: var(--er-panel); border-radius: 0.5rem; padding: 34px 40px 30px; color: var(--er-ink);
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
   h1 { margin: 0 0 12px; font-size: 30px; }
-  p { font-size: 17px; line-height: 1.5; color: #d8dbe2; margin: 0 0 16px; }
-  ol { margin: 0 0 16px; padding-left: 24px; font-size: 17px; line-height: 1.8; color: #d8dbe2; }
-  code { background: rgba(255, 255, 255, 0.08); border-radius: 0.25rem; padding: 1px 6px; color: #f0f0f0; }
+  p { font-size: 17px; line-height: 1.5; color: var(--er-ink-2); margin: 0 0 16px; }
+  ol { margin: 0 0 16px; padding-left: 24px; font-size: 17px; line-height: 1.8; color: var(--er-ink-2); }
+  code { background: rgba(255, 255, 255, 0.08); border-radius: 0.25rem; padding: 1px 6px; color: var(--er-ink); }
 }
-.er-hp-small { font-size: 14px !important; color: #b8bcc6 !important; }
+.er-hp-small { font-size: 14px !important; color: var(--er-muted) !important; }
 .er-hp-btns { display: flex; gap: 14px; justify-content: flex-end; }
 </style>

@@ -82,9 +82,9 @@ const cont = computed(() => {
   &:focus { outline: 4px solid var(--er-orange); outline-offset: 0; }
   > :not(.er-hm-art):not(.er-hm-shade) { position: relative; }
   h2 { margin: 6px 0 10px; font-size: 68px; line-height: 1; letter-spacing: 0.02em; text-transform: uppercase; font-weight: 800; }
-  p { margin: 0 0 22px; font-size: 21px; color: #dfe2e8; max-width: 760px; line-height: 1.4; }
+  p { margin: 0 0 22px; font-size: 21px; color: var(--er-ink-2); max-width: 760px; line-height: 1.4; }
   ul { margin: 0 0 26px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 10px; }
-  li { font-size: 16px; padding: 6px 12px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); color: #eee; }
+  li { font-size: 16px; padding: 6px 12px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); color: var(--er-ink); }
 }
 .er-hm-small h2 { font-size: 50px; }
 /* a small or narrow window: the tiles cut what does not fit from the top, so less goes in them (no chips, smaller
@@ -112,6 +112,6 @@ const cont = computed(() => {
   &:focus { outline: 4px solid var(--er-orange); outline-offset: 0; }
   small { display: block; color: var(--er-muted); font-size: 15px; }
 }
-.er-hm-ic { width: 46px; height: 46px; border-radius: 50%; border: 2px solid #6f7480; display: flex; align-items: center; justify-content: center;
+.er-hm-ic { width: 46px; height: 46px; border-radius: 50%; border: 2px solid var(--er-dim); display: flex; align-items: center; justify-content: center;
   font-size: 22px; color: var(--er-muted); flex-shrink: 0; }
 </style>

@@ -20,7 +20,8 @@
 --               and a `show` table saying which piece is up, so the Vue side only draws (units and words are its)
 local M = {}
 
-M.THEME = '#1f8fff'           -- the game's stage colour (gameplay/rally/loop/uiColors.lua: stage)
+M.THEME = '#f26b1d'           -- Earth Rally orange, sent as the game's stage colour (gameplay/rally/loop/uiColors.lua:
+                              -- stage): the game's own rally apps (stage time, countdown, progress bar) draw in it
 M.FINISH_CARD_S = 4           -- the flying-finish time up this long before the results card (no stop control)
 M.FINISH_BIG_S = 3            -- ... and at its larger size this long, then tucked into the top bar (#17, 1.6.2)
 M.JUMP_CARD_S = 3             -- the jump-start card

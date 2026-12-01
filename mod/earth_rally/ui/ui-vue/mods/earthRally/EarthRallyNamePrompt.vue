@@ -61,15 +61,15 @@ onUnmounted(() => typing(false))
   background: rgba(0, 0, 0, 0.62);
 }
 .er-np-card {
-  width: 620px; max-width: 92%; background: #16181c; border-radius: 0.5rem; padding: 34px 40px 30px; color: #f0f0f0;
+  width: 620px; max-width: 92%; background: var(--er-panel); border-radius: 0.5rem; padding: 34px 40px 30px; color: var(--er-ink);
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
   h1 { margin: 0 0 12px; font-size: 30px; }
-  p { font-size: 17px; line-height: 1.5; color: #d8dbe2; margin: 0 0 16px; }
+  p { font-size: 17px; line-height: 1.5; color: var(--er-ink-2); margin: 0 0 16px; }
 }
 .er-np-input {
   width: 100%; box-sizing: border-box; font-size: 18px; padding: 8px 12px; margin: 0 0 10px; border-radius: 0.25rem;
-  border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); color: #f0f0f0;
+  border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); color: var(--er-ink);
 }
-.er-np-why { color: #ff9a8a; font-size: 15px; margin: 0 0 10px; }
+.er-np-why { color: var(--er-slower-ink); font-size: 15px; margin: 0 0 10px; }
 .er-np-btns { display: flex; gap: 14px; justify-content: flex-end; margin-top: 6px; }
 </style>

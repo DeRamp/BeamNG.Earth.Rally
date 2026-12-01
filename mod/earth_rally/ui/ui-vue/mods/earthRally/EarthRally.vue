@@ -1018,12 +1018,30 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 
 <style lang="scss" scoped>
 .er-page {
+  /* Earth Rally design tokens ("road book", docs/mockups-ui-revamp): one copy per root, kept identical by
+     tests/test_ui_tokens.py */
+  --er-ink: #f4f1ea;
+  --er-ink-2: #d9d5cc;
+  --er-muted: #b9b5ac;
+  --er-dim: #86827a;
+  --er-faint: #5b5750;
   --er-orange: #f26b1d;
   --er-orange-500: #c75b1e;
-  --er-muted: #b8bcc6;
-  --er-dim: #8a909a;
-  --er-blue: #1f8fff;
-  position: absolute; inset: 0; display: flex; flex-direction: column; color: #f0f0f0;
+  --er-orange-ink: #ff8a45;
+  --er-faster: #4cc38a;
+  --er-faster-ink: #7fd8a9;
+  --er-slower: #f0544a;
+  --er-slower-ink: #ff7d74;
+  --er-flag: #f2b33d;
+  --er-flag-ink: #f6c766;
+  --er-on-light: #15130f;
+  --er-panel: #0e0f11;
+  --er-panel-2: #1c1d20;
+  --er-tarmac: #8c939d;
+  --er-gravel: #c9a26b;
+  --er-dirt: #8b5e3c;
+  --er-snow: #dde7f0;
+  position: absolute; inset: 0; display: flex; flex-direction: column; color: var(--er-ink);
   font-family: "Noto Sans", sans-serif; font-size: 16px;
   background: rgba(10, 12, 16, 0.72);
 }
@@ -1035,10 +1053,10 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .er-title { font-size: 30px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .er-accent { color: var(--er-orange); }
 .er-crumbs { font-size: 18px; color: var(--er-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
-  span + span::before { content: "›"; margin: 0 10px; color: #6f7480; }
-  span:last-child { color: #fff; }
+  span + span::before { content: "›"; margin: 0 10px; color: var(--er-dim); }
+  span:last-child { color: var(--er-ink); }
   .er-cgo { cursor: pointer; }
-  .er-cgo:hover { color: #fff; text-decoration: underline; } }
+  .er-cgo:hover { color: var(--er-ink); text-decoration: underline; } }
 .er-right { margin-left: auto; display: flex; gap: 12px; }
 .er-content { flex: 1; padding: 28px 64px 24px; overflow-y: auto; }
 /* Home: a column, its lines at their height and the tiles in what is left (notes-1.7.4 #3) */
@@ -1052,43 +1070,43 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .er-mp { min-height: 100%; display: flex; align-items: center; justify-content: center; }
 .er-mpcard { width: 940px; max-width: 100%; padding: 48px 56px 44px; border-left: 6px solid var(--er-orange); border-radius: 0 0.5rem 0.5rem 0;
   h2 { margin: 12px 0 18px; font-size: 48px; text-transform: uppercase; line-height: 1.1; }
-  p { margin: 0 0 34px; font-size: 22px; line-height: 1.5; color: #dfe2e8; max-width: 800px; }
+  p { margin: 0 0 34px; font-size: 22px; line-height: 1.5; color: var(--er-ink-2); max-width: 800px; }
   .er-mpbtn { --bng-button-margin: 0; font-size: 26px; line-height: 32px; padding: 14px 40px; letter-spacing: 0.04em; } }
 .er-mpkick { display: flex; align-items: center; gap: 12px; font-size: 15px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--er-orange); font-weight: 700;
   svg { width: 26px; height: 26px; } }
 .er-lbswitch { display: flex; gap: 4px; align-self: flex-start; margin-bottom: -10px; background: rgba(0, 0, 0, 0.6); border-radius: 0.25rem; padding: 4px;
   span { padding: 6px 18px; border-radius: 3px; font-size: 16px; font-weight: 600; color: var(--er-muted); cursor: pointer; }
-  span.on { background: var(--er-orange-500); color: #fff; } }
+  span.on { background: var(--er-orange-500); color: var(--er-ink); } }
 .er-muted { color: var(--er-muted); }
 .er-dim { color: var(--er-dim); font-size: 15px; }
 .er-small { font-size: 14px; margin-top: 12px; }
 .er-mono { font-family: "Overpass Mono", monospace; }
 .er-row { display: flex; gap: 12px; flex-wrap: wrap; }
-.er-banner { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; padding: 12px 18px; border-radius: 0.5rem; background: rgba(31, 143, 255, 0.25); border-left: 4px solid var(--er-blue); font-size: 18px; span { margin-right: auto; } }
-.er-warnline { margin-bottom: 14px; color: #ffd36b; }
+.er-banner { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; padding: 12px 18px; border-radius: 0.5rem; background: rgba(242, 107, 29, 0.25); border-left: 4px solid var(--er-orange); font-size: 18px; span { margin-right: auto; } }
+.er-warnline { margin-bottom: 14px; color: var(--er-flag-ink); }
 .er-noteline { margin-bottom: 14px; color: var(--er-muted); }
-.er-fb-warn { color: #ffd36b; align-self: center; }
-.er-msg { margin-top: 12px; color: #ffd36b; }
+.er-fb-warn { color: var(--er-flag-ink); align-self: center; }
+.er-msg { margin-top: 12px; color: var(--er-flag-ink); }
 .er-stat .er-v { font-family: "Overpass Mono", monospace; font-size: 32px; font-weight: 700; }
 .er-stat .er-l, .er-tile .er-l, .er-pt .er-l { font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--er-muted); }
 
 .er-pill { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; padding: 3px 12px; border-radius: 999px; white-space: nowrap;
   &::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-  &.ready { background: rgba(40, 140, 80, 0.55); color: #d9ffe6; }
-  &.recce { background: rgba(190, 140, 30, 0.45); color: #fff1cc; }
-  &.none { background: rgba(170, 60, 60, 0.45); color: #ffdede; }
+  &.ready { background: rgba(76, 195, 138, 0.55); color: var(--er-faster-ink); }
+  &.recce { background: rgba(242, 179, 61, 0.45); color: var(--er-flag-ink); }
+  &.none { background: rgba(240, 84, 74, 0.45); color: var(--er-slower-ink); }
   /* the auto recce running: the pill IS the progress bar. Its background is a two-stop gradient whose hard edge
      sits at --er-done, set per row from the window count, so it fills left to right as the windows come in. A 58px
      row has no second line for a bar of its own, and a bar across the row would read as a selection. */
   &.working {
-    color: #cfe8ff;
-    background: linear-gradient(to right, rgba(31, 143, 255, 0.62) var(--er-done, 0%), rgba(31, 143, 255, 0.22) var(--er-done, 0%));
+    color: var(--er-ink-2);
+    background: linear-gradient(to right, rgba(242, 107, 29, 0.62) var(--er-done, 0%), rgba(242, 107, 29, 0.22) var(--er-done, 0%));
     .er-wn { font-family: "Overpass Mono", monospace; font-weight: 700; margin-left: -2px; }
     &::before { animation: er-pulse 1.2s ease-in-out infinite; }
     /* (1.7.2) stripes along the unfilled part while it works, so a count that sits still never reads as stuck;
        the fill still only moves on a real number */
-    &.live { background: linear-gradient(to right, rgba(31, 143, 255, 0.62) var(--er-done, 0%), transparent var(--er-done, 0%)),
-        repeating-linear-gradient(-45deg, rgba(31, 143, 255, 0.3) 0 8px, rgba(31, 143, 255, 0.16) 8px 16px);
+    &.live { background: linear-gradient(to right, rgba(242, 107, 29, 0.62) var(--er-done, 0%), transparent var(--er-done, 0%)),
+        repeating-linear-gradient(-45deg, rgba(242, 107, 29, 0.3) 0 8px, rgba(242, 107, 29, 0.16) 8px 16px);
       background-size: 100% 100%, 22.6px 100%; animation: er-run 1s linear infinite; }
   }
 }
@@ -1111,22 +1129,22 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .er-rb-text { min-width: 0; }
 .er-rb-round { font-size: 14px; font-weight: 700; letter-spacing: 0.14em; color: var(--er-orange); text-transform: uppercase; }
 .er-rb-name { font-size: 46px; font-weight: 700; line-height: 1.1; }
-.er-rb-sub { font-size: 19px; color: #dfe3ea; margin-top: 4px; }
+.er-rb-sub { font-size: 19px; color: var(--er-ink-2); margin-top: 4px; }
 .er-rb-stats { margin-left: auto; display: flex; gap: 36px; flex-shrink: 0;
   .er-stat { text-align: right; }
   .er-v { font-size: 30px; }
   .er-l { font-size: 13px; } }
 .er-under-banner { display: flex; align-items: center; gap: 20px; margin-bottom: 14px; }
-.er-legend { margin-left: auto; font-size: 15px; color: var(--er-muted); s { color: #6f7480; } }
+.er-legend { margin-left: auto; font-size: 15px; color: var(--er-muted); s { color: var(--er-dim); } }
 /* in-page tabs: the game's segmented look */
 .er-tabs { display: flex; gap: 4px; background: rgba(0, 0, 0, 0.45); border-radius: 0.25rem; padding: 4px;
   span { padding: 8px 22px; border-radius: 3px; font-size: 18px; font-weight: 600; color: var(--er-muted); cursor: pointer; }
-  span.on { background: var(--er-orange-500); color: #fff; } }
+  span.on { background: var(--er-orange-500); color: var(--er-ink); } }
 .er-rules { max-width: 760px; padding: 12px 0; }
 .er-rule { display: grid; grid-template-columns: 1fr auto; padding: 18px 30px; font-size: 22px; align-items: center;
   & + .er-rule { border-top: 1px solid rgba(255, 255, 255, 0.06); }
   .er-rv { font-family: "Overpass Mono", monospace; font-weight: 700; }
-  .er-in { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; padding: 2px 8px; margin-left: 12px; border-radius: 3px; background: var(--er-blue); vertical-align: 3px; } }
+  .er-in { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; padding: 2px 8px; margin-left: 12px; border-radius: 3px; background: var(--er-orange); vertical-align: 3px; } }
 .er-stages { padding: 8px 0; }
 /* Seven tracks: the action column comes out of Name's 1fr, NOT out of Status -- Status already holds the longest
    pill ("Missing road segments", about 183px) with its 30px padding, and below about 215px that pill overruns the
@@ -1143,15 +1161,15 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
      This has to beat the focus rule above on SPECIFICITY, not on order -- it is three classes plus the
      pseudo-class against their two, so it holds wherever it sits in the file. Written the other way round (same
      specificity, later in the file) the mark would vanish the moment anyone moved this block, or the focus. */
-  &.er-running, &.er-running.er-click:focus { border-left-color: var(--er-blue); }
+  &.er-running, &.er-running.er-click:focus { border-left-color: var(--er-orange); }
   .er-ss { font-family: "Overpass Mono", monospace; font-weight: 700; color: var(--er-muted); white-space: nowrap; font-size: 18px;
-    s { color: #6f7480; text-decoration-thickness: 2px; } }
-  .er-notrun { font-family: "Noto Sans", sans-serif; font-weight: 600; font-size: 15px; color: #6f7480; }
+    s { color: var(--er-dim); text-decoration-thickness: 2px; } }
+  .er-notrun { font-family: "Noto Sans", sans-serif; font-weight: 600; font-size: 15px; color: var(--er-dim); }
   .er-plc { font-family: "Overpass Mono", monospace; font-weight: 700; text-align: right;
     small { font-weight: 400; color: var(--er-dim); font-size: 14px; margin-left: 4px; } }
   .er-r { text-align: right; }
   .er-st { padding-left: 30px; }
-  .er-none { color: #6f7480; }
+  .er-none { color: var(--er-dim); }
   .er-go { color: var(--er-dim); text-align: right; }
   /* The action column. The button is sized by the game's own hooks rather than by overriding its rules: it sets
      font-size / line-height itself ("default value to be overriden with the parent component's styles",
@@ -1165,9 +1183,9 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 /* how an auto recce ended, under the card, aligned with the rows above it */
 .er-under { padding: 0 28px; }
 .er-outcome { margin-top: 14px; font-size: 15px; line-height: 1.5;
-  &.warn { color: #ffd36b; }
+  &.warn { color: var(--er-flag-ink); }
   &.flat { color: var(--er-muted); }
-  &.err { color: #ff8a8a; }
+  &.err { color: var(--er-slower-ink); }
   .er-ssx { font-family: "Overpass Mono", monospace; font-weight: 700; margin-right: 6px; }
 }
 
@@ -1179,9 +1197,9 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .er-cyc { display: inline-flex; align-items: center; gap: 4px; background: rgba(0, 0, 0, 0.45); border-radius: 0.25rem; padding: 4px;
   .er-ar { padding: 8px 12px; font-size: 18px; font-weight: 700; color: var(--er-muted); cursor: pointer; }
   .er-val { display: inline-flex; align-items: center; gap: 8px; min-width: 250px; justify-content: center; padding: 8px 16px;
-    border-radius: 3px; background: #c75b1e; color: #fff; font-size: 18px; font-weight: 600; white-space: nowrap; cursor: pointer;
+    border-radius: 3px; background: var(--er-orange-500); color: var(--er-ink); font-size: 18px; font-weight: 600; white-space: nowrap; cursor: pointer;
     svg { width: 20px; height: 20px; flex: none; } }
-  &:focus-within { outline: 2px solid var(--er-orange); outline-offset: 2px; .er-ar { color: #fff; } } }
+  &:focus-within { outline: 2px solid var(--er-orange); outline-offset: 2px; .er-ar { color: var(--er-ink); } } }
 .er-stage-ss { font-family: "Overpass Mono", monospace; font-size: 20px; color: var(--er-orange); font-weight: 700; letter-spacing: 0.05em; }
 .er-stage-name { font-size: 52px; font-weight: 700; line-height: 1.1; }
 .er-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 26px 0; }
@@ -1195,36 +1213,36 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .er-pv b { font: 700 22px "Overpass Mono", monospace; line-height: 1; }
 .er-pv .er-ps { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .er-pv .er-ps .f { fill: currentColor; stroke: none; }
-.er-pt.map { color: #fff; }
+.er-pt.map { color: var(--er-ink); }
 .er-pt.rnd { color: var(--er-muted); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); border: 1px dashed rgba(255, 255, 255, 0.28); padding: 11px 15px; background: rgba(0, 0, 0, 0.45); }
-.er-pt.rnd .er-pv { color: #dfe3ea; }
-.er-pt.none { color: #6f7480; background: rgba(0, 0, 0, 0.35); }
-.er-pt.none .er-l { color: #6f7480; }
+.er-pt.rnd .er-pv { color: var(--er-ink-2); }
+.er-pt.none { color: var(--er-dim); background: rgba(0, 0, 0, 0.35); }
+.er-pt.none .er-l { color: var(--er-dim); }
 .er-pts-help { margin: 0 0 22px; font-size: 15px; line-height: 1.5; color: var(--er-muted); }
-.er-pts-help b { color: #fff; }
+.er-pts-help b { color: var(--er-ink); }
 /* (1.7.2) the auto recce's progress card on the stage page */
 .er-dl { padding: 16px 18px 14px; }
 .er-dl-steps { display: flex; margin-bottom: 14px; font-size: 14px;
   span { flex: 1; display: flex; align-items: center; gap: 8px; color: var(--er-muted); }
   span::before { content: attr(data-n); width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font: 700 12px "Overpass Mono", monospace; background: rgba(255, 255, 255, 0.08); }
-  .done { color: #9fd8b2; }
-  .done::before { content: "\2713"; background: rgba(40, 140, 80, 0.55); color: #d9ffe6; }
+  .done { color: var(--er-faster-ink); }
+  .done::before { content: "\2713"; background: rgba(76, 195, 138, 0.55); color: var(--er-faster-ink); }
   .skip { text-decoration: line-through; }
   .skip::before { content: "\2013"; }
-  .on { color: #fff; font-weight: 600; }
-  .on::before { background: #1f8fff; color: #fff; }
+  .on { color: var(--er-ink); font-weight: 600; }
+  .on::before { background: var(--er-orange); color: var(--er-ink); }
 }
 .er-dl-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 17px; margin-bottom: 8px;
-  b { font-weight: 600; } .er-mono { font-weight: 600; color: #cfe8ff; } }
+  b { font-weight: 600; } .er-mono { font-weight: 600; color: var(--er-ink-2); } }
 .er-dl-bar { position: relative; height: 14px; border-radius: 7px; overflow: hidden; background: rgba(255, 255, 255, 0.1);
-  &.live { background: repeating-linear-gradient(-45deg, rgba(31, 143, 255, 0.26) 0 10px, rgba(31, 143, 255, 0.12) 10px 20px);
+  &.live { background: repeating-linear-gradient(-45deg, rgba(242, 107, 29, 0.26) 0 10px, rgba(242, 107, 29, 0.12) 10px 20px);
     background-size: 28.3px 100%; animation: er-run2 1s linear infinite; }
-  i { position: absolute; left: 0; top: 0; bottom: 0; background: #1f8fff; border-radius: 7px; transition: width 0.6s ease; }
+  i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--er-orange); border-radius: 7px; transition: width 0.6s ease; }
 }
 @keyframes er-run2 { to { background-position: 28.3px 0; } }
 .er-dl-foot { display: flex; justify-content: space-between; font-size: 14px; color: var(--er-muted); margin-top: 8px; }
 .er-dl-note { font-size: 15px; line-height: 1.45; margin-top: 10px; }
-.er-dl-wait { color: #ffe08a; }
+.er-dl-wait { color: var(--er-flag-ink); }
 .er-line-note { display: flex; align-items: center; gap: 14px; padding: 14px 18px; font-size: 17px; }
 .er-actions { display: flex; gap: 14px; margin-top: 24px; flex-wrap: wrap; }
 .er-act-help { margin-top: 16px; font-size: 15px; line-height: 1.7; color: var(--er-muted); }
@@ -1239,20 +1257,20 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .er-confirm-row { display: flex; gap: 12px; flex-shrink: 0; }
 .er-runs { padding: 22px 26px; h3 { margin: 0 0 12px; font-size: 20px; } }
 .er-best-box { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; .er-t { font: 700 44px "Overpass Mono", monospace; } }
-.er-badge { background: rgb(0, 200, 0); color: #002a00; font-weight: 800; padding: 2px 10px; border-radius: 6px; }
+.er-badge { background: var(--er-faster); color: var(--er-on-light); font-weight: 800; padding: 2px 10px; border-radius: 6px; }
 .er-run { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; padding: 9px 0; border-top: 1px solid rgba(255, 255, 255, 0.07); font-size: 17px;
-  .er-pen { color: #ffd36b; text-align: right; } .er-clean { color: #6fd39a; text-align: right; } }
+  .er-pen { color: var(--er-flag-ink); text-align: right; } .er-clean { color: var(--er-faster-ink); text-align: right; } }
 
 .er-fullbar { display: flex; align-items: center; gap: 16px; padding: 14px 20px; margin-bottom: 14px; border-left: 4px solid var(--er-orange);
   .er-fb-text { display: flex; flex-direction: column; gap: 2px; margin-right: auto; font-size: 17px; b { font-size: 19px; } } }
 .er-yourfull { padding: 14px 20px; margin-bottom: 14px; font-size: 18px; border-left: 4px solid var(--er-orange);
-  .er-rp { color: #ffd36b; font-family: "Overpass Mono", monospace; font-weight: 700; } .er-rp0 { color: #6fd39a; } }
+  .er-rp { color: var(--er-flag-ink); font-family: "Overpass Mono", monospace; font-weight: 700; } .er-rp0 { color: var(--er-faster-ink); } }
 .er-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.er-chip { font-size: 16px; padding: 5px 12px; border-radius: 999px; background: rgba(40, 140, 80, 0.4); color: #d9ffe6; white-space: nowrap;
+.er-chip { font-size: 16px; padding: 5px 12px; border-radius: 999px; background: rgba(76, 195, 138, 0.4); color: var(--er-faster-ink); white-space: nowrap;
   .er-mono { margin-left: 6px; }
-  i { font-style: normal; font-family: "Overpass Mono", monospace; font-weight: 700; color: #ffd36b; margin-left: 8px; }
-  &.stop { background: rgba(255, 211, 107, 0.14); color: #ffe7ad; i { margin-left: 6px; } }
-  &.sr { background: rgba(229, 83, 61, 0.25); color: #ffd0c8; } }
+  i { font-style: normal; font-family: "Overpass Mono", monospace; font-weight: 700; color: var(--er-flag-ink); margin-left: 8px; }
+  &.stop { background: rgba(242, 179, 61, 0.14); color: var(--er-flag-ink); i { margin-left: 6px; } }
+  &.sr { background: rgba(240, 84, 74, 0.25); color: var(--er-slower-ink); } }
 .er-bsplits { margin: 0 0 14px; padding: 10px 14px 12px; border-radius: 8px; background: rgba(255, 255, 255, 0.05);
   .er-sg4 { margin-top: 6px; div { font: 700 22px "Overpass Mono", monospace; } }
   small { display: block; font: 600 12px "Noto Sans", sans-serif; color: var(--er-dim); letter-spacing: 0.1em; } }
@@ -1261,7 +1279,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .er-sg4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .er-rsp { margin: 0 0 8px; font-size: 14px; color: var(--er-muted);
   div { font-family: "Overpass Mono", monospace; white-space: nowrap; }
-  .er-a { color: #6fd39a; margin-left: 6px; } .er-b { color: #ffd36b; margin-left: 6px; }
+  .er-a { color: var(--er-faster-ink); margin-left: 6px; } .er-b { color: var(--er-flag-ink); margin-left: 6px; }
   .er-z { color: var(--er-dim); margin-left: 6px; font-family: "Noto Sans", sans-serif; } }
 .er-settings-page { display: grid; grid-template-columns: 1.6fr 1fr; gap: 28px; align-items: start; }
 </style>

@@ -181,7 +181,7 @@ do
   T.check(ours.show.go and ours.show.km, 'GO just after the start')
   rl, ours = hud.build(run('running', { clock = 161.7, along = 3130 }), { now = 38772 })
   local sd = rl.stageData
-  T.check(rl.activeState == 'stageActive' and rl.showStageApps == true and rl.uiColors.theme == '#1f8fff' and
+  T.check(rl.activeState == 'stageActive' and rl.showStageApps == true and rl.uiColors.theme == '#f26b1d' and
     sd.stageHeader == 'SS2 · KUHNLE' and sd.currentSSTime == 161.7 and sd.isActive, 'on the stage: the stock stage time (theme colour sent)')
   T.check(math.abs(sd.completion.distPct - 3100 / 8400) < 1e-9 and sd.completion.totalDistM == 8400 and #sd.splits == 1 and
     sd.splits[1].pathnodeType == 'finish' and sd.splits[1].splitLabel == '8.4' and sd.unit == 'km',

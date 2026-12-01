@@ -21,8 +21,8 @@ defineProps({
 .er-prompts { height: 56px; flex-shrink: 0; display: flex; align-items: center; gap: 30px; padding: 0 64px; background: rgba(0, 0, 0, 0.6);
   color: var(--er-muted); font-size: 17px; }
 .er-pad { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
-  font: 700 14px "Noto Sans", sans-serif; color: #111; margin-right: 8px; vertical-align: middle;
-  &.a { background: #6cc24a; } &.b { background: #e5533d; } &.y { background: #f0c419; } }
+  font: 700 14px "Noto Sans", sans-serif; color: var(--er-on-light); margin-right: 8px; vertical-align: middle;
+  &.a { background: var(--er-faster); } &.b { background: var(--er-slower); } &.y { background: var(--er-flag); } }
 .er-pr-right { margin-left: auto; }
-.er-k { font-family: "Overpass Mono", monospace; font-size: 13px; padding: 1px 7px; margin-right: 6px; border: 1px solid #6f7480; border-radius: 3px; color: #fff; }
+.er-k { font-family: "Overpass Mono", monospace; font-size: 13px; padding: 1px 7px; margin-right: 6px; border: 1px solid var(--er-dim); border-radius: 3px; color: var(--er-ink); }
 </style>

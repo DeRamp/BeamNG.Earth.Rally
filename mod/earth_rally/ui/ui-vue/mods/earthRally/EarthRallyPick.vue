@@ -152,11 +152,11 @@ defineExpose({ results, hasResults })
 .er-pk-art, .er-pk-img, .er-pk-shade { position: absolute; inset: 0; width: 100%; height: 100%; }
 .er-pk-img { object-fit: cover; }
 .er-pk-shade { background: linear-gradient(180deg, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.9)); }
-.er-pk-m { color: #d6d9df; font-size: 15px; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.er-pk-m { color: var(--er-ink-2); font-size: 15px; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .er-pk-tag { position: absolute; top: 14px; left: 14px; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 3px;
-  background: var(--er-orange-500); color: #fff; text-transform: uppercase; letter-spacing: 0.08em;
-  &.done { background: rgba(60, 207, 126, 0.85); color: #062; } }
-.er-pk-none { grid-column: 1 / -1; padding: 22px 26px; font-size: 18px; line-height: 1.5; color: var(--er-muted); b { color: #fff; } }
+  background: var(--er-orange-500); color: var(--er-ink); text-transform: uppercase; letter-spacing: 0.08em;
+  &.done { background: rgba(76, 195, 138, 0.85); color: var(--er-on-light); } }
+.er-pk-none { grid-column: 1 / -1; padding: 22px 26px; font-size: 18px; line-height: 1.5; color: var(--er-muted); b { color: var(--er-ink); } }
 .er-pk-detail { padding: 30px 34px; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
   h2 { margin: 0; font-size: 40px; line-height: 1.1; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 .er-pk-sub { color: var(--er-muted); font-size: 18px; margin: 6px 0 20px; }
@@ -164,8 +164,8 @@ defineExpose({ results, hasResults })
   div { background: rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 12px 14px; }
   b { display: block; font: 700 30px "Overpass Mono", monospace; }
   span { color: var(--er-muted); font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; } }
-.er-pk-lines { font-size: 16px; color: var(--er-muted); line-height: 1.7; margin-bottom: 16px; b { color: #fff; font-weight: 600; } }
-.er-pk-warn { color: #ffd36b; }
+.er-pk-lines { font-size: 16px; color: var(--er-muted); line-height: 1.7; margin-bottom: 16px; b { color: var(--er-ink); font-weight: 600; } }
+.er-pk-warn { color: var(--er-flag-ink); }
 .er-pk-pic { flex: 1; min-height: 120px; border-radius: 6px; margin-bottom: 22px; }
 .er-pk-detail .er-pk-big { --bng-button-margin: 0; width: 100%; font-size: 26px; line-height: 32px; padding: 14px 40px; letter-spacing: 0.04em; }
 .er-pk-subbtns { display: flex; gap: 12px; margin-top: 12px; --bng-button-margin: 0;

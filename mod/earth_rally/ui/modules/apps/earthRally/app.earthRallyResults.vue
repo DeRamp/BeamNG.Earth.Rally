@@ -325,27 +325,45 @@ function act(what) {
 
 <style lang="scss" scoped>
 .er-results {
-  --er-theme: #1f8fff;
-  --er-go: rgb(0, 255, 0);
-  --er-amber: #ffb000;
-  --er-muted: #b8bcc6;
-  --er-zero: #6f7480;
-  color: #f0f0f0;
+  /* Earth Rally design tokens ("road book", docs/mockups-ui-revamp): one copy per root, kept identical by
+     tests/test_ui_tokens.py */
+  --er-ink: #f4f1ea;
+  --er-ink-2: #d9d5cc;
+  --er-muted: #b9b5ac;
+  --er-dim: #86827a;
+  --er-faint: #5b5750;
+  --er-orange: #f26b1d;
+  --er-orange-500: #c75b1e;
+  --er-orange-ink: #ff8a45;
+  --er-faster: #4cc38a;
+  --er-faster-ink: #7fd8a9;
+  --er-slower: #f0544a;
+  --er-slower-ink: #ff7d74;
+  --er-flag: #f2b33d;
+  --er-flag-ink: #f6c766;
+  --er-on-light: #15130f;
+  --er-panel: #0e0f11;
+  --er-panel-2: #1c1d20;
+  --er-tarmac: #8c939d;
+  --er-gravel: #c9a26b;
+  --er-dirt: #8b5e3c;
+  --er-snow: #dde7f0;
+  color: var(--er-ink);
   font-family: "Noto Sans", sans-serif;
   background: rgba(0, 0, 0, 0.78);
   border-radius: 0.5rem;
   overflow: hidden;
   box-shadow: 0 10px 50px rgba(0, 0, 0, 0.6);
 }
-.er-top { padding: 26px 40px 20px; border-top: 6px solid var(--er-theme); display: flex; align-items: baseline; gap: 18px; }
-.er-ss { font: 700 22px "Overpass Mono", monospace; color: var(--er-theme); }
+.er-top { padding: 26px 40px 20px; border-top: 6px solid var(--er-orange); display: flex; align-items: baseline; gap: 18px; }
+.er-ss { font: 700 22px "Overpass Mono", monospace; color: var(--er-orange); }
 .er-name { font-size: 40px; font-weight: 700; }
 .er-done { margin-left: auto; font-size: 18px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--er-muted); }
 .er-total { padding: 6px 40px 18px; display: flex; align-items: flex-end; gap: 24px; }
 .er-t { font: 700 112px/1 "Overpass Mono", monospace; }
 .er-delta { font-size: 30px; font-weight: 800; padding: 4px 16px; border-radius: 8px; margin-bottom: 14px; }
-.er-best { background: var(--er-go); color: #002a00; }
-.er-slower { background: var(--er-amber); color: #1a1000; }
+.er-best { background: var(--er-faster-ink); color: var(--er-on-light); }
+.er-slower { background: var(--er-flag-ink); color: var(--er-on-light); }
 .er-splits { margin: 0 40px 14px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0;
   border-top: 1px solid rgba(255, 255, 255, 0.12); padding-top: 8px; }
 .er-split { display: flex; flex-direction: column; gap: 3px; padding: 0 10px; min-width: 0;
@@ -355,39 +373,39 @@ function act(what) {
   .er-split-row { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
   .er-v { font-size: 20px; }
   .er-split-gap { font-size: 15px; font-weight: 800; padding: 1px 7px; border-radius: 5px; }
-  &.er-split-fin { .er-split-l { color: #fff; font-weight: 700; } .er-v { font-weight: 700; } } }
+  &.er-split-fin { .er-split-l { color: var(--er-ink); font-weight: 700; } .er-v { font-weight: 700; } } }
 .er-lines { margin: 0 40px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
 .er-line { display: grid; grid-template-columns: 1fr auto; padding: 9px 0; font-size: 22px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
 .er-v { font: 600 22px "Overpass Mono", monospace; }
-.er-sub { padding-left: 26px; font-size: 19px; color: #dfe3ea; .er-v { font-size: 19px; } }
-.er-zero, .er-zero .er-v { color: var(--er-zero); }
-.er-pen .er-v { color: #ffd36b; }
+.er-sub { padding-left: 26px; font-size: 19px; color: var(--er-ink-2); .er-v { font-size: 19px; } }
+.er-zero, .er-zero .er-v { color: var(--er-dim); }
+.er-pen .er-v { color: var(--er-flag-ink); }
 .er-sum { font-weight: 700; .er-v { font-size: 26px; font-weight: 700; } }
 .er-bestline .er-v { color: var(--er-muted); }
 .er-buttons { display: flex; gap: 16px; padding: 24px 40px 12px; }
 .er-close { margin-left: auto; }
 /* the controller's pick (A presses it) */
-.er-picked { outline: 3px solid #fff; outline-offset: 3px; }
+.er-picked { outline: 3px solid var(--er-ink); outline-offset: 3px; }
 .er-results:focus { outline: none; }
 .er-main { flex: 1; small { font-weight: 500; opacity: 0.85; margin-left: 8px; } }
 .er-foot { padding: 0 40px 22px; font-size: 16px; color: var(--er-muted); }
-.er-ask-top { border-top-color: #f26b1d; }
+.er-ask-top { border-top-color: var(--er-orange); }
 .er-ask { padding: 4px 40px 8px; font-size: 22px; line-height: 1.5; }
 /* (rev 4) a question's head: the kicker over the question, as the mock-up's Recover? and Load the stage? */
-.er-qtop { padding: 26px 40px 12px; border-top: 6px solid var(--er-theme); }
-.er-kick { font-size: 17px; letter-spacing: 0.18em; text-transform: uppercase; font-weight: 700; color: #f26b1d; margin-bottom: 4px; }
+.er-qtop { padding: 26px 40px 12px; border-top: 6px solid var(--er-orange); }
+.er-kick { font-size: 17px; letter-spacing: 0.18em; text-transform: uppercase; font-weight: 700; color: var(--er-orange); margin-bottom: 4px; }
 .er-keys { display: flex; align-items: center; gap: 26px; padding-top: 8px; }
 .er-k { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
-  font: 700 14px "Noto Sans", sans-serif; color: #111; margin-right: 8px; }
-.er-ka { background: #6cc24a; }
-.er-kb { background: #e5533d; }
-.er-paused { margin-left: auto; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; color: #8a909a; }
+  font: 700 14px "Noto Sans", sans-serif; color: var(--er-on-light); margin-right: 8px; }
+.er-ka { background: var(--er-faster); }
+.er-kb { background: var(--er-slower); }
+.er-paused { margin-left: auto; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--er-dim); }
 .er-rally { margin: 0 40px 10px; }
 .er-rplace { display: flex; justify-content: space-between; font-size: 20px; padding: 6px 0 8px; .er-rov { color: var(--er-muted); } }
 .er-rrow { display: grid; grid-template-columns: 50px minmax(0, 1fr) 80px 120px 110px; gap: 8px; padding: 4px 8px; font-size: 18px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-  &.me { background: #16305e; font-weight: 700; }
-  &.gap { color: #6f7480; text-align: center; grid-template-columns: 1fr; }
+  &.me { background: var(--er-panel-2); font-weight: 700; }
+  &.gap { color: var(--er-dim); text-align: center; grid-template-columns: 1fr; }
   .er-rn { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .er-v { font-size: 18px; text-align: right; } }
 </style>
