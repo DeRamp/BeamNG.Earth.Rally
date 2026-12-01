@@ -1,4 +1,4 @@
-# Notes: 1.10.4-alpha+liverecce
+# Notes: live recce (1.11.0-alpha, built on 1.10.4)
 
 Built on 1.10.4-alpha, branch `feature/live-recce`. Owner (2026-11-30): the auto recce runs as you drive, so no
 stage waits for a recce; old recce data made by an older auto recce is recced again automatically, now and for

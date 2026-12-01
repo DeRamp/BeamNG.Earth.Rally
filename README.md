@@ -12,7 +12,7 @@ with BeamNG.drive's own co-driver calling pacenotes worked out from the road.
 ## What it does
 
 * Turns a rally's published map (`.kml`, `.kmz`, `.gpx`) into timed stages with their controls.
-* **Auto recce** works out each stage's line from the roads, or drive a recce yourself.
+* **Live recce**: pacenotes are worked out from the road as you drive. No recce needed.
 * Pacenotes from the road: corners, hairpins, crests, jumps, junctions, cautions.
 * **Rally packs** carry a whole season. The ARA 2026 season comes with the mod.
 * **Drive a whole rally** to the clock: timed transits, each stage's real time and weather, service and Super Rally, Realistic or Casual.
@@ -26,12 +26,9 @@ with BeamNG.drive's own co-driver calling pacenotes worked out from the road.
 2. In BeamNG.Earth, open **Add-ons** > **Add from GitHub**, paste `DeRamp/BeamNG.Earth.Rally` and press **Install**.
 3. Paste `DeRamp/earth-rally-leaderboards` the same way, press **Install**, then **Start**. Tick
    **Start with BeamNG.Earth**.
-4. In game: **Freeroam > BeamNG.Earth**, then **Ctrl + Alt + K** for the menu.
+4. Start the game with BeamNG.Earth's launcher, then open **Play > Rally > Earth Rally** from the main menu.
 
 No **Add from GitHub**? Put the zip from Releases in `mods`.
-
-**Auto recce** works on the official BeamNG.Earth: it takes the car along the stage, then brings it back.
-Details: [player guide](docs/guide.md#the-auto-recce-and-beamngearth).
 
 ## Updating
 
@@ -41,17 +38,18 @@ Details: [player guide](docs/guide.md#the-auto-recce-and-beamngearth).
 
 ## Quick start
 
-1. In the menu, pick an ARA 2026 rally, or **Open folder** and drop in a rally's map.
-2. Pick a stage and press **Auto recce**, or **Recce** to drive it once.
-3. **Drive stage**.
+1. From the main menu: **Play > Rally**, then the **Earth Rally** tile. No need to load a map first.
+2. Pick an ARA 2026 rally, or **Open folder** and drop in a rally's map.
+3. Pick a stage and press **Drive stage**. BeamNG.Earth loads and notes come from the road as you drive.
+4. Already driving in BeamNG.Earth? Pause, open the **Earth Rally** tab and press **Rally menu**.
 
 ## Known issues
 
-* Auto recce is greyed out on a stock BeamNG.Earth (needs API 1.9).
+* BeamNG.Earth's roads and traffic must be on, or no pacenotes are called.
 * Where the map has no road, the organisers' line is used and no notes are called there.
 * A rally pack imported from a `.zip` is untested in game. Folders work.
 * Very broad hilltops are not called as crests.
-* Stages recced before stage dressing came in get direction boards only: **Reset**, then **Auto recce**, for tape and marshals.
+* A stage's first drive may not reach the leaderboard: the next one does.
 
 ## Reporting bugs
 

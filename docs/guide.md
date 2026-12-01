@@ -2,30 +2,22 @@
 
 Everything the [README](../README.md) leaves out. What changed in each version: [CHANGELOG](../CHANGELOG.md).
 
-## The auto recce and BeamNG.Earth
+## The live recce and BeamNG.Earth
 
-The auto recce works a stage's driving line out from BeamNG.Earth's roads so you never have to drive a recce. It
-works on the **[official BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases)** 1.10 or newer: no fork needed.
-
-It reads the roads round the car, so it takes the car along the stage, a stretch at a time, then brings it back
-where it was. You see the world load at each stop. A 30 km stage takes about five minutes on ground already on your
-computer; new ground takes longer. Where BeamNG.Earth's traffic or roads are switched off it cannot read them, and
-says so. The roads it reads are kept on your computer
-(`earthRally/roadcache/`, for 30 days), so a second auto recce of the same ground does not move the car.
+You never have to recce a stage. As you drive, the co-driver's notes are worked out from BeamNG.Earth's roads about a
+kilometre ahead of the car. Once you finish, the stage's line is saved, and later runs load it at once. A line made
+by an older version is redone the same way the next time you drive it. It works on the
+**[official BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases)** 1.10 or newer. BeamNG.Earth's
+roads and traffic must be on: without them no notes are called, and the stage says so.
 
 ## Getting a stage to drive
 
 1. **Add a rally.** In the menu, **Open folder**, and drop in the rally's `.kml`, `.kmz` or `.gpx`. It is
    imported straight away. Each line becomes a stage; named points beside it become its controls.
-2. **Give the stage a line**, which is what the pacenotes and the timing follow. Either:
-   * **Auto recce** — one button. It takes you to the start, then along the stage to read its roads, and works
-     the line out from them.
-   * **Recce** — drive the stage once at your own pace. The map line is drawn on the road ahead of you (orange, with
-     a green ball at the flying finish) and the mod records the line you actually drove.
-
-   Once a stage has a line, **Auto recce** becomes **Reset**, which removes it so you can make it again. A line you
-   *drove* is confirmed first — that one cannot be remade in a second and a half.
-3. **Drive stage.** Or **Route to start** to drive there yourself instead of being put there.
+2. **Drive stage**, or **Route to start** to drive there yourself. No recce is needed: the notes come from the road
+   as you drive (the live recce, above).
+3. **Recce** is still there if you want to drive a stage at your own pace first; your driven line is then used.
+   **Reset** removes a stage's line; a line you *drove* is confirmed first.
 
 Where the map genuinely has no road, the organisers' line is used, no notes are called there, and the stage says a
 recce would be better.
@@ -94,7 +86,7 @@ BeamNG.Earth's own). A casual co-driver voice hears only what it can say. All of
 
 | what | keyboard | controller |
 |---|---|---|
-| **Open / close the menu** | **Ctrl + Alt + K** (Esc closes) | bind one, or the pause menu's **Rally menu** |
+| **Open / close the menu** | Main menu **Play > Rally > Earth Rally**, or the pause menu's **Earth Rally** tab > **Rally menu**; shortcut **Ctrl + Alt + K** (Esc closes) | bind one |
 | Skip the wait on the start line | **Shift + E** (Interact) | modifier + **Y** |
 | Reset the car (+10 s on a stage) | **R** / **Insert** | the game's own |
 | **Back on the road** where you got to, facing on (+10 s) | **Backspace** | bind one |
@@ -107,7 +99,7 @@ clock's close-up shows.
 
 ## The menu will not open
 
-1. Are you in the BeamNG.Earth level? Try **Rally menu** on the pause menu's **Earth Rally** tab.
+1. From the main menu, try **Play > Rally** and the **Earth Rally** tile. In the BeamNG.Earth level, try **Rally menu** on the pause menu's **Earth Rally** tab.
 2. Press **`~`** and type `earthRally_main.toggleMenu()`.
    * **It opens** — the mod is fine, the key is not reaching the game. On some layouts Ctrl + Alt is AltGr, and some
      overlays take Ctrl + Alt + K. Bind another key.

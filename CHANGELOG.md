@@ -3,6 +3,25 @@
 Format: [`docs/writing-standard.md`](https://github.com/DeRamp/BeamNG.Earth.Rally/blob/main/docs/writing-standard.md). Downloads:
 [Releases](https://github.com/DeRamp/BeamNG.Earth.Rally/releases).
 
+## 1.11.0-alpha: live recce (2026-12-01)
+
+Works with BeamNG.drive 0.40.6 · [BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases) 1.10+.
+
+Stages no longer need a recce: pacenotes are worked out from the road as you drive.
+
+### New
+* **Live recce**: drive any stage straight away. The co-driver's notes come from the roads ahead of the car.
+* A stage's line is saved when you finish it, and later runs load it at once.
+* Lines from an older auto recce are redone as you drive them, and new notes are called.
+* A full rally starts at once: no waiting for its stages to be readied.
+
+### Changed
+* The **Auto recce** button is gone. **Recce** and **Reset** stay.
+
+### Known issues
+* BeamNG.Earth's roads and traffic must be on, or no pacenotes are called.
+* A stage's first drive may not reach the leaderboard: the next one does.
+
 ## 1.10.4-alpha: reset and Select (2026-11-26)
 
 Works with BeamNG.drive 0.40.6 · [BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases) 1.10+.
