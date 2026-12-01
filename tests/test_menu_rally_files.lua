@@ -224,7 +224,7 @@ do
     s.board.lineOf == 'map', 'stage board: the map\'s km and the real km, for the mismatch line')
 
   -- Delta matched to the roads, 7.0 km start to finish: the driven line is what is measured, and it matches
-  files['/earthRally/matched/mm__delta.json'] = { format = 1, points = { { 47.0, -123.0, 0 },
+  files['/earthRally/matched/mm__delta.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = { { 47.0, -123.0, 0 },
     { 47.0 + 3500 / 111195, -123.0, 0 }, { 47.0 + 7000 / 111195, -123.0, 0 } } }
   events.forget()
   r = menu.rally('mm')
@@ -252,7 +252,7 @@ do
     'best: every time; bestPlaceable: the times on the line the stage runs on now, and those with none recorded')
   -- the same road matched again, every point a metre over (and one more point): its times are still placed
   local kx = 111195 * math.cos(math.rad(47))
-  files['/earthRally/matched/mm__delta.json'] = { format = 1, points = { { 47.0, -123.0 + 1 / kx, 0 },
+  files['/earthRally/matched/mm__delta.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = { { 47.0, -123.0 + 1 / kx, 0 },
     { 47.0 + 2000 / 111195, -123.0 + 1 / kx, 0 }, { 47.0 + 3500 / 111195, -123.0 + 1 / kx, 0 },
     { 47.0 + 7000 / 111195, -123.0 + 1 / kx, 0 } } }
   events.forget()
@@ -279,7 +279,7 @@ do
   files['/earthRally/results/mm__delta.json'] = T.jsonDecode(T.jsonEncode(files['/earthRally/results/mm__delta.json']))
   events.forget()
   T.check(events.bestPlaceable('mm', 'delta', deltaStage) == 78, 'a time saved and read back from JSON: placed')
-  files['/earthRally/matched/mm__delta.json'] = { format = 1, points = { { 47.0, -123.0, 0 },
+  files['/earthRally/matched/mm__delta.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, points = { { 47.0, -123.0, 0 },
     { 47.0 + 3500 / 111195, -123.0, 0 }, { 47.0 + 7000 / 111195, -123.0, 0 } } }
   files['/earthRally/results/mm__delta.json'] = { runs = { run(150), old, same } }
   events.forget()

@@ -39,7 +39,6 @@
         <div v-if="info">{{ info.services }} {{ info.services === 1 ? "service" : "services" }}<template v-if="info.start"> · starts at {{ info.start }}</template></div>
         <div v-if="cur.saved"><b>Saved</b> at {{ cur.saved.at }} · {{ MODE[cur.saved.mode] || cur.saved.mode }} · {{ cur.saved.class }} · {{ cur.saved.done }} {{ cur.saved.done === 1 ? "stage" : "stages" }} done</div>
         <div v-if="cur.finished"><b>Best</b> {{ longTime(cur.finished.totalS) }}<template v-if="cur.finished.pos"> · P{{ cur.finished.pos }} of {{ cur.finished.of }}</template><template v-if="cur.finished.unclassified"> · not classified</template> · {{ MODE[cur.finished.mode] || cur.finished.mode }}</div>
-        <div v-if="info && info.toRecce" class="er-muted">{{ info.toRecce }} {{ info.toRecce === 1 ? "stage gets its" : "stages get their" }} line first: the auto recce takes you to each.</div>
         <div v-if="info && arr(info.heldOut).length" class="er-pk-warn">Held out, road missing from the map: {{ arr(info.heldOut).map(h => h.name).join(", ") }}</div>
         <div v-if="other" class="er-pk-warn">{{ other.name }} is under way: leave it from its time card first.</div>
       </div>

@@ -12,6 +12,7 @@ local earth = require('earthRally/earthAdapter')
 local events = require('earthRally/events')
 local recce = require('earthRally/recce')
 local autoRecce = require('earthRally/autoRecce')
+local liveRecce = require('earthRally/liveRecce')   -- (a stage with no line is recced as it is driven)
 local runner = require('earthRally/runner')
 local importer = require('earthRally/importer')
 local settings = require('earthRally/settings')
@@ -41,7 +42,7 @@ loadScreen.moving = function() return runner.originMoving() or earth.rebasing() 
 local M = {}
 local logTag = 'earthRally'
 local logPausedSim         -- (below, by onUpdate)
-M.VERSION = '1.10.4-alpha'
+M.VERSION = '1.11.0-alpha'
 M.ROUTE = 'earthRally'            -- the menu page's route (ui/ui-vue/mods/earthRally/index.js)
 M.STREAM_FLOOR_S = 1             -- the HUD's streams sent when what they show changes, and at least this often
 M.STREAM_GAP_S = 0.1              -- ... the stock stream at most this often outside waitStart / running
@@ -484,7 +485,7 @@ local function drawWindow()
     if ev then
       im.Separator()
       for i, s in ipairs(ev.stages) do
-        local st = menu.stageStatus(ev.id, s, earth.hasRoadGraph())
+        local st = menu.stageStatus(ev.id, s, liveRecce.available())
         local label = string.format('%s  (%s)  - %s##st%d', s.name, km(s.lengthM), st.note, i)
         if im.Selectable1(label, selStage == i) then selStage = i end
       end
@@ -515,7 +516,7 @@ local function drawWindow()
           if im.Button('Route to start') then message = doAction('route', ev.id, stage.id, true).message end
           im.SameLine()
           if im.Button('Start recce') then message = doAction('recce', ev.id, stage.id, true).message end
-          if events.stageLine(ev.id, stage.id, stage) then
+          if events.stageLine(ev.id, stage.id, stage) or liveRecce.available() then
             im.SameLine()
             if im.Button('Run stage') then message = doAction('drive', ev.id, stage.id, true).message end
           end
@@ -1499,7 +1500,8 @@ doAction = function(what, eventId, stageId, fromPanel, queued)
     --  cleared or changed could not be told, and the stage would load whenever the car came by; the route alone then)
     -- (a new route replaces any stage armed before, even when this one cannot be armed itself)
     if ok then runner.disarmApproach('route set elsewhere') end
-    local armed = ok and events.stageLine(ev.id, stage.id, stage) ~= nil and runner.armApproach(ev, stage)
+    local armed = ok and (events.stageLine(ev.id, stage.id, stage) ~= nil or liveRecce.available()) and
+      runner.armApproach(ev, stage)
     if ok then runner.say(armed and 'Follow the arrows on the road: the stage gets ready as you get near.'
       or 'Follow the arrows on the road.', 5, 'info', 'Route set to ' .. stage.name .. "'s " .. kind) end
     return res(ok, ok and ('Route set to ' .. stage.name .. "'s " .. kind .. ': follow the arrows on the road.')
@@ -1775,7 +1777,7 @@ function M.uiOpenAt()
 end
 
 function M.uiRally(eventId)
-  local out = menu.rally(eventId, importer.lastReports, earth.hasRoadGraph())
+  local out = menu.rally(eventId, importer.lastReports, liveRecce.available())
   if not out then return { missing = true, id = eventId } end
   for k, v in pairs(runSummary()) do out[k] = v end
   out.autoLines = autoLinesFor(eventId)
@@ -1811,7 +1813,7 @@ function M.uiStage(eventId, stageId, pass)
   local e, stage = menu.findStage(eventId, stageId)
   if not stage then return { missing = true, eventId = eventId, id = stageId } end   -- (ids: the page tells whose)
   local _, _, arrival = runner.arrivalPoint(stage)
-  local out = menu.stage(eventId, stageId, arrival, earth.hasRoadGraph(), pass)
+  local out = menu.stage(eventId, stageId, arrival, liveRecce.available(), pass)
   for k, v in pairs(runSummary()) do out[k] = v end
   out.autoLine = autoLines[autoKey(eventId, stageId)]
   -- (plan G) the Weather row: Rally day's weather in a word (the shown pass's stored weather), nil with none

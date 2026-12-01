@@ -259,7 +259,7 @@ do
 
   -- through events.lua, both formats
   local stage = { id = 'hill', line = { { 47.0, -123.0 }, { 47.01, -123.0 } } }
-  files['/earthRally/matched/ev__hill.json'] = { format = 1, mapKey = events.mapKey(stage.line),
+  files['/earthRally/matched/ev__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 1, mapKey = events.mapKey(stage.line),
     points = { { 47.0, -123.0, 0 }, { 47.01, -123.0, 0 } },
     junctions = { { 47.001, -123.0, 'turn', '' }, { 47.002, -123.0, 'straight', '' } } }
   local js = events.junctions('ev', 'hill', stage)
@@ -267,7 +267,7 @@ do
   T.check(#events.landmarks('ev', 'hill', stage) == 2, 'and the landmarks are as they were')
 
   events.forget()
-  files['/earthRally/matched/ev__hill.json'] = { format = 2, mapKey = events.mapKey(stage.line),
+  files['/earthRally/matched/ev__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 2, mapKey = events.mapKey(stage.line),
     points = { { 47.0, -123.0, 0 }, { 47.01, -123.0, 0 } },
     junctions = { { 47.001, -123.0, 'turn', '', 0, 90, { { 0, 3.5 }, { 270, 0 } } },
                   { 47.002, -123.0, 'fork', 'right', 0, 10, { { 345, 2 } } } } }
@@ -301,7 +301,7 @@ do
   T.check(J.obvious({ kind = 'fork', side = 'left' }), 'a fork: always')
   T.check(J.obvious({ kind = 'straight', side = '' }), 'a format 1 junction (no side roads kept): as before')
   events.forget()
-  files['/earthRally/matched/ev__hill.json'] = { format = 2, mapKey = events.mapKey(stage.line),
+  files['/earthRally/matched/ev__hill.json'] = { recceVersion = require('earthRally/autoRecce').VERSION, format = 2, mapKey = events.mapKey(stage.line),
     points = { { 47.0, -123.0, 0 }, { 47.01, -123.0, 0 } },
     junctions = { { 47.001, -123.0, 'straight', '', 0, 0, { { 90, 1.8 } }, 3 },
                   { 47.002, -123.0, 'straight', '', 0, 0, { { 320, 1.8 } }, 3 } } }

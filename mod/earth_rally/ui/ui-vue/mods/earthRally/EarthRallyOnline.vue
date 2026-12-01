@@ -44,7 +44,7 @@
       <div v-if="o.naming && o.naming.error && !naming" class="er-why">{{ o.naming.error }}</div>
     </div>
 
-    <div v-else-if="!o.hasLine" class="er-empty"><b>No line yet</b>Run the auto recce or drive a recce first: the board
+    <div v-else-if="!o.hasLine" class="er-empty"><b>No line yet</b>Drive the stage first: the board
       finds this stage by where its line starts and finishes.</div>
 
     <template v-else>

@@ -692,7 +692,11 @@ end
 -- the map has no road for.
 function M.stageProblem(eventId, stage)
   local line, kind = events.stageLine(eventId, stage.id, stage)
-  if not line then return 'no line on the roads' end
+  -- (no line, or a stale one: recced as it is driven, where this BeamNG.Earth hands out the roads round the car)
+  if not line then
+    if require('earthRally/liveRecce').available() then return nil end
+    return 'no line on the roads'
+  end
   if kind == 'matched' and type(line.gaps) == 'table' then
     local gapM = 0
     for _, g in ipairs(line.gaps) do
@@ -723,7 +727,8 @@ function M.startInfo(id)
         local st = select(2, menu.findStage(id, it.stageId))
         if st then
           local why = M.stageProblem(id, st)
-          if why == 'no line on the roads' then toRecce = toRecce + 1
+          -- (no stage is recced before the rally any more: one that cannot be recced as it is driven is held out)
+          if why == 'no line on the roads' and M.PREP_RECCE then toRecce = toRecce + 1
           elseif why then held[#held + 1] = { name = st.name, why = why } end
         end
       end
@@ -771,9 +776,13 @@ end
 
 ------------------------------------------------------------------------------------------ getting the stages ready
 
--- The stages still to come that have no line yet, once each (main.lua runs the auto recce on them).
+-- The stages still to come that have no line yet, once each (main.lua runs the auto recce on them). None now: a
+-- stage with no line is recced as it is driven (liveRecce.lua), so a rally starts at once (the owner, 2026-11-30).
+-- One that cannot be (no road graph in this BeamNG.Earth) is held out by prepDone, as before.
+M.PREP_RECCE = false
 local function needingRecce()
   local out, seen = {}, {}
+  if not M.PREP_RECCE then return out end
   for i = R.pos, #R.order do
     local it = R.order[i]
     if it.kind == 'stage' and not seen[it.stageId] then

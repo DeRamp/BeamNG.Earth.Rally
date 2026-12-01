@@ -38,6 +38,7 @@ local dressing = require('earthRally/dressing')
 local junctions = require('earthRally/junctions')
 local online = require('earthRally/online')
 local stageWx = require('earthRally/stageWeather')   -- (plan G) the stage page's weather pick
+local liveRecce = require('earthRally/liveRecce')   -- a stage with no line (or a stale one): recced as it is driven
 
 local M = {}
 local logTag = 'earthRally'
@@ -528,15 +529,32 @@ function M.start(event, stage, opts)
   ok, why = rallyA.check()
   if not ok then return false, why end
   local source, kind = events.stageLine(event.id, stage.id, stage)
+  local lr = nil
   if not source then
-    -- (the auto recce named only where it can actually be run: an older BeamNG.Earth has no road graph to
-    --  match against, and the menu offers no button there either)
-    return false, earth.hasRoadGraph()
-      and 'this stage has no line on the roads yet: run the auto recce, or drive its recce'
-      or 'this stage has no line on the roads yet: drive its recce first'
+    -- No line, or only a stale one (an older auto recce's): the stage is recced as it is driven (liveRecce.lua).
+    -- It starts on the organisers' line, flagged as having no road (no notes), and the roads round the car are
+    -- matched as they come in; what the walk cache already holds along the stage is matched at once.
+    if not liveRecce.available() then
+      return false, 'this stage has no line on the roads yet: drive its recce first'
+    end
+    local why
+    lr, why = liveRecce.new(event, stage)
+    if not lr then return false, why end
   end
   if not carPos() then return false, 'get in a car first' end
   M.abort(true)
+  if lr then
+    -- (the line's height before anything is matched: the car's, taken again at the stage in stepBuild)
+    local okP, pose = pcall(earth.pose)
+    liveRecce.setBaseAlt(lr, okP and type(pose) == 'table' and tonumber(pose.alt) or nil)
+    pcall(liveRecce.readCache, lr)
+    pcall(liveRecce.rematch, lr, true)
+    pcall(liveRecce.save, lr)
+    source, kind = lr.source, lr.final and 'matched' or 'live'
+    events.setLive(event.id, stage.id, source)
+    log('I', logTag, string.format('live recce: %s, read from the cache to %.0f m of %.0f m', stage.id,
+      lr.reachM or 0, lr.total))
+  end
 
   local latlon, startFlat, finishFlat = stageLatLon(stage, source)
   local flatLen = 0
@@ -545,7 +563,8 @@ function M.start(event, stage, opts)
     inRally = (opts and opts.rally) and true or nil,
     casual = (opts and opts.rally and opts.casual) and true or nil,   -- (a Casual rally's stage: resets cost, below)
     checkInNow = (opts and opts.checkInNow) or nil,
-    event = event, stage = stage, state = 'travel', t = 0, latlon = latlon, latlonLength = flatLen,
+    event = event, stage = stage, state = 'travel', t = 0, latlon = latlon, latlonLength = flatLen, live = lr,
+    liveSeen = lr and lr.version or nil,
     startFlat = startFlat, finishFlat = finishFlat,
     dir = M.RUNTIME_DIR .. event.id .. '__' .. stage.id, id = 'beamng_earth/earthRally/' .. event.id .. '/' .. stage.id,
     checks = { moveSource = earth.moveSource(), shifts = 0, notesCalledAfterShift = 0, notReadyS = 0,
@@ -567,7 +586,10 @@ function M.start(event, stage, opts)
   run.lineStart, run.lineFinish = span and span.start, span and span.finish
   -- the online board (online.lua, when the player has it on): its run token asked for now, well before GO (the
   -- server's clock from the token must cover the stage time); the car's place from GO to the flying finish
-  if not (opts and opts.noOnline) then
+  -- (not a run recced as it is driven: its line is not known until it is whole, and the board finds a stage by
+  --  where its line starts and finishes)
+  if lr and not lr.final then log('I', logTag, 'online: not sent (the stage is recced as it is driven this time)') end
+  if not (opts and opts.noOnline) and not (lr and not lr.final) then
     local okO, h = pcall(function()
       return online.runStart(online.stageDesc(event.name, stage.name, run.lineStart, run.lineFinish,
         span and span.lengthM))
@@ -805,9 +827,30 @@ function M.bridgeEnd(line, cum, s, p)
   return s2
 end
 
+local buildNotes     -- (below)
 local function stepBuild()
   if run.oldRebase then earth.setRebaseDistance(M.MAX_REBASE_M) end
+  -- (a live run with nothing matched yet: its line's height from the car, now it is at the stage)
+  local lr = run.live
+  if lr and lr.version == 0 then
+    local okP, pose = pcall(earth.pose)
+    local alt = okP and type(pose) == 'table' and tonumber(pose.alt) or nil
+    if alt then
+      liveRecce.setBaseAlt(lr, alt)
+      events.setLive(run.event.id, run.stage.id, lr.source)
+      local latlon, sF, fF = stageLatLon(run.stage, lr.source)
+      run.latlon, run.startFlat, run.finishFlat = latlon, sF, fF
+    end
+  end
   if not project() then fail('could not put the stage into game coordinates') return end
+  if not buildNotes() then return end
+  rallyA.notesOn(false)        -- (no calls on the way to the start: on at GO)
+  setState('place')
+end
+
+-- The stage's notes built from run.line (in game coordinates: project) and loaded into the rally engine: at the
+-- build, and again each time a live recce has read further (takeLive). false when the run failed.
+buildNotes = function(soft)
   -- (no notes on the stretches of a matched line with no road on the map: its hand-drawn corners are not the road's)
   local mute, from = {}, nil
   for i, p in ipairs(run.line) do
@@ -856,12 +899,16 @@ local function stepBuild()
     stop = run.stopCtl and (function() local x, y = earth.toGame(run.stopCtl.lat, run.stopCtl.lon, 0)
       return x and { x = x, y = y } or nil end)() or nil,
     quatFn = function(x, y, z) local q = quatFromDir(vec3(x, y, z), vec3(0, 0, 1)) return q.x, q.y, q.z, q.w end })
-  if not okB then fail('could not build the stage: ' .. tostring(built)) return end
+  if not okB then
+    -- (a live recce's later line: the run goes on with the notes it has)
+    if soft then log('E', logTag, 'live recce: the notes could not be built again: ' .. tostring(built)) return false end
+    fail('could not build the stage: ' .. tostring(built))
+    return false
+  end
   writer.write(run.dir, built)
   run.built = built
   local ok, why = rallyA.load(run.id, run.dir)
   if ok then rallyA.setOpening(built.openingM) end   -- (the first call says how far its corner is)
-  rallyA.notesOn(false)        -- (no calls on the way to the start: on at GO)
   run.checks.rallyEngine = ok and 'loaded' or ('failed: ' .. tostring(why))
   run.checks.cornersFound = built.corners
   run.checks.notesWritten = built.notes
@@ -893,7 +940,122 @@ local function stepBuild()
       end
     end
   end
-  setState('place')
+  return true
+end
+
+-- A live recce that has read further (liveRecce.update): the run takes its new line. Before the build, only the
+-- lat / lon line (the build projects it); after, the line in game coordinates, the start and finish on it, the car's
+-- place along it, the notes built again and given to the rally engine (on again from where the car is, once the
+-- stage is under way), and the dressing planned again when the line has grown by DRESS_AGAIN_M or is whole.
+local setupDressing   -- (below)
+M.LIVE_HOLD_BEFORE_GO_S = 35  -- no new line given this close to GO (the 30 s call and the countdown) ...
+M.LIVE_HOLD_AFTER_GO_S = 5    -- ... nor this soon after it (the engine's first note, as the car pulls away)
+M.LIVE_TRIES = 3              -- a new line that cannot be taken: tried this many times, then the next one waited for
+M.LIVE_AFTER_FINISH_S = 60    -- the live recce read on this long after the finish, for the whole line to be saved
+M.FINISH_MOVED_M = 2          -- the flying finish's boards set again when a new line moves it this far
+M.LIVE_NO_ROADS_S = 45        -- no road graph round the car this long into a live run: the player is told
+M.LIVE_FOLLOW_M = 600          -- the car looked for this far either way of where it was, on the new line
+M.DRESS_AGAIN_M = 1000
+local function takeLive()
+  local lr = run.live
+  local src = lr.source
+  local s = run.state
+  -- (after the finish: the line is saved for the next run, and nothing more is given to this one)
+  if s == 'finished' then return true end
+  events.setLive(run.event.id, run.stage.id, src)
+  local latlon, startFlat, finishFlat = stageLatLon(run.stage, src)
+  local flatLen = 0
+  for i = 2, #latlon do flatLen = flatLen + geo.metres(latlon[i - 1][1], latlon[i - 1][2], latlon[i][1], latlon[i][2]) end
+  -- (everything the swap changes, kept to be put back if it cannot be made)
+  local keys = { 'latlon', 'latlonLength', 'startFlat', 'finishFlat', 'line', 'cum', 'startM', 'finishM', 'finishInGap',
+    'prevAlong', 'along', 'mute', 'lineKey', 'lineStart', 'lineFinish' }
+  local was = {}
+  for _, k in ipairs(keys) do was[k] = run[k] end
+  local wasChecks = { line = run.checks.line, notesMutedKm = run.checks.notesMutedKm }
+  local function back()
+    for _, k in ipairs(keys) do run[k] = was[k] end
+    run.checks.line, run.checks.notesMutedKm = wasChecks.line, wasChecks.notesMutedKm
+  end
+  run.latlon, run.latlonLength, run.startFlat, run.finishFlat = latlon, flatLen, startFlat, finishFlat
+  -- (the time is kept against the whole line once there is one: the saved line the next run is timed on)
+  if lr.final then
+    run.lineKey = events.lineKey(src, 'matched')
+    local span = events.timedSpan(src, run.stage)
+    run.lineStart, run.lineFinish = span and span.start, span and span.finish
+    run.checks.line = 'live (whole line by ' .. string.format('%.0f m', (run.along or 0) - (run.startM or 0)) .. ')'
+  end
+  if s == 'travel' or s == 'anchor' or s == 'build' or not run.line then return true end
+  if earth.rebasing() then back() return false end            -- (the origin is moving: next frame)
+  local oldFF = geo.pointAt(run.line, run.cum, run.finishM)
+  if not project() then
+    back()
+    log('W', logTag, 'live recce: the new line could not be put into game coordinates')
+    return false
+  end
+  local p = carPos()
+  if p and run.prevAlong then
+    local along = geo.follow(run.line, run.cum, p, run.prevAlong, M.LIVE_FOLLOW_M, M.LIVE_FOLLOW_M, M.OFF_ROUTE_M)
+    run.prevAlong = along
+    run.along = along
+  end
+  local t0 = os.clock()
+  local notesWere = s == 'running' or (s == 'toStop')
+  if not buildNotes(true) then
+    -- (the old line kept; its notes are still the rally engine's, as buildNotes failed before loading any)
+    back()
+    return false
+  end
+  rallyA.notesOn(notesWere)
+  rallyA.resync()              -- (the reloaded co-driver set to where the car is)
+  -- (the flying finish and the stop control set again where the finish moved; the start's tree and boards are left
+  --  where they stand: the car is at them or past them)
+  local newFF = geo.pointAt(run.line, run.cum, run.finishM)
+  if oldFF and newFF and ((oldFF.x - newFF.x) ^ 2 + (oldFF.y - newFF.y) ^ 2) > M.FINISH_MOVED_M ^ 2 then
+    pcall(M.resetFinishSites)
+  end
+  run.checks.liveSwaps = (run.checks.liveSwaps or 0) + 1
+  log('I', logTag, string.format('live recce: notes to %.0f m of %.0f m (%d notes; match %.0f ms, notes %.0f ms; car at %.0f m)',
+    src.reachM or 0, lr.total, run.built and run.built.notes or 0, lr.matchMs or 0, (os.clock() - t0) * 1000, run.along or 0))
+  if run.dress ~= nil and (lr.final or (src.reachM or 0) - (run.dressedAtM or 0) >= M.DRESS_AGAIN_M) then
+    run.dressedAtM = src.reachM or 0
+    local okD, whyD = pcall(setupDressing)
+    if not okD then log('W', logTag, 'stage dressing: not put out again (' .. tostring(whyD) .. ')') end
+  end
+  return true
+end
+
+-- Not now: the countdown's last LIVE_HOLD_BEFORE_GO_S and the first LIVE_HOLD_AFTER_GO_S of the stage, while the
+-- rally engine holds the countdown lines and plays its first note (a reload would drop them).
+local function liveHeld()
+  local s = run.state
+  if s == 'waitStart' and run.startAt and run.startAt - M.clock() < M.LIVE_HOLD_BEFORE_GO_S then return true end
+  if s == 'running' and (run.clock or 0) < M.LIVE_HOLD_AFTER_GO_S then return true end
+  return false
+end
+
+local function liveTick()
+  local lr = run.live
+  if not lr then return end
+  local okU, fresh = pcall(liveRecce.update, lr)
+  if not okU then log('W', logTag, 'live recce: ' .. tostring(fresh)) end
+  if lr.final and not lr.saved then pcall(liveRecce.save, lr) end
+  -- (no road graph round the car at all a while into the run: BeamNG.Earth's roads or traffic are off, and the
+  --  co-driver would be silent with nothing said)
+  if lr.reads == 0 and not lr.final and not run.liveWarned and (run.realT or 0) > M.LIVE_NO_ROADS_S then
+    run.liveWarned = true
+    log('W', logTag, 'live recce: no road graph round the car in ' .. M.LIVE_NO_ROADS_S .. ' s')
+    say('No pacenotes: turn on BeamNG.Earth\'s roads and traffic.', 8, 'warning', run.stage.name)
+  end
+  if lr.version ~= run.liveSeen and not liveHeld() then
+    local okT, took = pcall(takeLive)
+    if not okT then log('E', logTag, 'live recce: the new line was not taken: ' .. tostring(took)) end
+    -- (taken, or given up on after LIVE_TRIES for this version: the next one tries again)
+    if okT and took then run.liveSeen, run.liveTries = lr.version, 0
+    else
+      run.liveTries = (run.liveTries or 0) + 1
+      if run.liveTries >= M.LIVE_TRIES then run.liveSeen, run.liveTries = lr.version, 0 end
+    end
+  end
 end
 
 -- The car's progress along the stage line: followed from where it was, so it never jumps to another part of the
@@ -1006,7 +1168,7 @@ local function marksOnLine(line, cum, marks, toGame)
 end
 M._marksOnLine = marksOnLine
 
-local function setupDressing()
+setupDressing = function()
   if not M.DRESSING then
     run.checks.dressing = 'off (runner.DRESSING)'
     log('I', logTag, 'stage dressing: ' .. run.checks.dressing)
@@ -1035,7 +1197,7 @@ local function setupDressing()
       d.known[#d.known + 1] = { along = s, file = j }
     end
   end
-  local m = events.matched and events.matched(run.event.id, run.stage.id)
+  local m = (run.live and run.live.source) or (events.matched and events.matched(run.event.id, run.stage.id))
   -- (the file's own junctions with side roads, placed on the line or not)
   local fileSides = 0
   for _, j in ipairs(fromFile or {}) do if type(j.sides) == 'table' then fileSides = fileSides + 1 end end
@@ -1043,8 +1205,9 @@ local function setupDressing()
     log('I', logTag, 'stage dressing: no matched line for this stage: no junction dressing')
   elseif (type(m) == 'table' and m.format == 1) or (#fromFile > 0 and fileSides == 0) then
     log('I', logTag, 'stage dressing: no side roads for this stage (an old auto recce line): its junctions get '
-      .. 'direction boards from the line, but no course tape and no marshals: re-run Auto recce for them')
-    say('Old auto recce line: re-run Auto recce for course tape and marshals', 6, 'info')
+      .. 'direction boards from the line, but no course tape and no marshals')
+    -- (only on an old line still driven: one recced as it is driven gets its side roads, and is not told about it)
+    if not run.live then say('Old auto recce line: no course tape or marshals', 6, 'info') end
   elseif #fromFile == 0 then
     log('I', logTag, 'stage dressing: no junctions in this stage\'s matched file: no junction dressing')
   elseif #js < #fromFile then
@@ -1127,6 +1290,23 @@ local function setupProps()
   end
 end
 
+
+-- The flying finish's and the stop control's sites set again from run.line (a live recce's new line moved the
+-- finish along it).
+function M.resetFinishSites()
+  if not run or not run.line then return end
+  local fdir, fp = aheadDir(run.line, run.cum, run.finishM)
+  local flat, flon = earth.toGeo(fp.x, fp.y, fp.z)
+  props.setSite('ff', flat, flon, fdir, fp.z, linePath(run.finishM))
+  if run.stopCtl then
+    local b = ctlGame(run.stopCtl)
+    if b then
+      local site = props.setSite('stop', run.stopCtl.lat, run.stopCtl.lon, { x = b.x - fp.x, y = b.y - fp.y })
+      site.toward, site.away = nil, { lat = flat, lon = flon }
+      site.road = events.controlOnRoad(run.event.id, run.stage.id, 'stop', run.stopCtl)
+    end
+  end
+end
 
 -- A place for the car on the road near (x, y), the way dir (game coordinates), fwd m along the road from there (back
 -- for fwd < 0): the road map's road (props.roadAt: the one best aligned with dir, within props.SNAP_M) walked along
@@ -2369,6 +2549,11 @@ function M.update(dtReal, dtSim)
     run.tidyIn = run.tidyIn - (dtReal or 0)
     if run.tidyIn <= 0 then run.tidyIn = nil tidy(run.resultsOpen, true) end
   end
+  -- (a stage recced as it is driven: the roads round the car read, the stage matched on, the new line taken)
+  -- (on after the finish until the whole line is saved: the last read and match may land after it)
+  if run.live and s ~= 'failed' and (s ~= 'finished' or
+      (not run.live.saved and (run.sinceFinish or 0) < M.LIVE_AFTER_FINISH_S)) then liveTick() end
+  if not run then return end
   if s == 'travel' then stepTravel(dtReal)
   elseif s == 'anchor' then stepAnchor(dtReal)
   elseif s == 'build' then stepBuild()
@@ -2405,6 +2590,12 @@ tidy = function(keepLayout, leaveSites)
   if leaveSites then props.leaveBehind({ ff = true, stop = true }) else props.clear() end
   startClockOff()
   rallyA.unload()
+  -- (a live recce's line so far is the run's only: the stage reads its saved file, or none, again)
+  if run and run.live then
+    events.setLive(run.event.id, run.stage.id, nil)
+    pcall(liveRecce.stop, run.live)
+    if not run.live.saved then log('I', logTag, 'live recce: the run ended before the stage was all read: no line saved') end
+  end
 end
 
 -- The stage done (at the flying finish without a stop control, else at the stop control): its result kept, the rest

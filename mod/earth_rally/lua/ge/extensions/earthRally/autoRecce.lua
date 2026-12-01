@@ -44,6 +44,14 @@ local lineStats = require('earthRally/lineStats')
 
 local M = {}
 
+-- The auto recce's own version, written into every matched line it makes (`recceVersion`). A matched line with an
+-- older one, or none (every line made before this was kept, and tools/auto_recce.py's), is stale: events.stageLine
+-- does not run on it, so the stage is recced again live as it is driven (liveRecce.lua) and the new line replaces it.
+-- **Bump it with every change that can alter a matched line** -- the matching, its constants, junctions.lua's rules,
+-- the live recce's stitching. tests/test_recce_version.lua holds a fingerprint of that code and fails until it is
+-- bumped (or, for a change that cannot alter a line, the fingerprint is recorded again on purpose).
+M.VERSION = 1
+
 local floor, sqrt, abs, huge = math.floor, math.sqrt, math.abs, math.huge
 local R_EARTH = 6371008.8
 
@@ -1040,6 +1048,7 @@ function M.match(stage, graph, info)
   return {
     controls = ctlOut,
     format = 2,
+    recceVersion = M.VERSION,
     stage = stage.id,
     source = M.SOURCE,
     date = os.date('!%Y-%m-%dT%H:%M:%SZ'),
@@ -1170,7 +1179,11 @@ end
 local job = nil        -- { event, stage, plan, windows, graph, i, done, radius, inner, tries, gen }
 local gen = 0
 
-function M.active() return job ~= nil end
+-- (a job a live run started for itself, liveRecce.startWhole, is not "an auto recce under way" to the menu: it has
+--  no button, nothing on the page and is stopped by the run. busy(): any job at all, for whoever starts one)
+function M.active() return job ~= nil and not job.run end
+function M.busy() return job ~= nil end
+function M.markRun() if job then job.run = true end end
 
 -- How far along the auto recce is: { windows, done, stage, event }, or nil.
 function M.progress()
@@ -1192,8 +1205,9 @@ function M.update()
   M.ask(j.i)
 end
 
-function M.cancel()
+function M.cancel(run)
   if not job then return false end
+  if job.run and not run then return false end     -- (the run's own: only the run stops it)
   gen = gen + 1                      -- (a window still in flight answers into nothing)
   job = nil
   if earth.roadGraphHome then earth.roadGraphHome() end   -- (a walk: the car back where it was)
