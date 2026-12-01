@@ -167,6 +167,41 @@ function M.whereOf(ctx)
   return { road = road, rest = #rest > 0 and table.concat(rest, ', ') or nil, warn = warn, loading = load }
 end
 
+-- A problem the recce has with the road ahead, as one small flag under the progress bar: never over the road, never
+-- stopping the car, and nothing at all while the recce is fine. Read from the run (runner.lua sets these):
+--   run.noRoads      no road graph round the car a while into a live run: no notes will come (until one does)
+--   run.recceErrAt   the live recce could not match what it read (run.realT then): flagged RECCE_FLAG_S
+--   run.gaps         the stretches of run.line with no road on the map ({ { fromM, toM }... }, along run.line):
+--                    flagged from GAP_WARN_M before one until the car is past it, and for RECCE_FLAG_S once a new
+--                    one is found ahead (run.gapFoundAt). A live line's unread tail is not one: it is not a problem.
+-- now: the rally clock (the start line's timecard is up until TIMECARD_UNTIL_S before the start; no flag under it).
+-- Returns { level = 'warn' | 'error', text, gapM } or nil.
+M.RECCE_FLAG_S = 8
+M.GAP_WARN_M = 500
+function M.recceFlag(run, units, now)
+  if not run then return nil end
+  local s = run.state
+  -- (on stage, and on the start line once the stage apps are up: under the progress bar, beside the stage clock)
+  if not (s == 'running' or (s == 'waitStart' and (run.startAt or now or 0) - (now or 0) <= M.TIMECARD_UNTIL_S)) then
+    return nil
+  end
+  if run.noRoads then return { level = 'error', text = "No pacenotes: turn on BeamNG.Earth's roads and traffic" } end
+  local t = run.realT or 0
+  if run.recceErrAt and t - run.recceErrAt < M.RECCE_FLAG_S then
+    return { level = 'error', text = 'Recce error: notes may stop ahead' }
+  end
+  local along = run.along or run.startM or 0
+  local fresh = run.gapFoundAt and t - run.gapFoundAt < M.RECCE_FLAG_S
+  for _, g in ipairs(run.gaps or {}) do
+    if g[2] > along and (fresh or g[1] - along <= M.GAP_WARN_M) then
+      if g[1] <= along then return { level = 'warn', text = 'No road on the map: no notes here' } end
+      return { level = 'warn', text = 'No road on the map ahead: no notes for ' .. M.lengthText(g[2] - g[1], units) ..
+        (units == 'mi' and ' mi' or ' km'), gapM = g[2] - g[1] }
+    end
+  end
+  return nil
+end
+
 local INACTIVE = { activeState = 'inactive', showStageApps = false }
 
 -- A Route to start armed (1.6.2): the stage and how far off it is, one line in the rally block's corner. Ours is on
@@ -450,6 +485,10 @@ function M.build(run, ctx)
     show.jump = true
   end
 
+  -- a problem the recce found with the road ahead (M.recceFlag), under the progress bar
+  ours.recceFlag = M.recceFlag(run, units, now)
+  show.recceFlag = ours.recceFlag and true or nil
+
   -- where the car is: a row of whichever panel is up, or the thin sliver beside the stage time once the stock
   -- stage apps are on (there is no panel of ours then)
   ours.where = M.whereOf(ctx)
@@ -492,6 +531,8 @@ end
 local streamKeys
 function M.streamKeys(run, k)
   local kr, ko = streamKeys(run, k)
+  local fl = M.recceFlag(run, k.units, k.now)
+  ko = ko .. '|' .. (fl and fl.text or '')
   if run and (run.state == 'finished' or run.state == 'failed') then
     ko = ko .. '|' .. M.approachKey(not k.uiHidden and k.approach or nil, k.units)
   end

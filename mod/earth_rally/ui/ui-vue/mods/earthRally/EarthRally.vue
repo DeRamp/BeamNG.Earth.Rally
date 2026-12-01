@@ -160,7 +160,9 @@
             <span class="er-clip">{{ s.name }}</span><span class="er-r er-mono">{{ len(s.lengthM) }}</span>
             <span class="er-st">
               <span v-if="autoRow(s)" class="er-pill working" :class="{ live: autoLive }" :style="{ '--er-done': autoPct }">{{ STATUS.working.label }} <span class="er-wn">{{ autoLeg }}</span></span>
-              <span v-else class="er-pill" :class="pill(s.status).cls">{{ pill(s.status).label }}</span>
+              <!-- a stage that is fine shows nothing here: only a problem the recce found is flagged (the user,
+                   2026-12-01: "this should only pop up if an error or lack of road is found on recce") -->
+              <span v-else-if="s.status !== 'ready'" class="er-pill" :class="pill(s.status).cls">{{ pill(s.status).label }}</span>
             </span>
             <!-- @click.stop: the whole row opens the stage, so without it the button would do both. The row's
                  Enter is guarded the same way, in rowEnter: Enter on a focused button fires its click AND bubbles. -->
@@ -198,10 +200,11 @@
             <span v-if="l.ssLabel" class="er-ssx">{{ l.ssLabel }}</span>{{ l.text }}
           </div>
         </div>
-        <div class="er-muted er-help">
-          <b>Ready</b>: notes from the stage's own roads or your recce. <b>Missing road segments</b>: part of the stage has
-          no road on the map (no notes there) until you drive its recce. <b>Recce stops short</b>: your recce ends before
-          the finish; drive it again. <b>Recce needed</b>: drive its recce.
+        <!-- (only under a list with a flag on it to explain) -->
+        <div v-if="arr(rly.list).some(x => x.status !== 'ready')" class="er-muted er-help">
+          <b>Missing road segments</b>: part of the stage has no road on the map (no notes there) until you drive its
+          recce. <b>Recce stops short</b>: your recce ends before the finish; drive it again. <b>Recce needed</b>: drive
+          its recce.
         </div>
         <details v-if="arr(rly.report).length" class="er-report er-report-full">
           <summary>Import report</summary>
@@ -280,7 +283,7 @@
               <template v-else>No map data is downloaded now. You can leave this page.</template>
             </div>
           </div>
-          <div v-else class="er-card er-line-note"><span class="er-pill" :class="pill(stg.status).cls">{{ pill(stg.status).label }}</span><span>{{ stg.note }}</span></div>
+          <div v-else-if="stg.status !== 'ready'" class="er-card er-line-note"><span class="er-pill" :class="pill(stg.status).cls">{{ pill(stg.status).label }}</span><span>{{ stg.note }}</span></div>
           <!-- Auto recce is the fourth button, before Recce, so the two recce buttons sit together and the cheap
                one comes first. While one runs it is replaced in place by its Stop, not joined by a fifth button. -->
           <!-- (plan G) Weather, one row the start screen's look, cycled with left / right or a click on the arrows:

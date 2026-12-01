@@ -859,6 +859,27 @@ buildNotes = function(soft)
   end
   if from then mute[#mute + 1] = { from - M.MUTE_PAD_M, run.cum[#run.cum] } end
   run.mute = mute
+  -- (the same stretches unpadded, for the HUD's flag (hudFrame.recceFlag). On a live line still being read, the last
+  --  is the part not read yet (liveRecce.stitch: the organisers' line from reach on, then the timing run-out), not
+  --  road missing from the map)
+  local gaps, gFrom = {}, nil
+  for i, p in ipairs(run.line) do
+    if p.gap then gFrom = gFrom or run.cum[i]
+    elseif gFrom then gaps[#gaps + 1] = { gFrom, run.cum[i] } gFrom = nil end
+  end
+  if gFrom then gaps[#gaps + 1] = { gFrom, run.cum[#run.cum] } end
+  local lr = run.live
+  if lr and not lr.final and lr.source and (lr.source.reachM or 0) < (lr.total or 0) - 1 then gaps[#gaps] = nil end
+  -- (a stretch ahead of the car that the last line did not have: flagged at once, however far ahead it is)
+  local along = run.along or run.startM or 0
+  for _, g in ipairs(gaps) do
+    local known = false
+    for _, o in ipairs(run.gaps or {}) do
+      if math.abs(o[1] - g[1]) < 50 and math.abs(o[2] - g[2]) < 50 then known = true break end
+    end
+    if not known and g[2] > along and run.gaps then run.gapFoundAt = run.realT or 0 end
+  end
+  run.gaps = gaps
   run.checks.notesMutedKm = 0
   for _, r in ipairs(mute) do run.checks.notesMutedKm = run.checks.notesMutedKm + (r[2] - r[1]) / 1000 end
   -- junctions and bridges (from the matched line's map data) found on the line the stage runs on
@@ -1041,10 +1062,15 @@ local function liveTick()
   if lr.final and not lr.saved then pcall(liveRecce.save, lr) end
   -- (no road graph round the car at all a while into the run: BeamNG.Earth's roads or traffic are off, and the
   --  co-driver would be silent with nothing said)
+  -- (a flag on the HUD, hudFrame.recceFlag, held until a road graph comes)
   if lr.reads == 0 and not lr.final and not run.liveWarned and (run.realT or 0) > M.LIVE_NO_ROADS_S then
-    run.liveWarned = true
+    run.liveWarned, run.noRoads = true, true
     log('W', logTag, 'live recce: no road graph round the car in ' .. M.LIVE_NO_ROADS_S .. ' s')
-    say('No pacenotes: turn on BeamNG.Earth\'s roads and traffic.', 8, 'warning', run.stage.name)
+  end
+  if run.noRoads and (lr.reads > 0 or lr.final) then run.noRoads = nil end
+  -- (the stage could not be matched: flagged for a few seconds; the next road graph tries again)
+  if (lr.matchFailures or 0) ~= (run.liveFailSeen or 0) then
+    run.liveFailSeen, run.recceErrAt = lr.matchFailures, run.realT or 0
   end
   if lr.version ~= run.liveSeen and not liveHeld() then
     local okT, took = pcall(takeLive)

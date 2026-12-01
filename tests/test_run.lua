@@ -5343,15 +5343,19 @@ do
     local notesAtStart = manager and #manager.notebook.pacenotes.sorted or 0
     go(r)
     T.check(runner.state() == 'running', 'live (' .. case .. '): GO')
-    local loads, sawNotes = 0, notesAtStart
+    local loads, sawNotes, flagged = 0, notesAtStart, nil
     for i = 11, #full, 25 do
       car.lat, car.lon = full[i][1], full[i][2]
       local before = manager
       frames(1, 1.0)
       if manager ~= before then loads = loads + 1 end
       if manager then sawNotes = math.max(sawNotes, #manager.notebook.pacenotes.sorted) end
+      local _, o = runner.uiFrame()
+      if o and o.show and o.show.recceFlag then flagged = o.recceFlag.text end
       if runner.state() ~= 'running' then break end
     end
+    -- (the part not read yet is not a problem: a stage on the roads all the way flags nothing)
+    T.check(flagged == nil and #(r.gaps or {}) == 0, 'live (' .. case .. '): no recce flag on the HUD (' .. tostring(flagged) .. ')')
     T.check((r.checks.liveSwaps or 0) >= 1 and loads >= 1, 'live (' .. case .. '): the notes given again as the stage was read (' ..
       tostring(r.checks.liveSwaps) .. ' swaps, ' .. loads .. ' loads)')
     T.check(sawNotes > 0, 'live (' .. case .. '): the co-driver had notes during the run (' .. sawNotes .. ')')
