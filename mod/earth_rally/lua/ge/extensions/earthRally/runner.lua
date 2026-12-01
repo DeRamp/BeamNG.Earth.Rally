@@ -1078,7 +1078,8 @@ local function liveTick()
     log('W', logTag, 'live recce: no road graph round the car in ' .. M.LIVE_NO_ROADS_S .. ' s')
     -- (before GO the flag may not be up yet (under the start line's timecard): said now, while there is time to
     --  turn them on)
-    if run.state ~= 'running' then
+    if run.state ~= 'running' and not (run.state == 'waitStart' and run.startAt
+        and run.startAt - M.clock() <= hudFrame.TIMECARD_UNTIL_S) then
       say('No pacenotes: turn on BeamNG.Earth\'s roads and traffic.', 8, 'warning', run.stage.name)
     end
   end

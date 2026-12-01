@@ -617,6 +617,11 @@ do
   T.check(hf.recceFlag(run, 'km', 0) == nil, 'recce flag: the part not read yet, far ahead: nothing')
   run.unreadM = 2500 + hf.UNREAD_WARN_M - 50
   T.check(hf.recceFlag(run, 'km', 0).text == 'Road ahead not read yet: notes may stop', 'recce flag: the car closing on it')
+  run.unreadM = 2400
+  T.check(hf.recceFlag(run, 'km', 0).text == 'Road here not read yet: no notes', 'recce flag: the car on it')
+  run.gaps, run.unreadM = { { 2600, 2620, 'short' } }, nil
+  T.check(hf.recceFlag(run, 'km', 0) ~= nil, 'recce flag: a recce short by under GAP_MIN_M still flagged')
+  run.gaps = {}
   run.unreadM = nil
   run.noRoads = true
   T.check(hf.recceFlag(run, 'km', 0).text:find('No pacenotes', 1, true) == 1, 'recce flag: no road graph at all')

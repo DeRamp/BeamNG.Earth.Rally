@@ -211,10 +211,14 @@ function M.recceFlag(run, units, now)
     return ahead(nf)
   end
   for _, g in ipairs(run.gaps or {}) do
-    if g[2] > along and g[1] - along <= M.GAP_WARN_M and g[2] - g[1] >= M.GAP_MIN_M then return ahead(g) end
+    -- (a recce that stops short is flagged at any length: the menu flags it from events.RECCE_SHORT_OF_FF_M)
+    if g[2] > along and g[1] - along <= M.GAP_WARN_M and (g[3] == 'short' or g[2] - g[1] >= M.GAP_MIN_M) then
+      return ahead(g)
+    end
   end
   -- (the car catching up with what the live recce has read: the notes stop there until more is read)
   if run.unreadM and run.unreadM - along <= M.UNREAD_WARN_M then
+    if along >= run.unreadM then return { level = 'warn', text = 'Road here not read yet: no notes' } end
     return { level = 'warn', text = 'Road ahead not read yet: notes may stop' }
   end
   return nil
