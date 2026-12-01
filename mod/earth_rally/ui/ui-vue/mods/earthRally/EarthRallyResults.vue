@@ -81,7 +81,7 @@ const leftOut = computed(() => {
 .er-of { font-size: 18px; .er-w { color: var(--er-ink); } }
 .er-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 .er-chip { font-size: 16px; padding: 5px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); color: var(--er-muted);
-  &.done { background: rgba(76, 195, 138, 0.4); color: var(--er-faster-ink); } }
+  &.done { background: rgba(76, 195, 138, 0.16); color: var(--er-faster-ink); } }
 .er-big { font: 700 52px "Overpass Mono", monospace; line-height: 1.05;
   small { font-size: 22px; color: var(--er-muted); margin-left: 6px; font-weight: 600; } }
 .er-total { font: 700 30px "Overpass Mono", monospace; margin-top: 14px; }

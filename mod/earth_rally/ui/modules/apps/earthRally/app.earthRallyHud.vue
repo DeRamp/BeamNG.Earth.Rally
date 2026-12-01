@@ -62,7 +62,8 @@
     <!-- 3 the big numeral for the last seconds, GO, the jump start -->
     <div v-if="show.bigCount" class="er-bigcount">{{ f.countdown }}</div>
     <div v-else-if="show.go" class="er-bigcount er-go">GO</div>
-    <div v-if="show.jump" class="er-jump">JUMP START +10 s<small>You moved before GO. The clock runs from your start time.</small></div>
+    <!-- (ui revamp) the jump start as a red flag line, the in-drive flag's shape, not a red box -->
+    <div v-if="show.jump" class="er-jump"><b>Jump start</b><span class="er-jump-p">+10 s</span><small>You moved before GO. The clock runs from your start time.</small></div>
 
     <!-- 3b on stage there is no panel of ours: the same line is the thin sliver beside the stage time, under
          the progress bar (18 px, between the bar's art at 68 and the blue block's foot at ~86) -->
@@ -101,7 +102,7 @@
     <div v-if="show.offRoute" class="er-offroute">
       <div class="er-arrow">
         <svg width="44" height="44" viewBox="0 0 44 44" :style="{ transform: `rotate(${f.backBearing || 0}deg)` }">
-          <path d="M22 4 L36 24 L27 24 L27 40 L17 40 L17 24 L8 24 Z" fill="#ffb000" />
+          <path d="M22 4 L36 24 L27 24 L27 40 L17 40 L17 24 L8 24 Z" fill="currentColor" />
         </svg>
       </div>
       <span class="er-off-w">OFF ROUTE</span>
@@ -119,7 +120,7 @@
       </div>
       <div class="er-finish-row">
         <span class="er-finish-t">{{ fmt.time(fin.time) }}</span>
-        <span v-if="fin.newBest" class="er-delta er-best">{{ fin.first ? "FIRST TIME" : fmt.delta(fin.delta) + (show.finish === "big" ? " · NEW BEST" : " BEST") }}</span>
+        <span v-if="fin.newBest" class="er-delta er-best">{{ fin.first ? "First time" : fmt.delta(fin.delta) + (show.finish === "big" ? " · New best" : " best") }}</span>
         <!-- (labelled: an amber "+2.1 s" alone, beside the yellow penalty words, read as one more penalty) -->
         <span v-else class="er-delta er-slower">{{ fmt.delta(fin.delta) }}<small>vs best</small></span>
       </div>
@@ -249,7 +250,7 @@ const penWords = computed(() => {
 .er-mono { font-family: "Overpass Mono", monospace; font-weight: 700; font-size: 24px; }
 .er-warn { color: var(--er-flag-ink); }
 .er-badge { display: inline-flex; align-items: center; border-radius: 10px; font-weight: 700; padding: 2px 12px; font-size: 26px; }
-.er-tc { background: var(--er-orange); box-shadow: 0 0 10px 0 rgba(242, 107, 29, 0.7); }
+.er-tc { background: var(--er-orange); color: var(--er-on-light); }
 .er-kbd { font-family: "Overpass Mono", monospace; font-weight: 700; padding: 1px 8px; border-radius: 4px; background: var(--er-ink); color: var(--er-on-light); }
 
 
@@ -315,7 +316,7 @@ const penWords = computed(() => {
   .er-next-clock {
     grid-row: span 2; display: flex; flex-direction: column; align-items: center; justify-content: center;
     border-right: 1px solid rgba(255, 255, 255, 0.15); padding-right: 18px;
-    .er-pink { font-size: 32px; text-shadow: 0 0 10px rgba(244, 241, 234, 0.5); }
+    .er-pink { font-size: 32px; }
   }
   .er-next-what { font-size: 30px; font-weight: 700; line-height: 1.2; }
   .er-sub { font-size: 22px; font-weight: 500; color: var(--er-muted); }
@@ -336,14 +337,17 @@ const penWords = computed(() => {
 .er-bigcount {
   position: absolute; left: 0; right: 0; top: 380px; text-align: center;
   font: 800 220px/1 "Noto Sans", sans-serif;
-  text-shadow: 0 0 30px rgba(0, 0, 0, 0.6), 0 0 12px rgba(255, 255, 255, 0.5);
-  &.er-go { color: var(--er-faster-ink); text-shadow: 0 0 30px rgba(0, 255, 0, 0.6); }
+  text-shadow: 0 4px 30px rgba(0, 0, 0, 0.7);
+  &.er-go { color: var(--er-faster); }
 }
 .er-jump {
-  position: absolute; left: 50%; transform: translateX(-50%); top: 640px; width: 600px; padding: 14px; text-align: center;
-  background: rgba(160, 0, 0, 0.88); border: 2px solid var(--er-slower-ink); border-radius: 0.5rem;
-  font-size: 40px; font-weight: 800; letter-spacing: 0.04em; box-shadow: 0 0 24px rgba(255, 0, 0, 0.6);
-  small { display: block; font-size: 20px; font-weight: 500; letter-spacing: 0; opacity: 0.9; }
+  position: absolute; left: 50%; transform: translateX(-50%); top: 640px; max-width: 760px; box-sizing: border-box;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; padding: 12px 22px; border-radius: 0.3rem;
+  background: rgba(14, 15, 17, 0.88); border-left: 6px solid var(--er-slower);
+  font-size: 34px; color: var(--er-slower-ink);
+  b { font-weight: 800; }
+  .er-jump-p { font: 700 34px "Overpass Mono", monospace; color: var(--er-ink); }
+  small { flex-basis: 100%; font-size: 18px; color: var(--er-ink-2); }
 }
 
 /* beside the stock progress bar (our layout: left 288, top 0, 780 wide). Move the bar in
@@ -365,16 +369,16 @@ const penWords = computed(() => {
    pacenotes at 17.5 % (189 px) */
 .er-split {
   position: absolute; left: 0; top: 104px; width: 288px; box-sizing: border-box; padding: 8px 14px 10px;
-  background: rgba(0, 0, 0, 0.8); border-bottom: 4px solid var(--er-orange); border-radius: 0 0 0.5rem 0;
+  background: rgba(0, 0, 0, 0.8); border-bottom: 3px solid var(--er-orange); border-radius: 0 0 0.5rem 0;
   .er-split-l { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--er-muted); }
   .er-split-row { display: flex; align-items: center; gap: 12px; margin-top: 2px; white-space: nowrap; }
   .er-split-t { font: 700 30px/1.1 "Overpass Mono", monospace; }
-  .er-split-gap { font-size: 18px; font-weight: 800; padding: 2px 9px; border-radius: 5px; }
+  .er-split-gap { font-size: 18px; font-weight: 700; padding: 2px 9px; border-radius: 4px; }
 }
 .er-offroute {
   position: absolute; left: 288px; top: 0; width: 780px; height: 96px; background: rgba(242, 179, 61, 0.95); color: var(--er-on-light);
-  display: flex; align-items: center; gap: 22px; padding: 0 26px; box-shadow: 0 0 30px rgba(242, 179, 61, 0.6);
-  .er-arrow { width: 70px; height: 70px; border-radius: 50%; background: var(--er-on-light); display: flex; align-items: center; justify-content: center; }
+  display: flex; align-items: center; gap: 22px; padding: 0 26px;
+  .er-arrow { width: 70px; height: 70px; border-radius: 50%; background: var(--er-on-light); color: var(--er-flag); display: flex; align-items: center; justify-content: center; }
   .er-off-w { font-size: 40px; font-weight: 800; letter-spacing: 0.04em; }
   .er-off-d { font: 700 40px "Overpass Mono", monospace; }
   .er-off-s { font-size: 26px; font-weight: 600; }
@@ -387,7 +391,7 @@ const penWords = computed(() => {
 .er-finish {
   position: absolute; left: 1068px; top: 0; width: 399px; box-sizing: border-box; overflow: hidden;
   background: rgba(0, 0, 0, 0.8); border-left: 1px solid rgba(255, 255, 255, 0.1);
-  border-bottom: 4px solid var(--er-orange); border-radius: 0 0 0.5rem 0;
+  border-bottom: 3px solid var(--er-orange); border-radius: 0 0 0.5rem 0;
   transition: height 0.4s ease, padding 0.4s ease;
   .er-finish-head { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
   .er-finish-l { letter-spacing: 0.12em; text-transform: uppercase; color: var(--er-muted); white-space: nowrap;
@@ -412,8 +416,7 @@ const penWords = computed(() => {
   .er-delta { font-size: 16px; padding: 2px 8px; border-radius: 5px; }
   .er-finish-row { gap: 10px; }
 }
-.er-slower small { font-size: 0.7em; font-weight: 700; margin-left: 0.4em; opacity: 0.8; text-transform: uppercase;
-  letter-spacing: 0.04em; }
+.er-slower small { font-size: 0.7em; font-weight: 600; margin-left: 0.4em; opacity: 0.8; }
 .er-approach {
   left: 0; top: 0; max-width: 750px; padding: 10px 20px; display: flex; align-items: baseline; gap: 12px;
   white-space: nowrap; overflow: hidden;
@@ -424,9 +427,10 @@ const penWords = computed(() => {
   &.er-tr-amb { box-shadow: inset 0 -3px 0 var(--er-flag-ink); .er-approach-s { color: var(--er-flag-ink); font-weight: 700; } }
   &.er-tr-red { box-shadow: inset 0 -3px 0 var(--er-slower); .er-approach-s { color: var(--er-slower); font-weight: 700; } }
 }
-.er-delta { display: inline-block; margin-top: 8px; font-size: 34px; font-weight: 800; padding: 4px 18px; border-radius: 8px; }
-.er-best { background: var(--er-faster-ink); color: var(--er-on-light); }
-.er-slower { background: rgba(242, 179, 61, 0.95); color: var(--er-on-light); }
+/* (ui revamp) gained on your best green, lost red: a tint and the colour, as on the finish card and the menu */
+.er-delta { display: inline-block; margin-top: 8px; font-size: 34px; font-weight: 700; padding: 4px 18px; border-radius: 4px; }
+.er-best { background: rgba(76, 195, 138, 0.16); color: var(--er-faster-ink); }
+.er-slower { background: rgba(240, 84, 74, 0.16); color: var(--er-slower-ink); }
 
 .er-hints {
   position: absolute; left: 20px; bottom: 20px; display: flex; gap: 18px; padding: 6px 12px; border-radius: 4px;
