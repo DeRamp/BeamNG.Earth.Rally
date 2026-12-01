@@ -152,7 +152,7 @@
              section 3). Its header cell is deliberately empty -- an AUTO RECCE heading over a column blank on most
              rows reads as data, and advertises on every row something half of them cannot do. -->
         <div class="er-card er-stages">
-          <div class="er-srow er-hdr" :style="srowCols"><span>Stage</span><span>Name</span><span class="er-r">Length</span><span class="er-st">Status</span><span></span><span class="er-r">Best</span><span v-if="rly.hasBoard" class="er-r">Place</span><span></span></div>
+          <div class="er-srow er-hdr" :style="srowCols"><span>Stage</span><span>Name</span><span class="er-r">Length</span><span class="er-st">{{ anyFlag ? "Status" : "" }}</span><span></span><span class="er-r">Best</span><span v-if="rly.hasBoard" class="er-r">Place</span><span></span></div>
           <div v-for="(s, i) in arr(rly.list)" :key="s.id" v-bng-ui-nav-focus="i === 0 ? 1 : undefined" class="er-srow er-click" :class="{ 'er-running': autoRow(s) }" :style="srowCols" tabindex="0" bng-nav-item @click="openStage(rly.id, s.id)" @keydown.enter="rowEnter($event, s)">
             <!-- a stage run twice is one row: SS2 · SS4, a pass cancelled on the day struck out -->
             <span v-if="s.notRun" class="er-ss er-notrun">Not run</span>
@@ -160,7 +160,9 @@
             <span class="er-clip">{{ s.name }}</span><span class="er-r er-mono">{{ len(s.lengthM) }}</span>
             <span class="er-st">
               <span v-if="autoRow(s)" class="er-pill working" :class="{ live: autoLive }" :style="{ '--er-done': autoPct }">{{ STATUS.working.label }} <span class="er-wn">{{ autoLeg }}</span></span>
-              <span v-else class="er-pill" :class="pill(s.status).cls">{{ pill(s.status).label }}</span>
+              <!-- a stage that is fine shows nothing here: only a problem the recce found is flagged (the user,
+                   2026-12-01: "this should only pop up if an error or lack of road is found on recce") -->
+              <span v-else-if="s.status !== 'ready'" class="er-pill" :class="pill(s.status).cls">{{ pill(s.status).label }}</span>
             </span>
             <!-- @click.stop: the whole row opens the stage, so without it the button would do both. The row's
                  Enter is guarded the same way, in rowEnter: Enter on a focused button fires its click AND bubbles. -->
@@ -198,10 +200,11 @@
             <span v-if="l.ssLabel" class="er-ssx">{{ l.ssLabel }}</span>{{ l.text }}
           </div>
         </div>
-        <div class="er-muted er-help">
-          <b>Ready</b>: notes from the stage's own roads or your recce. <b>Missing road segments</b>: part of the stage has
-          no road on the map (no notes there) until you drive its recce. <b>Recce stops short</b>: your recce ends before
-          the finish; drive it again. <b>Recce needed</b>: drive its recce.
+        <!-- (only under a list with a flag on it to explain) -->
+        <div v-if="anyFlag" class="er-muted er-help">
+          <b>Missing road segments</b>: part of the stage has no road on the map (no notes there) until you drive its
+          recce. <b>Recce stops short</b>: your recce ends before the finish; drive it again. <b>Recce needed</b>: drive
+          its recce.
         </div>
         <details v-if="arr(rly.report).length" class="er-report er-report-full">
           <summary>Import report</summary>
@@ -280,7 +283,7 @@
               <template v-else>No map data is downloaded now. You can leave this page.</template>
             </div>
           </div>
-          <div v-else class="er-card er-line-note"><span class="er-pill" :class="pill(stg.status).cls">{{ pill(stg.status).label }}</span><span>{{ stg.note }}</span></div>
+          <div v-else-if="stg.status !== 'ready'" class="er-card er-line-note"><span class="er-pill" :class="pill(stg.status).cls">{{ pill(stg.status).label }}</span><span>{{ stg.note }}</span></div>
           <!-- Auto recce is the fourth button, before Recce, so the two recce buttons sit together and the cheap
                one comes first. While one runs it is replaced in place by its Stop, not joined by a fifth button. -->
           <!-- (plan G) Weather, one row the start screen's look, cycled with left / right or a click on the arrows:
@@ -805,6 +808,8 @@ watch(stage, x => {
   }
 })
 const pill = status => STATUS[status] || STATUS.none
+// a stage in the list with a flag on it (a stage that is fine shows none: the Status heading and the help line go too)
+const anyFlag = computed(() => !!(rly.value && arr(rly.value.list).some(x => x.status !== 'ready')))
 const dash = v => (v === null || v === undefined ? "–" : v)
 function openSeason(id) {
   sel.value = { seasonId: id, eventId: null, stageId: null, pass: null }

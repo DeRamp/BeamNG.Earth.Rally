@@ -165,7 +165,8 @@ function M.cut(lr, s)
 end
 
 -- The line the run drives on now: the match `m` of the stage up to reach (nil: none yet), then the organisers' line
--- from reach on, every autoRecce.OUT_STEP_M, flagged as having no road ({ lat, lon, alt, 1 }: no notes there). Its
+-- from reach on, every autoRecce.OUT_STEP_M, flagged as having no road and not read yet ({ lat, lon, alt, 1, 1 }: no
+-- notes there, and no flag on the HUD for it: it is not road missing from the map). Its
 -- height is the last matched point's (nil: lr.baseAlt, else 0): no note is called on it, and it is replaced as the
 -- recce reads on. The table carries the match's junctions, narrows and controls for the run (events.setLive), and
 -- the whole stage's mapKey, so they are read for this stage.
@@ -191,7 +192,7 @@ function M.stitch(lr, m)
       for k, p in ipairs(rs) do
         if not (k == 1 and #pts > 0) then
           local la, lo = lr.fr.latlon(p.x, p.y)
-          tail[#tail + 1] = { la, lo, alt, 1 }
+          tail[#tail + 1] = { la, lo, alt, 1, 1 }    -- (5th: not read yet, runner.lua's unread)
         end
       end
     end

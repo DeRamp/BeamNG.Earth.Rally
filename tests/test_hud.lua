@@ -577,4 +577,61 @@ do
   T.check(hf.transitKey({ now = '16:04', due = '16:05' }) ~= hf.transitKey({ now = '16:05', due = '16:05' }),
     'transit key: a new minute sends the line again')
 end
+
+-- The recce's flag on the HUD: nothing while the recce is fine; a stretch with no road flagged from GAP_WARN_M before
+-- it until the car is past it, a new one at once; a match that failed for a few seconds; no road graph held
+do
+  local hf = require('earthRally/hudFrame')
+  local run = { state = 'running', startM = 0, along = 100, realT = 50, gaps = {} }
+  T.check(hf.recceFlag(run, 'km', 0) == nil, 'recce flag: nothing while the recce is fine')
+  run.gaps = { { 2000, 2400 } }
+  T.check(hf.recceFlag(run, 'km', 0) == nil, 'recce flag: a stretch with no road far ahead is not flagged yet')
+  run.gapFound, run.gapFoundAt = run.gaps[1], 45
+  local f = hf.recceFlag(run, 'km', 0)
+  T.check(f and f.level == 'warn' and f.text == 'No road on the map ahead: no notes for 400 m',
+    'recce flag: a stretch just found is flagged at once (' .. tostring(f and f.text) .. ')')
+  run.realT = 45 + hf.RECCE_FLAG_S + 1
+  T.check(hf.recceFlag(run, 'km', 0) == nil, 'recce flag: ... for RECCE_FLAG_S only, while it is far ahead')
+  run.along = 2000 - hf.GAP_WARN_M + 10
+  T.check(hf.recceFlag(run, 'km', 0) ~= nil, 'recce flag: flagged again on the way into it')
+  run.along = 2100
+  T.check(hf.recceFlag(run, 'km', 0).text == 'No road on the map: no notes here', 'recce flag: inside it')
+  run.along = 2500
+  T.check(hf.recceFlag(run, 'km', 0) == nil, 'recce flag: gone once past it')
+  -- (the one just found named, not a known one nearer the car; lengths in the player's units; a sliver not flagged)
+  run.gaps = { { 3000, 3200 }, { 6000, 7500 } }
+  run.gapFound, run.gapFoundAt = run.gaps[2], run.realT - 1
+  T.check(hf.recceFlag(run, 'km', 0).text == 'No road on the map ahead: no notes for 1.5 km', 'recce flag: the new stretch named')
+  T.check(hf.recceFlag(run, 'mi', 0).text == 'No road on the map ahead: no notes for 0.9 mi', 'recce flag: in miles')
+  run.gaps, run.gapFound = { { 2900, 2910 } }, nil
+  T.check(hf.recceFlag(run, 'km', 0) == nil, 'recce flag: a stretch under GAP_MIN_M is not flagged')
+  -- (a recce that stops short; a stretch running into the part not read yet; the car closing on that part)
+  run.gaps = { { 2600, 2800, 'short' } }
+  T.check(hf.recceFlag(run, 'km', 0).text == 'Your recce ends ahead: no notes for 200 m', 'recce flag: a recce that stops short')
+  run.gaps = { { 2600, 3000, 'open' } }
+  T.check(hf.recceFlag(run, 'km', 0).text == 'No road on the map ahead: no notes there', 'recce flag: no length while it runs on unread')
+  run.gaps = { { 2600, 3590 } }
+  local f99 = hf.recceFlag(run, 'km', 0).text
+  T.check(f99 == 'No road on the map ahead: no notes for 1.0 km', 'recce flag: 990 m reads 1.0 km (' .. f99 .. ')')
+  run.gaps, run.unreadM = {}, 2500 + hf.UNREAD_WARN_M + 50
+  T.check(hf.recceFlag(run, 'km', 0) == nil, 'recce flag: the part not read yet, far ahead: nothing')
+  run.unreadM = 2500 + hf.UNREAD_WARN_M - 50
+  T.check(hf.recceFlag(run, 'km', 0).text == 'Road ahead not read yet: notes may stop', 'recce flag: the car closing on it')
+  run.unreadM = 2400
+  T.check(hf.recceFlag(run, 'km', 0).text == 'Road here not read yet: no notes', 'recce flag: the car on it')
+  run.gaps, run.unreadM = { { 2600, 2620, 'short' } }, nil
+  T.check(hf.recceFlag(run, 'km', 0) ~= nil, 'recce flag: a recce short by under GAP_MIN_M still flagged')
+  run.gaps = {}
+  run.unreadM = nil
+  run.noRoads = true
+  T.check(hf.recceFlag(run, 'km', 0).text:find('No pacenotes', 1, true) == 1, 'recce flag: no road graph at all')
+  local _, ours = hf.build(run, { now = 0 })
+  T.check(ours.show.recceFlag and ours.recceFlag.level == 'error', 'recce flag: in the stream')
+  local k1 = select(2, hf.streamKeys(run, { now = 0 }))
+  run.noRoads = nil
+  T.check(select(2, hf.streamKeys(run, { now = 0 })) ~= k1, 'recce flag: the stream sent again when it changes')
+  run.state, run.startAt, run.noRoads = 'waitStart', 60, true
+  T.check(hf.recceFlag(run, 'km', 0) == nil, 'recce flag: not under the start line\'s timecard')
+  T.check(hf.recceFlag(run, 'km', 55) ~= nil, 'recce flag: on the start line once the stage apps are up')
+end
 T.done('test_hud')

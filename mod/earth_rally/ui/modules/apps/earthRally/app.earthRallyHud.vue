@@ -77,6 +77,13 @@
       </span>
     </div>
 
+    <!-- 3c a problem the recce found with the road ahead (hudFrame.recceFlag): a small flag under the progress bar,
+         beside the stage clock. Never over the road; nothing at all while the recce is fine. -->
+    <div v-if="show.recceFlag && f.recceFlag" class="er-recce-flag" :class="'er-lv-' + f.recceFlag.level">
+      <svg width="14" height="16" viewBox="0 0 14 16"><path d="M2 1 V15" stroke="currentColor" stroke-width="2" /><path d="M3 2 H12 L9.5 5.5 L12 9 H3 Z" fill="currentColor" /></svg>
+      <span>{{ f.recceFlag.text }}</span>
+    </div>
+
     <!-- 4 km done beside the stock progress bar; off route in the bar's place -->
     <!-- (rally loop) the quarter splits as ticks on the stock progress bar's track, blue once passed -->
     <div v-if="splitTicks.length && (show.km || (show.finish && f.state === 'toStop'))" class="er-ticks">
@@ -285,6 +292,18 @@ const penWords = computed(() => {
     .er-where-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--er-flag); flex: none; margin-top: 0; }
     &.er-lv-error { color: var(--er-slower-ink); .er-where-dot { background: var(--er-slower-ink); } }
     &.er-lv-info { color: var(--er-muted-c, var(--er-muted)); .er-where-dot { background: currentColor; } } }
+}
+
+/* Under the sliver (or the off-route bar, 96 px), at the progress bar's left edge: as far from the road as the
+   stage apps are. */
+.er-recce-flag {
+  position: absolute; left: 288px; top: 104px; max-width: 780px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 8px; padding: 5px 14px; border-radius: 0.3rem;
+  background: rgba(0, 0, 0, 0.8); border-left: 4px solid #ffb000; color: #ffb000;
+  font: 600 15px/1.2 "Noto Sans", sans-serif;
+  svg { flex: none; }
+  span { color: #ffe1a0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  &.er-lv-error { border-left-color: #ff5d5d; color: #ff5d5d; span { color: #ffc2c2; } }
 }
 
 .er-next {
