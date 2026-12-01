@@ -2062,7 +2062,7 @@ function M.previewStop()
   previewT = nil
   local gs = rawget(_G, 'core_gamestate')
   if previewLayout and gs and gs.setGameState and not runner.current() then
-    pcall(gs.setGameState, nil, previewLayout ~= runner.STAGE_LAYOUT and previewLayout or 'beamngEarth')
+    pcall(gs.setGameState, nil, not runner.isOurLayout(previewLayout) and previewLayout or 'beamngEarth')
   end
   previewLayout = nil
   inactiveSent = false

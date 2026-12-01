@@ -383,7 +383,7 @@ end
 local function layoutCheck()
   local cur, stateName = M.game.layout()
   local text, missing = runner.layoutReport(stateName, cur)
-  local ok = type(cur) == 'table' and cur.type == runner.STAGE_LAYOUT and missing ~= nil and #missing == 0
+  local ok = type(cur) == 'table' and runner.isOurLayout(cur.type) and missing ~= nil and #missing == 0
   check('stage layout on screen with every stage app', ok, text)
 end
 

@@ -295,7 +295,22 @@ local firstCs = files[r.dir .. '/rally/notebooks/structured.notebook.json'].pace
 T.check(nodeDist(firstCs, race.startPositions[1].pos) >= 20, 'no note on the start line')
 T.check(runner.state() == 'toStart', 'on the start line (' .. runner.state() .. ')')
 T.check(camResets >= 2, 'the camera reset after the origin moved and the car was placed (' .. camResets .. ')')
-T.check(layout == 'earthRallyStage', 'the pacenote cards layout on for the run (' .. layout .. ')')
+-- (the owner, 2026-12-01) no time control on this stage, and the car set down at its start line: already there, so
+-- no mini map (one driven in keeps it to the line: layoutFor below)
+T.check(layout == 'earthRallyStage', 'the stage layout, no mini map, for a car set down at the start line (' .. layout .. ')')
+-- which layout, by the run's state: the map until the time control (or the start line with none), then none
+T.check(runner.layoutFor({ state = 'toAtc' }) == 'earthRallyApproach'
+  and runner.layoutFor({ state = 'toAtc', checkInNow = true }) == 'earthRallyStage'
+  and runner.layoutFor({ state = 'toAtc', atcStill = true }) == 'earthRallyStage'
+  and runner.layoutFor({ state = 'toStart' }) == 'earthRallyStage'
+  and runner.layoutFor({ state = 'toStart', noAtcPath = true }) == 'earthRallyApproach'
+  and runner.layoutFor({ state = 'waitStart', noAtcPath = true }) == 'earthRallyStage'
+  and runner.layoutFor({ state = 'running' }) == 'earthRallyStage'
+  and runner.layoutFor({ state = 'toAtc', mapOff = true }) == 'earthRallyStage'
+  and runner.layoutFor({ state = 'finished', mapOff = true }) == 'earthRallyApproach',
+  'layoutFor: the map to the time control, or the start line with none; none on the stage; back after the finish')
+T.check(runner.isOurLayout('earthRallyApproach') and not runner.holdOver('earthRallyApproach', 'beamngEarth'),
+  'the approach layout is ours: never taken for a layout to put ours back over')
 
 -- 1.3.2, the reported bug: this stage's map has no arrival control and the full time controls are on. The car must
 -- be set down OUTSIDE the start zone and left alone until it is driven, so the player can wait for the world to
@@ -764,7 +779,8 @@ do
   frames(100)
   T.check(countObjects() > 0 and manager == nil and stopTentNow(sx2, sy2),
     'a few seconds later: the co-driver taken away, the stop control\'s tent left standing (#66)')
-  T.check(layout == 'earthRallyStage' and r2.resultsOpen, 'the stage layout kept for the results card')
+  -- (one of ours kept for the results card: after the finish the one with the mini map, for the road on)
+  T.check(layout == 'earthRallyApproach' and r2.resultsOpen, 'our layout kept for the results card, with the map back (' .. layout .. ')')
   -- drive off: the card closes, BeamNG.Earth's layout back
   car.lat, car.lon = toGeo(sx2 + 150, sy2)
   frames(1)
@@ -1842,6 +1858,10 @@ do
   layout = 'earthRallyStage'
   frames(12)
   T.check(layout == 'earthRallyStage', 'the radial menu closed: the stage layout still on')
+  -- a menu that closes putting back the layout with the mini map (opened on the drive in): the stage one again
+  layout = 'earthRallyApproach'
+  frames(12)
+  T.check(layout == 'earthRallyStage', 'mid-stage, the mini map\'s layout put back by a menu: the stage one again (' .. layout .. ')')
   T.check(runner.holdOver('freeroam', 'beamngEarth') and runner.holdOver('beamngEarth', 'x')
     and runner.holdOver('myLayout', 'myLayout') and not runner.holdOver('radial', 'beamngEarth')
     and not runner.holdOver('garage', 'beamngEarth') and not runner.holdOver('earthRallyStage', 'beamngEarth')

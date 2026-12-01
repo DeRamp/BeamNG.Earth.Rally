@@ -343,6 +343,26 @@ end
 -- The run's screen layout (settings/ui_apps/.../earthRallyStage: BeamNG.Earth's own with the game's rally apps and
 -- our HUD apps), and back to the one before when the run ends.
 M.STAGE_LAYOUT = 'earthRallyStage'
+-- (the owner, 2026-12-01: "drop the mini map from driving on stage, you can keep it for transits" / "it can turn off
+-- when you pull into a time control, or if it has none it will be at the start line") The same layout with the game's
+-- mini map, for the drive in: until the car is at the time control, or the start line on a stage with none. Both are
+-- ours: everything that keeps the stage layout on keeps either.
+M.APPROACH_LAYOUT = 'earthRallyApproach'
+function M.isOurLayout(name) return name == M.STAGE_LAYOUT or name == M.APPROACH_LAYOUT end
+
+-- Pure: the layout a run wants now. The map stays while the car drives to the time control (not one loaded at its
+-- board, checkInNow / atcStill: it is there), or to the start line on a stage with no time control (noAtcPath);
+-- from there on, the stage layout without it.
+-- Once off, it stays off for the run (mapOff, set by the caller): a car stopped at the board when the stage loaded and
+-- then nudged forward is not shown the map again. After the finish it is back for the road on (the transit).
+function M.layoutFor(r)
+  if type(r) ~= 'table' then return M.STAGE_LAYOUT end
+  if r.state == 'finished' then return M.APPROACH_LAYOUT end
+  if r.mapOff then return M.STAGE_LAYOUT end
+  if r.state == 'toAtc' and not r.checkInNow and not r.atcStill then return M.APPROACH_LAYOUT end
+  if r.state == 'toStart' and r.noAtcPath then return M.APPROACH_LAYOUT end
+  return M.STAGE_LAYOUT
+end
 
 -- The game state's layout now (core_gamestate), or nil.
 local function stateLayout()
@@ -375,7 +395,7 @@ local function logLayout()
   local ui = rawget(_G, 'ui_appLayouts')
   local okC, cur = pcall(function() return ui and ui.getCurrentLayout and ui.getCurrentLayout() end)
   local text, missing = M.layoutReport(stateLayout(), okC and cur or nil)
-  if cur and type(cur) == 'table' and cur.type ~= M.STAGE_LAYOUT then
+  if cur and type(cur) == 'table' and not M.isOurLayout(cur.type) then
     log('W', logTag, 'stage layout NOT on screen: ' .. text)
   elseif missing and #missing > 0 then
     log('W', logTag, 'stage layout on screen WITHOUT the HUD apps (an old layout file installed?): ' .. text)
@@ -390,7 +410,10 @@ local function layoutOn()
   local gs = rawget(_G, 'core_gamestate')
   if not (gs and gs.setGameState and gs.getGameState) or run.oldLayout then return end
   run.oldLayout = stateLayout() or 'beamngEarth'
-  if run.oldLayout ~= M.STAGE_LAYOUT then pcall(gs.setGameState, nil, M.STAGE_LAYOUT) end
+  if M.isOurLayout(run.oldLayout) then run.oldLayout = 'beamngEarth' end
+  run.layoutWant = M.layoutFor(run)
+  if run.layoutWant == M.STAGE_LAYOUT then run.mapOff = true end
+  if run.oldLayout ~= run.layoutWant then pcall(gs.setGameState, nil, run.layoutWant) end
   run.layoutCheckIn = M.LAYOUT_CHECK_S
   -- BeamNG.Earth's own strips off screen for the stage: the HUD shows what they carried, in its own panel.
   -- stripsHeld means "we asked", not "every strip took": holdStrips asks for two and can get one, and the one it got
@@ -405,7 +428,7 @@ end
 local function layoutOff()
   local gs = rawget(_G, 'core_gamestate')
   if run and run.oldLayout and gs and gs.setGameState then
-    local back = run.oldLayout ~= M.STAGE_LAYOUT and run.oldLayout or 'beamngEarth'
+    local back = not M.isOurLayout(run.oldLayout) and run.oldLayout or 'beamngEarth'
     pcall(gs.setGameState, nil, back)
     log('I', logTag, 'stage layout off: ' .. tostring(back) .. ' back')
   end
@@ -428,14 +451,14 @@ function M.askLayout(on)
   if on then
     if askOld or (run and run.oldLayout) then return end
     local cur = stateLayout()
-    if cur == M.STAGE_LAYOUT then return end
+    if M.isOurLayout(cur) then return end
     askOld = cur or 'beamngEarth'
     pcall(gs.setGameState, nil, M.STAGE_LAYOUT)
     log('I', logTag, 'stage layout put on for a rally question (was ' .. tostring(askOld) .. ')')
   elseif askOld then
     local back = askOld
     askOld = nil
-    if stateLayout() == M.STAGE_LAYOUT and not (run and run.oldLayout) then pcall(gs.setGameState, nil, back) end
+    if M.isOurLayout(stateLayout()) and not (run and run.oldLayout) then pcall(gs.setGameState, nil, back) end
     log('I', logTag, 'stage layout off after a rally question: ' .. tostring(back) .. ' back')
   end
 end
@@ -443,7 +466,7 @@ end
 -- Pure: whether the hold puts the stage layout back over `name` (the game state's layout now; oldLayout: the one before
 -- the run).
 function M.holdOver(name, oldLayout)
-  if name == nil or name == M.STAGE_LAYOUT then return false end
+  if name == nil or M.isOurLayout(name) then return false end
   return M.HOLD_OVER[name] == true or name == oldLayout
 end
 
@@ -1616,6 +1639,9 @@ local function stepPlace()
     if p and not run.teleported and not past and (run.drivenIn ~= nil
         or (d2s <= M.NO_SET_DOWN_M ^ 2 and d2s > M.DRIVEN_THERE_MIN_M ^ 2)) then
       run.checks.startSetDown = 'driven there'
+      -- (driven in to a stage with no time control: the mini map until the start line; a car we set down at the line
+      --  is there already)
+      run.noAtcPath = true
       -- (stopped on the line while the stage loaded: not taken for a start until driven, as a car set down there)
       run.startPlaced = run.drivenIn and stillAt() or nil
     else
@@ -2628,21 +2654,39 @@ function M.update(dtReal, dtSim)
       run.layoutCheckIn = run.layoutCheckIn - (dtReal or 0)
       if run.layoutCheckIn <= 0 then run.layoutCheckIn = nil pcall(logLayout) end
     end
+    -- (the mini map off as the car reaches the time control, or the start line on a stage with none: the swap made
+    --  the frame the run's state says so, and only from one of our layouts to the other -- the radial menu, the
+    --  garage, photo mode keep theirs, as below)
+    local want = M.layoutFor(run)
+    if want == M.STAGE_LAYOUT and run.state ~= 'finished' then run.mapOff = true end
+    if want ~= run.layoutWant then
+      run.layoutWant = want
+      local gs = rawget(_G, 'core_gamestate')
+      if M.isOurLayout(stateLayout()) and stateLayout() ~= want and gs and gs.setGameState then
+        pcall(gs.setGameState, nil, want)
+        log('I', logTag, 'stage layout: ' .. want .. ' (run ' .. tostring(run.state) .. ')')
+      end
+    end
     run.layoutHoldT = (run.layoutHoldT or 0) + (dtReal or 0)
     if run.layoutHoldT >= M.LAYOUT_HOLD_S then
       run.layoutHoldT = 0
       local gs = rawget(_G, 'core_gamestate')
       local cur = stateLayout()
       if M.holdOver(cur, run.oldLayout) and gs and gs.setGameState then
-        pcall(gs.setGameState, nil, M.STAGE_LAYOUT)
+        pcall(gs.setGameState, nil, run.layoutWant or M.STAGE_LAYOUT)
         run.layoutCheckIn = M.LAYOUT_CHECK_S
         run.layoutLeft = nil
         log('I', logTag, 'stage layout back on (' .. tostring(cur) .. ' had been put on)')
-      elseif cur ~= M.STAGE_LAYOUT and cur ~= run.layoutLeft then
+      elseif not M.isOurLayout(cur) and cur ~= run.layoutLeft then
         run.layoutLeft = cur
         log('I', logTag, 'stage layout: the game put ' .. tostring(cur) .. ' on; left to it')
-      elseif cur == M.STAGE_LAYOUT then
+      elseif M.isOurLayout(cur) then
         run.layoutLeft = nil
+        -- (one of ours, but not the one wanted now: a menu that put the earlier one back as it closed)
+        if run.layoutWant and cur ~= run.layoutWant and gs and gs.setGameState then
+          pcall(gs.setGameState, nil, run.layoutWant)
+          log('I', logTag, 'stage layout: ' .. run.layoutWant .. ' put back over ' .. tostring(cur))
+        end
       end
     end
   end
