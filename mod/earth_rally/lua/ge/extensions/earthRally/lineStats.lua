@@ -50,7 +50,11 @@ end
 -- Returns { corners = n, gainM = m, lossM = m }, or nil when there is no line to measure. gainM and lossM are
 -- absent when the line carries no height (geo.rise): then the stage page's two height tiles are dashes while its
 -- Corners tile is still a number, which is the honest pair of answers.
-function M.of(points, stage)
+-- The line in a flat frame about its first point, and the stage along it: its start control to its flying finish,
+-- where those lie on the line. A finish that does not come at least 100 m after the start means neither control was
+-- found on this line, and then the stage is the whole of it (runner.lua stageLatLon, the same rule). nil for a line
+-- with nothing to measure.
+local function stageSpan(points, stage)
   -- (two points are a line and measure as one: a straight, with no corners on it)
   if type(points) ~= 'table' or #points < 2 then return nil end
   -- (as the run reads it: a line doubling back on itself has the excursion dropped, runner.lua stageLatLon)
@@ -68,10 +72,6 @@ function M.of(points, stage)
   -- route that an organiser's file lists among the stages: it has 0 corners, which is true of it, and the stage
   -- page's dash goes on meaning one thing only -- there is no line here.
   if total <= 0 then return nil end
-
-  -- the stage along the line: its start control to its flying finish, where those lie on the line. A finish that
-  -- does not come at least 100 m after the start means neither control was found on this line, and then the stage
-  -- is the whole of it (runner.lua stageLatLon, the same rule).
   local ctl = (stage and stage.controls) or {}
   local function at(c, default)
     if not c or not c.lat then return default end
@@ -81,6 +81,13 @@ function M.of(points, stage)
   end
   local startM, finishM = at(ctl.start, 0), at(ctl.ff, total)
   if finishM <= startM + 100 then startM, finishM = 0, total end
+  return line, cum, startM, finishM
+end
+
+function M.of(points, stage)
+  local line, cum, startM, finishM = stageSpan(points, stage)
+  if not line then return nil end
+  local total = cum[#cum]
 
   -- the stretches with no road on the map: the run calls no notes along them, so no corners are counted there
   -- either (runner.lua builds these same ranges from these same flags before it builds the stage)
@@ -99,6 +106,36 @@ function M.of(points, stage)
     out.lossM = math.floor(loss * 10 + 0.5) / 10
   end
   return out
+end
+
+M.SHAPE_SAMPLES = 120    -- points in a stage's shape: enough for the stage page's drawing, small enough to send for
+                         -- every row of a rally's stage list
+
+-- The stage's shape for the menu's drawings (docs/mockups-ui-revamp/plan.html: the isometric route on the stage
+-- list and the stage page, the height profile on the stage page): the stage (start control to flying finish) sampled
+-- evenly, in metres east (x) and north (y) of its first point, and its height (z) at each sample. z is absent when
+-- the line carries no height (geo.rise's rule: no z, or every z the same), so a drawing never invents a climb.
+-- Returns { lengthM, x = {...}, y = {...}, z = {...} | nil }, or nil when there is no line to draw.
+function M.shape(points, stage, n)
+  local line, cum, startM, finishM = stageSpan(points, stage)
+  if not line then return nil end
+  n = n or M.SHAPE_SAMPLES
+  local x, y, z = {}, {}, {}
+  local first, varied = nil, false
+  local p0 = geo.pointAt(line, cum, startM)
+  for k = 1, n do
+    local s = startM + (finishM - startM) * (k - 1) / (n - 1)
+    local p = geo.pointAt(line, cum, s)
+    x[k] = math.floor((p.x - p0.x) + 0.5)
+    y[k] = math.floor((p.y - p0.y) + 0.5)
+    if p.z and z then
+      z[k] = math.floor(p.z * 10 + 0.5) / 10
+      if first == nil then first = z[k] elseif z[k] ~= first then varied = true end
+    else
+      z = nil
+    end
+  end
+  return { lengthM = math.floor((finishM - startM) + 0.5), x = x, y = y, z = (z and varied) and z or nil }
 end
 
 return M

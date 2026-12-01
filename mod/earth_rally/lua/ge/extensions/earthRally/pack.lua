@@ -793,7 +793,9 @@ local function itineraryOf(evFile, stages, lineId, warn)
                       targetMin = hasT and acc or nil, inType = inRow and inRow.type or nil,
                       inTargetMin = inRow and inRow.min or nil, startGapMin = gap,
                       -- (E: the hour's real weather at the stage's start, tools/pack_weather.py)
-                      weather = type(row.weather) == 'table' and next(row.weather) ~= nil and row.weather or nil }
+                      weather = type(row.weather) == 'table' and next(row.weather) ~= nil and row.weather or nil,
+                      -- (the stage's surface as the organiser wrote it, surface.lua)
+                      surface = type(row.surface) == 'string' and row.surface ~= '' and row.surface or nil }
           -- (before the first pass, no out row: the first timed row is the start)
           local o = reset or (#out == 0 and first) or nil
           if o then

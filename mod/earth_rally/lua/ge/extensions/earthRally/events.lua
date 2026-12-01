@@ -16,6 +16,7 @@ local M = {}
 M.EVENTS_DIR = '/earthRally/events/'
 M.RECCE_DIR = '/earthRally/recce/'
 M.MATCHED_DIR = '/earthRally/matched/'
+M.SURFACE_DIR = '/earthRally/surface/'   -- what the tyres were on, per stage (surface.lua): { parts, date }
 M.RESULTS_DIR = '/earthRally/results/'
 M.SEASONS_DIR = '/earthRally/seasons/'
 M.BOARDS_DIR = '/earthRally/boards/'
@@ -138,6 +139,21 @@ function M.saveRecce(eventId, stageId, recce)
   local path = M.RECCE_DIR .. key(eventId, stageId)
   jsonWriteFile(path, recce, true)
   files[path] = { data = recce }
+end
+
+-- What your last drive of the stage that reached the finish says it is driven on (surface.lua: { parts = { { kind,
+-- from, to }... }, date }), or nil. Rally data: kept with the recces and matched lines, never in git.
+function M.drivenSurface(eventId, stageId)
+  local d = readOnce(M.SURFACE_DIR .. key(eventId, stageId), function(r) return type(r.parts) == 'table' end)
+  return d and d.parts or nil
+end
+
+function M.saveDrivenSurface(eventId, stageId, parts)
+  if type(parts) ~= 'table' or #parts == 0 then return end
+  local path = M.SURFACE_DIR .. key(eventId, stageId)
+  local data = { format = 1, date = os.date('!%Y-%m-%dT%H:%M:%SZ'), parts = parts }
+  pcall(jsonWriteFile, path, data, true)
+  files[path] = { data = data }
 end
 
 -- The stage's map line matched to the roads: { points = { { lat, lon, alt }... }, gaps = { {fromM, toM}... }, ... }.
@@ -327,6 +343,32 @@ function M.lineFigures(eventId, stageId, stage)
     line._figures, line._figuresFor = fig or {}, line.points
   end
   return line._figures
+end
+
+-- The stage's shape for the menu's drawings (lineStats.shape: the route sampled evenly, with heights when the line
+-- has them), from the line it runs on, or from the map's own line while it has none (no heights then, as a map line's
+-- altitudes are not used: docs/rally-file.md). Worked out once per line table, as lineFigures is, and kept on it: the
+-- stage list asks for every stage of a rally every two seconds. nil when there is nothing to draw.
+local mapShapes = setmetatable({}, { __mode = 'k' })
+function M.stageShape(eventId, stageId, stage)
+  local line = M.stageLine(eventId, stageId, stage)
+  if line then
+    if line._shapeFor ~= line.points then
+      local ok, sh = pcall(lineStats.shape, line.points, stage)
+      line._shape, line._shapeFor = ok and sh or false, line.points
+    end
+    if line._shape then return line._shape end
+  end
+  if type(stage) ~= 'table' or type(stage.line) ~= 'table' then return nil end
+  local m = mapShapes[stage]
+  if m == nil or m.of ~= stage.line then
+    local flat = {}
+    for i, p in ipairs(stage.line) do flat[i] = { p[1], p[2] } end
+    local ok, sh = pcall(lineStats.shape, flat, stage)
+    m = { of = stage.line, shape = ok and sh or false }
+    mapShapes[stage] = m
+  end
+  return m.shape or nil
 end
 
 -- The junctions, bridges and narrowings along a stage (found by an auto recce on the map's roads, kept with its matched

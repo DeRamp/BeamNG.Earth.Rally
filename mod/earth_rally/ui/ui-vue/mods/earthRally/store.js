@@ -365,3 +365,38 @@ export const WX_SVG = {
   fog: '<g stroke="#c9ced6" stroke-width="2.4" stroke-linecap="round"><path d="M3 8h18M5 12.5h14M3 17h18"/></g>',
 }
 export const wxIcon = w => WX_SVG[w.icon] || WX_SVG.cloud
+
+// A stage's surface in words (menu.lua M.surface: { main, parts = { { kind, from, to } }, mixed }): the main kind,
+// then each other kind that is more than a tenth of the stage, with where when it is in one piece. lengthM places
+// it in the player's units. "Gravel." / "Gravel. Tarmac for the first 0.5 mi." / "Gravel, some tarmac."
+export const SURFACE_WORD = { tarmac: "Tarmac", gravel: "Gravel", dirt: "Dirt", snow: "Snow" }
+export function surfaceText(sf, lengthM) {
+  if (!sf || !sf.main || !SURFACE_WORD[sf.main]) return ""
+  const parts = Array.isArray(sf.parts) ? sf.parts : []
+  const out = [SURFACE_WORD[sf.main] + "."]
+  const d = f => {
+    if (!(lengthM > 0)) return `${Math.round(f * 100)}%`
+    const v = (f * lengthM) / (units() === "mi" ? MILE_M : 1000)
+    return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units()}`
+  }
+  for (const k of Object.keys(SURFACE_WORD)) {
+    if (k === sf.main) continue
+    const mine = parts.filter(p => p.kind === k)
+    const share = mine.reduce((a, p) => a + (p.to - p.from), 0)
+    if (share < 0.1) continue
+    const w = SURFACE_WORD[k]
+    if (mine.length === 1) {
+      const p = mine[0]
+      if (p.from <= 0.001) out.push(`${w} for the first ${d(p.to)}.`)
+      else if (p.to >= 0.999) out.push(`${w} for the last ${d(1 - p.from)}.`)
+      else if (lengthM > 0) out.push(`${w} from ${d(p.from).split(" ")[0]} to ${d(p.to)}.`)
+      else out.push(`About ${Math.round(share * 100)}% ${w.toLowerCase()}.`)
+    } else {
+      out.push(`About ${Math.round(share * 100)}% ${w.toLowerCase()}.`)
+    }
+  }
+  if (out.length === 1 && Array.isArray(sf.mixed) && sf.mixed.length) {
+    return `${SURFACE_WORD[sf.main]}, some ${sf.mixed.map(k => (SURFACE_WORD[k] || k).toLowerCase()).join(" and ")}.`
+  }
+  return out.join(" ")
+}

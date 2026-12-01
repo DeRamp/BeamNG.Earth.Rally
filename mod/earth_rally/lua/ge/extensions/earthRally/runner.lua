@@ -38,6 +38,7 @@ local dressing = require('earthRally/dressing')
 local junctions = require('earthRally/junctions')
 local online = require('earthRally/online')
 local stageWx = require('earthRally/stageWeather')   -- (plan G) the stage page's weather pick
+local surface = require('earthRally/surface')       -- what the tyres are on, for the stage's surface line
 local liveRecce = require('earthRally/liveRecce')   -- a stage with no line (or a stale one): recced as it is driven
 
 local M = {}
@@ -2100,6 +2101,55 @@ M._splitsTick = function(r, spd) local was = run run = r splitsTick(spd) run = w
 
 M.splitRows = hudFrame.splitRows
 
+-- The stage's surface from the drive (surface.lua): every SURFACE_EVERY_S the car is asked what ground its wheels
+-- are on, and the answer (M.groundSample, called back by the car) is kept with how far along the stage it was. At the
+-- finish the samples become the stage's driven surface (events.saveDrivenSurface).
+-- UNVERIFIED IN GAME: the vehicle side reads each wheel's contact material (wheels.wheelRotators[i].contactMaterialID1)
+-- and its name from the particle materials table. Every step is guarded: a car that cannot say leaves no samples,
+-- and with none the menu simply shows no driven surface.
+M.SURFACE_EVERY_S = 0.5
+M.VEH_GROUND = [[
+rawset(_G, 'earthRally_ground', function()
+  local names = {}
+  pcall(function()
+    local mt = particles.getMaterialsParticlesTable()
+    for _, w in pairs(wheels.wheelRotators or {}) do
+      local id = w.contactMaterialID1
+      local m = id and id >= 0 and mt and mt[id]
+      if m and m.name then names[#names + 1] = m.name end
+    end
+  end)
+  obj:queueGameEngineLua(string.format('earthRally_main.groundSample(%q)', table.concat(names, ',')))
+end)
+earthRally_ground()
+]]
+local function surfaceTick(dt, veh)
+  run.surfT = (run.surfT or 0) + dt
+  if run.surfT < M.SURFACE_EVERY_S or not veh then return end
+  run.surfT = 0
+  pcall(function() veh:queueLuaCommand(M.VEH_GROUND) end)
+end
+
+-- The car's answer: its wheels' ground models, comma-separated. The most common kind among them, at the car's place
+-- along the stage now.
+function M.groundSample(names)
+  if not run or run.state ~= 'running' or type(names) ~= 'string' or names == '' then return end
+  local count, best, bestN = {}, nil, 0
+  for n in names:gmatch('[^,]+') do
+    local k = surface.ofGround(n)
+    if k then
+      count[k] = (count[k] or 0) + 1
+      if count[k] > bestN then best, bestN = k, count[k] end
+    end
+  end
+  local span = (run.finishM or 0) - (run.startM or 0)
+  if not best or span <= 0 then return end
+  local f = ((run.along or 0) - run.startM) / span
+  if f < 0 or f > 1 then return end
+  run.surf = run.surf or {}
+  run.surf[#run.surf + 1] = { f, best }
+end
+
 local function stepRunning(dtSim)
   routeOff()
   run.clock = run.clock + dtSim
@@ -2120,6 +2170,7 @@ local function stepRunning(dtSim)
   props.update(p, earth.toGame, along)
   run.along, run.off = along, off
   pcall(splitsTick, speed())
+  pcall(surfaceTick, dtSim, veh)
   if run.online then
     local okP, pose = pcall(earth.pose)
     if okP and pose then online.runSample(run.online, run.clock, pose.lat, pose.lon) end
@@ -2172,6 +2223,9 @@ local function stepRunning(dtSim)
         lineKey = run.lineKey, date = os.date('!%Y-%m-%dT%H:%M:%SZ') })
     end
     run.finalTime, run.best = time, best
+    -- (what the tyres were on, kept as the stage's driven surface)
+    local okS, parts = pcall(surface.fromSamples, run.surf)
+    if okS and parts then pcall(events.saveDrivenSurface, run.event.id, run.stage.id, parts) end
     pcall(M.noteCar)
     pcall(stats.stageEnded, run, 'finished')
     run.sinceFinish = 0

@@ -299,11 +299,11 @@ const penWords = computed(() => {
 .er-recce-flag {
   position: absolute; left: 288px; top: 104px; max-width: 780px; box-sizing: border-box;
   display: flex; align-items: center; gap: 8px; padding: 5px 14px; border-radius: 0.3rem;
-  background: rgba(0, 0, 0, 0.8); border-left: 4px solid #ffb000; color: #ffb000;
+  background: rgba(0, 0, 0, 0.8); border-left: 4px solid var(--er-flag); color: var(--er-flag);
   font: 600 15px/1.2 "Noto Sans", sans-serif;
   svg { flex: none; }
-  span { color: #ffe1a0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  &.er-lv-error { border-left-color: #ff5d5d; color: #ff5d5d; span { color: #ffc2c2; } }
+  span { color: var(--er-flag-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  &.er-lv-error { border-left-color: var(--er-slower-ink); color: var(--er-slower-ink); span { color: var(--er-slower-ink); } }
 }
 
 .er-next {

@@ -7,6 +7,7 @@
 -- and a file is refused only when nothing usable is left. Pure Lua: the pack is reached through `src` (pack.lua's
 -- folder or zip source, with list()) and `ctx.parseMap(rel)`.
 local R = require('earthRally/textRead')
+local surfaceMod = require('earthRally/surface')   -- (a stage block's Surface line, checked as it is read)
 
 local M = {}
 
@@ -1074,6 +1075,7 @@ M.BLOCK_KEYS = keys({
   weather = { 'weather', 'conditions' },
   results = { 'results', 'result', 'times' },
   cancelled = { 'cancelled', 'canceled' },
+  surface = { 'surface', 'road surface', 'surfaces' },
 })
 local STAGE_HEADS = { stage = true, specialstage = true }
 -- (a Results line's value: a file's name, unless it reads as the table's column names)
@@ -1097,7 +1099,7 @@ local function partition(lines, keyset, implicit)
       blocks[#blocks + 1] = cur
     elseif implicit and not cur and (R.exactKey(t, M.BLOCK_KEYS) == 'weather' or
       (R.exactKey(t, M.BLOCK_KEYS) == 'results' and not FILE_VALUE(value)) or R.exactKey(t, M.BLOCK_KEYS) == 'length'
-      or R.fold(t) == 'cancelled' or R.fold(t) == 'canceled') then
+      or R.exactKey(t, M.BLOCK_KEYS) == 'surface' or R.fold(t) == 'cancelled' or R.fold(t) == 'canceled') then
       cur = { name = implicit, ln = ln, lines = { ln } }
       blocks[#blocks + 1] = cur
     elseif cur then
@@ -1139,7 +1141,7 @@ local DEFAULT_HEADER = { 'Car', 'Driver', 'Class', 'Championship', 'Time' }
 -- The stage blocks read: their passes' results (results-file entries), weather (control -> weather), lengths
 -- (stage -> km) and cancelled passes.
 local function readBlocks(blocks, file, passes, stageNames, probs)
-  local out = { results = {}, weather = {}, km = {}, cancelled = {} }
+  local out = { results = {}, weather = {}, km = {}, cancelled = {}, surface = {} }
   local function passesOf(stage)
     local list = {}
     for c, ps in pairs(passes) do if ps.stage == stage then list[#list + 1] = c end end
@@ -1222,6 +1224,12 @@ local function readBlocks(blocks, file, passes, stageNames, probs)
             local km = R.number((bv or ''):gsub('%s*[Kk][Mm]%s*$', ''))
             if km then out.km[stage] = km
             else problem(probs, file, ln, string.format('"%s" is not a length.', bv or ''), 'Write it as: 10.46 km') end
+          elseif bk == 'surface' then
+            -- (the stage's surface, any pass: "gravel", "gravel, tarmac 0-1.2 km"; surface.lua reads it)
+            tableOf = nil
+            if surfaceMod.parse(bv or '') then out.surface[stage] = R.trim(bv)
+            else problem(probs, file, ln, string.format('"%s" is not a surface.', bv or ''),
+              'Write it as: gravel, or tarmac, dirt, snow, or gravel, tarmac 0-1.2 km') end
           elseif bk == 'weather' then
             tableOf = nil
             local w, note, unread = weatherLine(bv or '')
@@ -1246,7 +1254,7 @@ local function readBlocks(blocks, file, passes, stageNames, probs)
             tableOf.rows[#tableOf.rows + 1] = { n = ln.n, raw = ln.raw, text = ln.tabbed or t }
           else
             problem(probs, file, ln, 'Not something a stage block holds: skipped.',
-              'A stage block holds Length, its passes (SS1:), and under each Weather, Results or Cancelled.')
+              'A stage block holds Length, Surface, its passes (SS1:), and under each Weather, Results or Cancelled.')
           end
         end
       end
@@ -1471,6 +1479,10 @@ local function readRally(ctx, rel, base, probs, virtual)
     end
   end
   for _, ps in pairs(passes) do if not ps.km and bl.km[ps.stage] then ps.km = bl.km[ps.stage] end end
+  -- (a stage's Surface rides on each of its passes in the running order, as its length does)
+  for _, row in ipairs(ev.itinerary) do
+    if row.type == 'SS' and bl.surface[row.stage] then row.surface = bl.surface[row.stage] end
+  end
   -- weather
   local wxRel = nil
   if s.weather and s.weather.value ~= '' then
@@ -1684,10 +1696,10 @@ local function readStage(ctx, rel, probs, virtual)
     virtual[path] = res
     spec.results = path
   end
-  if bl.weather.SS1 or bl.km[stageName] then
+  if bl.weather.SS1 or bl.km[stageName] or bl.surface[stageName] then
     local path = rel .. '#event'
     virtual[path] = { itinerary = { { type = 'SS', control = 'SS1', stage = stageName, run = 1,
-      ss_km = bl.km[stageName], weather = bl.weather.SS1 } } }
+      ss_km = bl.km[stageName], weather = bl.weather.SS1, surface = bl.surface[stageName] } } }
     spec.event = path
   end
   return spec

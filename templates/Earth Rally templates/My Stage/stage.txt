@@ -26,13 +26,15 @@ Map: kilo hill.kml                 # a map with this stage's line (only its firs
 
 
 
-# --- Weather and results (optional) --------------------------------------------------------
-#   As in a rally's stage block: the sky, then any of 90% cloud, wind 4 m/s from 250, 12 C...
+# --- Surface, weather and results (optional) -----------------------------------------------
+#   Surface: tarmac, gravel, dirt or snow. A stretch of another: gravel, tarmac 0-1.2 km
+#   Weather: as in a rally's stage block: the sky, then any of 90% cloud, wind 4 m/s from 250, 12 C...
 #   Results: a line of column names, then one line per crew (paste from Excel, or line them up
 #   with two spaces or more). results.csv in this folder works instead.
 
 #   The examples start with #: take the # off the lines you want.
 
+# Surface:  gravel
 # Weather:  overcast, wind 4 m/s, 12 C
 # Results:
 #	Car  Driver        Class  Championship  Time

@@ -125,12 +125,9 @@
           </template>
         </div>
         <!-- Results (with real results) and Rules (when the file has any): no tabs at all on a rally with neither -->
-        <div v-if="(rallyTabs.length > 1 || legend) && !resultsFrom" class="er-under-banner">
+        <div v-if="rallyTabs.length > 1 && !resultsFrom" class="er-under-banner">
           <div v-if="rallyTabs.length > 1" class="er-tabs">
             <span v-for="t in rallyTabs" :key="t.id" tabindex="0" bng-nav-item :class="{ on: curTab === t.id }" @click="rallyTab = t.id" @keydown.enter="rallyTab = t.id">{{ t.label }}</span>
-          </div>
-          <div v-if="legend && curTab === 'stages'" class="er-legend">
-            <template v-if="rly.anyCancelled"><s>{{ cancelledSs }}</s> pass cancelled on the day</template><template v-if="rly.anyCancelled && rly.hasBoard"> · </template><template v-if="rly.hasBoard"><b>Place</b>: your best against the real field</template>
           </div>
         </div>
         <div v-if="curTab === 'results' && rly.rallyFinished" class="er-card er-yourfull">
@@ -152,12 +149,16 @@
              section 3). Its header cell is deliberately empty -- an AUTO RECCE heading over a column blank on most
              rows reads as data, and advertises on every row something half of them cannot do. -->
         <div class="er-card er-stages">
-          <div class="er-srow er-hdr" :style="srowCols"><span>Stage</span><span>Name</span><span class="er-r">Length</span><span class="er-st">{{ anyFlag ? "Status" : "" }}</span><span></span><span class="er-r">Best</span><span v-if="rly.hasBoard" class="er-r">Place</span><span></span></div>
+          <div class="er-srow er-hdr" :style="srowCols"><span>Stage</span><span>Name</span><span>Surface</span><span>Route</span><span class="er-r">Length</span><span class="er-st">{{ anyFlag ? "Status" : "" }}</span><span></span><span class="er-r">Best</span><span v-if="rly.hasBoard" class="er-r">Place</span><span></span></div>
           <div v-for="(s, i) in arr(rly.list)" :key="s.id" v-bng-ui-nav-focus="i === 0 ? 1 : undefined" class="er-srow er-click" :class="{ 'er-running': autoRow(s) }" :style="srowCols" tabindex="0" bng-nav-item @click="openStage(rly.id, s.id)" @keydown.enter="rowEnter($event, s)">
             <!-- a stage run twice is one row: SS2 · SS4, a pass cancelled on the day struck out -->
             <span v-if="s.notRun" class="er-ss er-notrun">Not run</span>
             <span v-else class="er-ss"><span v-for="(p, k) in passList(s)" :key="k"><s v-if="p.cancelled">{{ p.ss }}</s><template v-else>{{ p.ss }}</template><template v-if="k < passList(s).length - 1"> · </template></span></span>
-            <span class="er-clip">{{ s.name }}</span><span class="er-r er-mono">{{ len(s.lengthM) }}</span>
+            <span class="er-clip">{{ s.name }}</span>
+            <!-- (ui revamp) what it is driven on, and its route from above raised by its height (EarthRallyStageLine) -->
+            <span class="er-ssurf"><template v-if="s.surface && SURFACE_WORD[s.surface.main]"><i class="er-surf-sq" :class="'k-' + s.surface.main"></i>{{ SURFACE_WORD[s.surface.main] }}</template></span>
+            <span class="er-sroute"><EarthRallyStageLine v-if="s.shape" :shape="s.shape" :surface="s.surface" mode="iso" :width="140" :height="50" thin /></span>
+            <span class="er-r er-mono">{{ len(s.lengthM) }}</span>
             <span class="er-st">
               <span v-if="autoRow(s)" class="er-pill working" :class="{ live: autoLive }" :style="{ '--er-done': autoPct }">{{ STATUS.working.label }} <span class="er-wn">{{ autoLeg }}</span></span>
               <!-- a stage that is fine shows nothing here: only a problem the recce found is flagged (the user,
@@ -176,15 +177,8 @@
                 <BngButton :accent="ACCENTS.outlined" @click.stop="action('autoRecceSkip')">Not now</BngButton>
               </template>
               <BngButton v-else-if="autoRow(s)" :accent="ACCENTS.outlined" @click.stop="action('autoRecceStop')">{{ autoStopLabel }}</BngButton>
-              <!-- Reset takes the same cell on a stage that HAS a line, so every row has exactly one control and
-                   the column reads as one question. Deliberately NOT gated on st.autoOk: it removes files and asks
-                   BeamNG.Earth for nothing, so a player on a stock BeamNG.Earth still has their way back from a
-                   recce they are unhappy with -- gating it the way Auto recce is gated would lock out exactly the
-                   players with no auto recce to fall back on. A driven recce, or any line with times on it (they
-                   stop being placed), is confirmed on the stage page, where there is room to say what is lost; the
-                   row opens it rather than deleting from under them. -->
-              <BngButton v-else-if="s.line === 'matched' && !s.best" :accent="ACCENTS.outlined" :disabled="busy" @click.stop="action('reset', rly.id, s.id)">Reset</BngButton>
-              <BngButton v-else-if="s.line" :accent="ACCENTS.outlined" @click.stop="askReset(rly.id, s.id)">Reset</BngButton>
+              <!-- (ui revamp) no per-row Reset: it is under More on the stage's page, where there is room to say
+                   what it removes -->
             </span>
             <!-- Old line: it has times, none on the line it runs on now (menu.lua, oldLine): not placed, not driven -->
             <span v-if="s.oldLine" class="er-r er-none" :title="time(s.best)">Old line</span>
@@ -218,6 +212,9 @@
         <div>
           <div class="er-stage-ss">{{ ssLine }}</div>
           <div class="er-stage-name">{{ stg.name }}</div>
+          <!-- (ui revamp) what the stage is driven on, in a line: the organiser's word, else what your tyres were on
+               (menu.lua M.surface). No line when neither says. -->
+          <div v-if="surfLine" class="er-surf"><i class="er-surf-sq" :class="'k-' + stg.surface.main"></i><b>{{ surfLine.head }}</b>{{ surfLine.rest }}</div>
           <div class="er-muted">{{ controlsLine }}</div>
           <div class="er-tiles">
             <div class="er-card er-tile"><div class="er-v">{{ lenNum(stg.lengthM) }}<small>{{ units() }}</small></div><div class="er-l">Length</div></div>
@@ -225,15 +222,27 @@
             <!-- Gain and Loss, from the stage's own line (menu.lua, events.lineFigures): the height it climbs and
                  the height it gives back, each counted once a move has gone 2 m from the last one counted. They
                  took the places of Junctions and Bridges, so the grid is the same four tracks it always was. -->
-            <div class="er-card er-tile"><div class="er-v">{{ riseNum(stg.gainM) }}<small>{{ riseUnit() }}</small></div><div class="er-l">Gain</div></div>
-            <div class="er-card er-tile"><div class="er-v">{{ riseNum(stg.lossM) }}<small>{{ riseUnit() }}</small></div><div class="er-l">Loss</div></div>
+            <div class="er-card er-tile"><div class="er-v">{{ riseNum(stg.gainM) }}<small>{{ riseUnit() }}</small></div><div class="er-l">Climb</div></div>
+            <div class="er-card er-tile"><div class="er-v">{{ riseNum(stg.lossM) }}<small>{{ riseUnit() }}</small></div><div class="er-l">Descent</div></div>
+          </div>
+          <!-- (ui revamp) the stage drawn: its route from above, raised by its height, and its height along the stage
+               with the surface under it (EarthRallyStageLine.vue, docs/mockups-ui-revamp/plan.html). The height half
+               only when the line has heights. -->
+          <div v-if="stg.shape" class="er-card er-route">
+            <div class="er-route-iso"><div class="er-route-h">Route</div>
+              <EarthRallyStageLine :shape="stg.shape" :surface="stg.surface" mode="iso" :width="stg.shape.z ? 340 : 900" :height="250" /></div>
+            <div v-if="stg.shape.z" class="er-route-prof"><div class="er-route-h">Height</div>
+              <EarthRallyStageLine :shape="stg.shape" :surface="stg.surface" mode="profile" :width="540" :height="250" /></div>
           </div>
           <!-- The organisers' four kinds of point, from the stage's map (menu.lua, events.stageMarks), on the tiles'
                own grid: each one From the map (n marked: the dressing puts them there), Random (none marked: the
                dressing places them, seeded per stage) or None (medical with none marked: never invented; a radio or
                spectator kind the rally marks on other stages only: none here, stg.marked). An icon
                and a word for each state, so nothing rests on colour (docs/mockups-1.6.0/stage-points.html). -->
-          <template v-if="stg.marks">
+          <!-- (ui revamp) the organisers' points are a detail, not something to decide on: behind one toggle -->
+          <div v-if="stg.marks" class="er-more-tog" tabindex="0" bng-nav-item @click="showPts = !showPts" @keydown.enter="showPts = !showPts">
+            {{ showPts ? "Hide" : "Show" }} radio, medical, marshal and spectator points <span>{{ showPts ? "▴" : "▾" }}</span></div>
+          <template v-if="stg.marks && showPts">
             <div class="er-pts">
               <div v-for="p in pts" :key="p.key" class="er-card er-pt" :class="p.state">
                 <svg class="er-pi" viewBox="0 0 24 24">
@@ -300,7 +309,12 @@
           </div>
           <div class="er-actions">
             <BngButton v-bng-ui-nav-focus="1" :accent="ACCENTS.main" :disabled="!stg.canDrive || busy" @click="action('drive', stg.eventId, stg.id)">Drive stage</BngButton>
-            <BngButton :accent="ACCENTS.secondary" :disabled="busy" @click="action('route', stg.eventId, stg.id)">Route to start</BngButton>
+            <!-- (ui revamp) one primary action: Recce beside it, the rest under More -->
+            <BngButton :accent="ACCENTS.outlined" :disabled="busy" @click="recce">Recce</BngButton>
+            <BngButton :accent="ACCENTS.outlined" @click="showMore = !showMore">More {{ showMore ? "▴" : "▾" }}</BngButton>
+          </div>
+          <div v-if="showMore || (autoHere && autoAsk)" class="er-actions er-actions-more">
+            <BngButton :accent="ACCENTS.outlined" :disabled="busy" @click="action('route', stg.eventId, stg.id)">Route to start</BngButton>
             <template v-if="autoHere && autoAsk">
               <BngButton :accent="ACCENTS.main" @click="action('autoRecceDownload')">Download {{ MB(autoAsk.bytes) }}</BngButton>
               <BngButton :accent="ACCENTS.outlined" @click="action('autoRecceSkip')">Not now</BngButton>
@@ -312,7 +326,6 @@
                  cost the stage, driven, and cannot be got back. -->
             <BngButton v-else-if="stg.line === 'matched' && !stg.best" :accent="ACCENTS.outlined" :disabled="busy" @click="action('reset', stg.eventId, stg.id)">Reset</BngButton>
             <BngButton v-else-if="stg.line && !confirmReset" :accent="ACCENTS.outlined" @click="confirmRecce = false; confirmReset = true">Reset</BngButton>
-            <BngButton :accent="ACCENTS.secondary" :disabled="busy" @click="recce">Recce</BngButton>
           </div>
           <!-- The confirm: for a driven recce, and for a matched line with times on it (they stop being placed).
                A matched line with no times is not confirmed: confirming the cheap case would teach clicking
@@ -435,10 +448,13 @@ import EarthRallyOnline from "./EarthRallyOnline.vue"
 import EarthRallyResults from "./EarthRallyResults.vue"
 import EarthRallyFull from "./EarthRallyFull.vue"
 import EarthRallyLoading from "./EarthRallyLoading.vue"
+import EarthRallyStageLine from "./EarthRallyStageLine.vue"
 import {
   state, season, rally, stage, busyMsg, action as luaAction, refreshState, takeOpenAt, loadSeason, loadRally, loadStage,
   closeMenu, pickCar, keep, lastPlace, setSetting, wxIcon, helperPromptClose, namePromptLater, loadRallyStart, loadRallyCard, rallyAction, loadDrive, pointTo,
   arr, mmss, units, len, lenNum, riseNum, riseUnit, time, longTime, when, ord, days, ssName, STATUS, AUTO_OUTCOME, RUN_WORDS,
+  surfaceText,
+  SURFACE_WORD,
 } from "./store.js"
 
 useUINavScope("earthRally")   // (the controller's events fire from inside bng-ui-scope="earthRally": the page)
@@ -619,19 +635,11 @@ function stepTab(d) {
 // (the helper pop-up up, #77: the page under it does not move)
 const tabPrev = () => { if (!mp.value && !st.value.helperPrompt && !st.value.namePrompt) stepTab(-1) }
 const tabNext = () => { if (!mp.value && !st.value.helperPrompt && !st.value.namePrompt) stepTab(1) }
-const legend = computed(() => !!(rly.value && (rly.value.anyCancelled || rly.value.hasBoard)))
-const cancelledSs = computed(() => {
-  for (const s of arr(rly.value && rly.value.list)) {
-    const p = arr(s.passes).find(x => x.cancelled)
-    if (p) return p.ss
-  }
-  return ""
-})
 // a row's passes (menu.lua: the itinerary's, or SS1, SS2... in map order with none). A line the itinerary never
 // runs has none and says "Not run" (s.notRun): it is never given a made-up SS number.
 const passList = s => arr(s && s.passes)
 // The columns: the SS cell is as wide as the rally's longest label ("SS3 · SS7 · SS11"), and Place comes in with
-// real results. The seventh column (Auto recce / Reset) keeps its 210px whatever else changes (see .er-srow).
+// real results.
 // SS_CH_PX: one character of the cell's 18px Overpass Mono (0.6 em, rounded up); before, the cell was 100 or 170px,
 // and a stage run three times or more ran its label over the name (the user, 2026-11-14).
 const SS_CH_PX = 11
@@ -640,7 +648,11 @@ const srowCols = computed(() => {
   const r = rly.value
   const chars = Math.max(0, ...arr(r && r.list).map(s => (s.notRun ? 0 : ssText(s).length)))
   const ss = Math.max(100, Math.ceil(chars * SS_CH_PX) + 20)
-  return { gridTemplateColumns: `${ss}px minmax(0, 1fr) 130px 260px 210px 150px ${r && r.hasBoard ? "130px " : ""}30px` }
+  // (ui revamp) Surface and Route in; Status only with a flag to show or a recce running, and the action column only
+  // while an auto recce runs on this rally (it holds Download / Not now / Stop on that row, nothing on the others)
+  const running = !!(auto.value && r && auto.value.eventId === r.id)
+  const status = anyFlag.value || running ? "260px" : "0px"
+  return { gridTemplateColumns: `${ss}px minmax(0, 1fr) 130px 160px 130px ${status} ${running ? "210px" : "0px"} 150px ${r && r.hasBoard ? "130px " : ""}30px` }
 })
 const rallySub = computed(() => {
   const r = rly.value
@@ -834,6 +846,16 @@ function openRally(id, redirect = true) {
 // it must not survive leaving the page: a confirm still up when another stage is opened would sit over a line it
 // was never asked about.
 const confirmReset = ref(false)
+// (ui revamp) the stage page's More row (Route to start, Reset) and its organisers' points, both closed to start with
+const showMore = ref(false)
+const showPts = ref(false)
+// the stage's surface line: its first sentence bold ("Gravel." + " Tarmac for the first 0.5 mi.")
+const surfLine = computed(() => {
+  const t = stg.value ? surfaceText(stg.value.surface, stg.value.shape ? stg.value.shape.lengthM : stg.value.lengthM) : ""
+  if (!t) return null
+  const i = t.search(/[.,]\s/)
+  return i < 0 ? { head: t, rest: "" } : { head: t.slice(0, i + 1), rest: t.slice(i + 1) }
+})
 // A new recce over a line that has times on it asks first, as Reset does: those times stop being placed.
 const confirmRecce = ref(false)
 const PLACED_WARN = "If the new line runs differently, your times here stop counting on the leaderboards (they stay in Your runs)."
@@ -856,12 +878,6 @@ function choosePass(ss) {
   loadStage(sel.value.eventId, sel.value.stageId, ss)
 }
 
-// Reset pressed on a list row whose line was driven, or that has times: open the stage and put the confirm up
-// there, rather than deleting from under the player in a row that has no room to say what is lost.
-function askReset(eventId, stageId) {
-  openStage(eventId, stageId)
-  confirmReset.value = true
-}
 // ---- the full rally (1.7.0)
 // Home and Drive rally (#39): each asks for the full rallies as it opens (menu.lua M.drive: it reads save files, so
 // it is not polled)
@@ -1140,7 +1156,6 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   .er-v { font-size: 30px; }
   .er-l { font-size: 13px; } }
 .er-under-banner { display: flex; align-items: center; gap: 20px; margin-bottom: 14px; }
-.er-legend { margin-left: auto; font-size: 15px; color: var(--er-muted); s { color: var(--er-dim); } }
 /* in-page tabs: the game's segmented look */
 .er-tabs { display: flex; gap: 4px; background: rgba(0, 0, 0, 0.45); border-radius: 0.25rem; padding: 4px;
   span { padding: 8px 22px; border-radius: 3px; font-size: 18px; font-weight: 600; color: var(--er-muted); cursor: pointer; }
@@ -1157,7 +1172,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
    answer: at the row's own button size (15px on a 20px line, no min-width, no margin) "Download" is about 92px
    and "Not now" about 83px, which with a 12px gap is 187px. Name goes from about 1066px to 856px at 1920, and the
    longest name in a real rally is about 460px. */
-.er-srow { display: grid; grid-template-columns: 100px 1fr 130px 260px 210px 150px 30px; align-items: center; height: 58px; padding: 0 28px; font-size: 20px; border-left: 4px solid transparent;
+.er-srow { display: grid; grid-template-columns: 100px 1fr 130px 160px 130px 260px 210px 150px 30px; align-items: center; height: 58px; padding: 0 28px; font-size: 20px; border-left: 4px solid transparent;
   & + .er-srow { border-top: 1px solid rgba(255, 255, 255, 0.06); }
   &.er-hdr { height: 40px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--er-muted); }
   &.er-click { cursor: pointer; }
@@ -1207,6 +1222,22 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
   &:focus-within { outline: 2px solid var(--er-orange); outline-offset: 2px; .er-ar { color: var(--er-ink); } } }
 .er-stage-ss { font-family: "Overpass Mono", monospace; font-size: 20px; color: var(--er-orange); font-weight: 700; letter-spacing: 0.05em; }
 .er-stage-name { font-size: 52px; font-weight: 700; line-height: 1.1; }
+/* (ui revamp) the surface line under the name, and the four figures as one strip rather than four boxes */
+.er-surf { display: flex; align-items: center; gap: 10px; margin: 10px 0 2px; font-size: 22px; color: var(--er-ink-2);
+  b { color: var(--er-ink); font-weight: 600; } }
+.er-surf-sq { width: 14px; height: 14px; border-radius: 3px; flex: none; background: var(--er-ink-2);
+  &.k-tarmac { background: var(--er-tarmac); } &.k-gravel { background: var(--er-gravel); }
+  &.k-dirt { background: var(--er-dirt); } &.k-snow { background: var(--er-snow); } }
+.er-tiles.er-tiles { gap: 0 48px; display: flex; flex-wrap: wrap; .er-tile { background: none; padding: 0; } }
+.er-route { display: flex; gap: 32px; padding: 18px 22px 14px; margin: 0 0 18px; }
+.er-route-h { font-size: 15px; font-weight: 600; color: var(--er-dim); margin-bottom: 6px; }
+.er-route-prof { flex: 1; min-width: 0; }
+.er-more-tog { display: inline-flex; gap: 8px; margin: 0 0 14px; font-size: 16px; color: var(--er-muted); cursor: pointer;
+  border-radius: 0.25rem; padding: 4px 8px 4px 0; &:hover, &:focus { color: var(--er-ink); } span { color: var(--er-dim); } }
+.er-actions-more { margin-top: 12px; }
+/* (ui revamp) the stage list's surface and route cells */
+.er-ssurf { display: flex; align-items: center; gap: 8px; font-size: 17px; color: var(--er-ink-2); }
+.er-sroute { display: flex; align-items: center; height: 58px; overflow: hidden; }
 .er-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 26px 0; }
 .er-tile { padding: 18px 20px; .er-v { font-family: "Overpass Mono", monospace; font-size: 40px; font-weight: 700; line-height: 1.1; small { font-size: 18px; margin-left: 4px; color: var(--er-muted); } } }
 /* the stage's points: the tiles' own grid, so each cell sits under a tile. Its -10px top margin collapses with

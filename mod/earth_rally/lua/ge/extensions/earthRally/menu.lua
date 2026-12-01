@@ -4,6 +4,7 @@
 local events = require('earthRally/events')
 local boards = require('earthRally/boards')
 local rally = require('earthRally/rally')    -- (rally.canRun: an event file, so a full rally; rally.lua requires nothing)
+local surface = require('earthRally/surface')   -- (what a stage is driven on: the stage page and stage list)
 
 local M = {}
 
@@ -67,6 +68,36 @@ function M.penaltyText(r)
   return string.format('+%d s%s', math.floor(pen + 0.5), #why > 0 and (' ' .. table.concat(why, ', ')) or '')
 end
 
+-- A stage's shape (events.stageShape) with every k-th sample kept (the last always): a rally's stage list draws a
+-- thumbnail of each stage and does not need the stage page's detail.
+function M.thin(shape, k)
+  if type(shape) ~= 'table' or type(shape.x) ~= 'table' then return nil end
+  local n = #shape.x
+  local out = { lengthM = shape.lengthM, x = {}, y = {}, z = shape.z and {} or nil }
+  for i = 1, n do
+    if (i - 1) % k == 0 or i == n then
+      out.x[#out.x + 1], out.y[#out.y + 1] = shape.x[i], shape.y[i]
+      if out.z then out.z[#out.z + 1] = shape.z[i] end
+    end
+  end
+  return out
+end
+
+-- What a stage is driven on (surface.lua: { main, parts, mixed, source }), or nil when nothing says. The organiser's
+-- word first: a Surface line kept on the stage's itinerary passes (textPack, pack.lua) or on the stage itself; then
+-- what your last drive's tyres were on.
+function M.surface(e, s)
+  local text = type(s.surface) == 'string' and s.surface or nil
+  if not text and type(e) == 'table' then
+    for _, it in ipairs(type(e.itinerary) == 'table' and e.itinerary or {}) do
+      if it.stage == s.id and type(it.surface) == 'string' then text = it.surface break end
+    end
+  end
+  local lengthKm = type(s.lengthM) == 'number' and s.lengthM / 1000 or nil
+  local ok, out = pcall(surface.forMenu, text, lengthKm, events.drivenSurface(e and e.id, s.id))
+  return ok and out or nil
+end
+
 -- A rally's card on the Rallies page.
 -- driven: the stages with a time that can be placed (events.bestPlaceable: on the line the stage runs on now), the
 -- one meaning of "driven" on every page.
@@ -122,7 +153,10 @@ function M.rallyBase(eventId, reports, autoRecce)
     -- (oldLine: it has times, none of them on the line it runs on now: the row says "Old line")
     local best = events.best(e.id, s.id)
     out.list[i] = { id = s.id, ss = i, name = s.name, lengthM = s.lengthM, status = st.status, line = st.kind,
-      best = best, oldLine = (best ~= nil and events.bestPlaceable(e.id, s.id, s) == nil) or nil }
+      best = best, oldLine = (best ~= nil and events.bestPlaceable(e.id, s.id, s) == nil) or nil,
+      -- (the row's isometric route, docs/mockups-ui-revamp: the stage's shape thinned to a third, enough for a
+      --  thumbnail) and its surface (M.surface)
+      shape = M.thin(events.stageShape(e.id, s.id, s), 3), surface = M.surface(e, s) }
   end
   return out
 end
@@ -184,6 +218,8 @@ function M.stageBase(e, s, i, arrival, autoRecce)
     eventId = e.id, rally = e.name, id = s.id, ss = i, ssCount = #e.stages, name = s.name, lengthM = s.lengthM,
     status = st.status, note = st.note, line = st.kind,
     corners = fig.corners, gainM = fig.gainM, lossM = fig.lossM,
+    -- the isometric route and the height profile (docs/mockups-ui-revamp), and the surface line under the name
+    shape = events.stageShape(e.id, s.id, s), surface = M.surface(e, s),
     atc = arrival == 'ATC', stop = ctl.stop ~= nil, best = events.best(e.id, s.id), runs = runs,
     bestSplits = bestSplits,
     canDrive = st.kind ~= nil or st.live == true,

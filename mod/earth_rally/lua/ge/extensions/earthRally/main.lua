@@ -2767,6 +2767,8 @@ function M.cardPress(kind, src) local ok, r = pcall(cardInput.press, kind, src) 
 function M.cardRelease(kind) pcall(cardInput.release, kind) end
 function M.cardStick(axis, v, src) local ok, r = pcall(cardInput.stick, axis, v, src) return ok and r end
 function M.cardClick(what) local ok, r = pcall(cardInput.click, what) return ok and r end
+-- the car's answer to runner.lua's ground question: its wheels' ground models (the stage's surface, surface.lua)
+function M.groundSample(names) pcall(runner.groundSample, names) end
 
 -- A reset by the player (the game's trackVehReset hook: once a press, a held rewind included): +15 s during the timed
 -- stage (setting resetPenalty).
