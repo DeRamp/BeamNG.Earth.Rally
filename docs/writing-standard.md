@@ -92,7 +92,7 @@ Works with BeamNG.drive 0.40.5 · [BeamNG.Earth](https://github.com/TecnaGamer/B
 2. In BeamNG.Earth, open **Add-ons** > **Add from GitHub**, paste `DeRamp/BeamNG.Earth.Rally` and press **Install**.
 3. Paste `DeRamp/earth-rally-leaderboards` the same way, press **Install**, then **Start** (tick
    **Start with BeamNG.Earth**).
-4. Load BeamNG.Earth's freeroam and press **Ctrl + Alt + K**. The ARA 2026 season is included.
+4. Start the game with BeamNG.Earth's launcher, then **Play > Rally > Earth Rally** from the main menu. The ARA 2026 season is included.
 
 **Moving from the zip install:** delete `earth_rally-*.zip` from `%LOCALAPPDATA%\BeamNG\BeamNG.drive\current\mods\`.
 
