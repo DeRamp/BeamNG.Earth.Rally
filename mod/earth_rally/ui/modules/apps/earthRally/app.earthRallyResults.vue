@@ -396,7 +396,7 @@ function act(what) {
 .er-ask { padding: 4px 40px 8px; font-size: 22px; line-height: 1.5; }
 /* (rev 4) a question's head: the kicker over the question, as the mock-up's Recover? and Load the stage? */
 .er-qtop { padding: 34px 40px 12px; }
-.er-kick { font-size: 18px; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 700; color: var(--er-orange-ink); margin-bottom: 4px; }
+.er-kick { font-size: 18px; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 700; color: var(--er-orange); margin-bottom: 4px; }
 .er-keys { display: flex; align-items: center; gap: 26px; padding-top: 8px; }
 .er-k { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
   font: 700 14px "Noto Sans", sans-serif; color: var(--er-on-light); margin-right: 8px; }

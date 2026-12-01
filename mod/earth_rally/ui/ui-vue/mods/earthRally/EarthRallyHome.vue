@@ -30,7 +30,7 @@
         </div>
         <div v-if="r.kind === 'stage'" class="er-hprog">{{ r.best ? `Best ${time(r.best)}` : "Not driven yet" }}</div>
         <div v-else class="er-hprog">{{ r.driven }} of {{ r.stages }} stages driven<div class="er-bar"><i :style="{ width: pct(r.driven, r.stages) }"></i></div></div>
-        <div class="er-hfoot"><BngButton :accent="ACCENTS.secondary" @click.stop="open(r)">{{ r.kind === "stage" ? "Open stage" : "Open rally" }}</BngButton></div>
+        <div class="er-hfoot"><BngButton :accent="ACCENTS.outlined" @click.stop="open(r)">{{ r.kind === "stage" ? "Open stage" : "Open rally" }}</BngButton></div>
       </div>
     </div>
     <div v-if="!seasons.length && !rallies.length" class="er-muted er-empty">No rallies yet.</div>
@@ -51,7 +51,7 @@
         </template>
       </div>
       <div class="er-btns">
-        <BngButton :accent="ACCENTS.secondary" @click="emit('action', 'openFolder')">Open folder</BngButton>
+        <BngButton :accent="ACCENTS.outlined" @click="emit('action', 'openFolder')">Open folder</BngButton>
         <BngButton :accent="ACCENTS.outlined" @click="emit('action', 'rescan')">Re-scan</BngButton>
       </div>
     </div>

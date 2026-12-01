@@ -45,7 +45,7 @@
           </div>
         </template>
         <div class="er-btns">
-          <BngButton :accent="ACCENTS.secondary" @click="emit('action', 'openFolder')">Open folder</BngButton>
+          <BngButton :accent="ACCENTS.outlined" @click="emit('action', 'openFolder')">Open folder</BngButton>
           <BngButton :accent="ACCENTS.outlined" @click="emit('action', 'rescan')">Re-scan</BngButton>
         </div>
       </div>

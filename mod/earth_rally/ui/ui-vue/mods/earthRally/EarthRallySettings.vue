@@ -163,12 +163,16 @@ onUnmounted(stopPolling)
 <style lang="scss" scoped>
 .er-settings { display: flex; flex-direction: column; gap: 2px; padding: 0.5em 0.75em; color: var(--er-ink); }
 .er-set-title { font-size: 1.4em; font-weight: 700; padding-bottom: 0.4em; }
+/* (ui revamp) the row you are on is marked as the stage list's is, and its one-line hint comes up; the others'
+   hints stay quiet */
 .er-set {
   display: flex; align-items: center; justify-content: space-between; gap: 1.5em; padding: 0.7em 0.5em;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07); border-left: 3px solid transparent;
+  &:focus-within { border-left-color: var(--er-orange); background: rgba(255, 255, 255, 0.03);
+    .er-set-d { color: var(--er-ink-2); } }
 }
 .er-set-n { font-size: 1.15em; font-weight: 600; }
-.er-set-d { font-size: 0.9em; color: var(--er-muted); margin-top: 2px; }
+.er-set-d { font-size: 0.9em; color: var(--er-dim); margin-top: 2px; }
 .er-seg {
   display: flex; flex-shrink: 0; border-radius: 0.25rem; overflow: hidden; box-shadow: inset 0 0 0 1px var(--er-faint);
   span { padding: 0.45em 0.9em; cursor: pointer; color: var(--er-muted); white-space: nowrap; }
@@ -176,7 +180,7 @@ onUnmounted(stopPolling)
   span.on { background: var(--er-orange-500); color: var(--er-ink); font-weight: 600; }
 }
 .er-set-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(32em, 1fr)); gap: 0 3em; align-items: start; }
-.er-set-grp { font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.08em; color: var(--er-muted); padding: 0.3em 0.5em; }
+.er-set-grp { font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.14em; font-weight: 700; color: var(--er-orange); padding: 0.3em 0.5em; }
 .er-seg span.off { color: var(--er-dim); cursor: default; }
 .er-drop {
   position: relative; flex-shrink: 0; min-width: 14em;
