@@ -65,3 +65,21 @@ every later change.
 - A stage with no road graph round the car (BeamNG.Earth traffic or roads off) drives with no notes at all.
 - Swapping notes reloads the whole stage in the rally engine; nothing in the mod says the game supports that
   mid-run. It is the one thing only the game can show.
+
+## Findings while testing
+
+### 2026-12-01: game crashed loading a stage from the main menu
+
+- **Seen:** Run stage from the main menu, the game closed during the load (BeamNG.drive 0.40.6, this build).
+- **Log:** a C++ crash on a secondary thread in `mimalloc.dll` (the game's memory allocator), 0.3 s after
+  BeamNG.Earth's "Read 0 forest items" and 1.3 s after the default car spawned at (0, 0). Crash report
+  `temp\crashReports\f911bcf8-a86a-47f8-8a92-e7da789b648d\`.
+- **Diagnosis:** not the live recce. Earth Rally logged nothing from leaving its menu (173.8 s) to the crash
+  (178.9 s): the runner had not started, so no recce, road graph read or note load had run. The crash is inside the
+  level load the mod asks for with `freeroam_freeroam.startFreeroamByName` (`main.lua`), a path this branch does not
+  change. Most likely a native bug in the game or BeamNG.Earth's streaming on 0.40.6; one crash, so not yet known
+  whether it repeats.
+- **Plan:** no mod change. Try the same stage again; if it crashes again at the same point, try loading BeamNG.Earth
+  from the game's own map menu (no Earth Rally) to see if the level load alone does it, and send the crash zip to
+  BeamNG.Earth if so.
+- Also seen: BeamMP's extensions (MP_Console, MPModManager) load even with `--no-beammp`. Unrelated, harmless here.
