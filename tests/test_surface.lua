@@ -66,4 +66,26 @@ T.check(lineStats.shape({ pts[1] }, nil) == nil, 'shape: one point is nothing to
 sh = lineStats.shape(pts, { controls = { start = { lat = pts[21][1], lon = -122 }, ff = { lat = pts[81][1], lon = -122 } } }, 5)
 T.near(sh.lengthM, 600, 3, 'shape: start control to flying finish')
 
+-- (review fixes)
+-- a gap in the samples splits between its two sides
+smp = {}
+for i = 0, 29 do smp[#smp + 1] = { i / 100, 'gravel' } end
+for i = 70, 99 do smp[#smp + 1] = { i / 100, 'tarmac' } end
+d = S.fromSamples(smp)
+T.check(d and #d == 2, 'a gap: two parts')
+T.near(d[1].to, 0.5, 0.03, 'a gap: the change in its middle, not at its far side')
+-- the kind named first leads, even on a tie
+m = S.forMenu('gravel, tarmac 0-5 km', 10, nil)
+T.check(m and m.main == 'gravel', 'a tie: the first kind named leads')
+-- a range with no length to place it on is a mention, not the main surface
+p = S.parse('tarmac 0-1.2 km, gravel')
+T.check(p and p[1].kind == 'gravel' and #p == 1 and p.mixed and p.mixed[1] == 'tarmac', 'no length: the range is a mention')
+p = S.parse('tarmac 0-1.2 km')
+T.check(p and p[1].kind == 'tarmac', 'no length, only a range: its kind still read')
+-- a line with one point missing its height still has a profile
+local holed = {}
+for i, q in ipairs(pts) do holed[i] = { q[1], q[2], i ~= 50 and q[3] or nil } end
+sh = lineStats.shape(holed, nil, 11)
+T.check(sh and sh.z and #sh.z == 11, 'shape: a point with no height does not drop the profile')
+
 T.done('test_surface')

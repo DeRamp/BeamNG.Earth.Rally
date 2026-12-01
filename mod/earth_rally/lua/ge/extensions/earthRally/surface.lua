@@ -64,6 +64,9 @@ function M.parse(text, lengthKm)
         a, b = tonumber(a), tonumber(b)
         if a and b and b > a and type(lengthKm) == 'number' and lengthKm > 0 then
           ranges[#ranges + 1] = { kind = k, from = math.max(0, a / lengthKm), to = math.min(1, b / lengthKm) }
+        elseif a and b then
+          -- (a range with no length to place it on: a mention, never the stage's main surface)
+          mentioned[#mentioned + 1] = k
         elseif not main then
           main = k
         else
@@ -73,7 +76,8 @@ function M.parse(text, lengthKm)
       end
     end
   end
-  if not main and #ranges == 0 then return nil, 'no surface named' end
+  if not main and #ranges == 0 and #mentioned == 0 then return nil, 'no surface named' end
+  if not main and #ranges == 0 then main = table.remove(mentioned, 1) end
   if not main then
     -- (only ranges: the longest is the stage's surface outside them)
     local best, bestL = nil, -1
@@ -86,6 +90,8 @@ function M.parse(text, lengthKm)
   parts = M.merge(parts)
   -- ("tarmac and gravel" with no ranges: both said, nothing placed -- the second is kept as a mention)
   if #mentioned > 0 and #parts == 1 then parts.mixed = mentioned end
+  -- (the kind named first leads, even where a range covers as much of the stage)
+  parts.main = main
   return parts
 end
 
@@ -142,11 +148,14 @@ function M.fromSamples(samples)
     if best then have = have + 1 end
   end
   if have < n / 3 then return nil end
-  -- (a bin with no sample takes its nearer neighbour's kind)
+  -- (a bin with no sample takes the kind of the nearest bin that had samples: read from the sampled bins only, so
+  --  a gap splits between its two sides rather than taking the first side's kind all the way across)
+  local sampled = {}
+  for b = 1, n do sampled[b] = kinds[b] end
   for b = 1, n do
-    if not kinds[b] then
+    if not sampled[b] then
       for d = 1, n do
-        local k = kinds[b - d] or kinds[b + d]
+        local k = sampled[b - d] or sampled[b + d]
         if k then kinds[b] = k break end
       end
     end
@@ -190,7 +199,8 @@ function M.forMenu(organiserText, lengthKm, driven)
   if organiserText then parts = M.parse(organiserText, lengthKm) source = 'organiser' end
   if not parts and type(driven) == 'table' and #driven > 0 then parts, source = driven, 'driven' end
   if not parts then return nil end
-  local _, main = M.shares(parts)
+  local sh, main = M.shares(parts)
+  if parts.main and (sh[parts.main] or 0) >= (sh[main] or 0) then main = parts.main end
   local out = { main = main, source = source, mixed = parts.mixed, parts = {} }
   for i, p in ipairs(parts) do
     out.parts[i] = { kind = p.kind, from = math.floor(p.from * 1000 + 0.5) / 1000, to = math.floor(p.to * 1000 + 0.5) / 1000 }

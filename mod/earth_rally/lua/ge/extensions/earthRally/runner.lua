@@ -2133,10 +2133,14 @@ end
 -- The car's answer: its wheels' ground models, comma-separated. The most common kind among them, at the car's place
 -- along the stage now.
 function M.groundSample(names)
-  if not run or run.state ~= 'running' or type(names) ~= 'string' or names == '' then return end
+  if not run or run.state ~= 'running' or type(names) ~= 'string' then return end
+  run.surfAsked = (run.surfAsked or 0) + 1
+  if names == '' then return end
   local count, best, bestN = {}, nil, 0
   for n in names:gmatch('[^,]+') do
     local k = surface.ofGround(n)
+    run.surfNames = run.surfNames or {}
+    run.surfNames[n] = (run.surfNames[n] or 0) + 1
     if k then
       count[k] = (count[k] or 0) + 1
       if count[k] > bestN then best, bestN = k, count[k] end
@@ -2226,6 +2230,15 @@ local function stepRunning(dtSim)
     -- (what the tyres were on, kept as the stage's driven surface)
     local okS, parts = pcall(surface.fromSamples, run.surf)
     if okS and parts then pcall(events.saveDrivenSurface, run.event.id, run.stage.id, parts) end
+    -- (for the in-game check of the ground sampling: how many answers came back, the ground names the wheels read
+    --  and how many samples counted; an unknown name here is added to surface.lua GROUND)
+    pcall(function()
+      local seen = {}
+      for nm, c in pairs(run.surfNames or {}) do seen[#seen + 1] = string.format('%s %d%s', nm, c, surface.ofGround(nm) and '' or ' (unknown)') end
+      table.sort(seen)
+      log('I', logTag, string.format('surface: %d answers, %d samples counted, %s; ground: %s', run.surfAsked or 0,
+        #(run.surf or {}), (okS and parts) and 'saved' or 'not saved', #seen > 0 and table.concat(seen, ', ') or 'none'))
+    end)
     pcall(M.noteCar)
     pcall(stats.stageEnded, run, 'finished')
     run.sinceFinish = 0

@@ -47,6 +47,8 @@ const props = defineProps({
   width: { type: Number, default: 240 },
   height: { type: Number, default: 80 },
   thin: { type: Boolean, default: false },       // the stage list's thumbnail: thinner strokes, no split marks
+  zSpan: { type: Number, default: 0 },           // height range (m) drawn at full height: the list passes the rally's
+                                                 // largest, so its thumbnails share one scale; 0 = this stage's own
 })
 
 const SPLITS = [0.25, 0.5, 0.75]
@@ -78,10 +80,11 @@ const iso = computed(() => {
   // games' stage maps are); none without heights
   const HZ = props.thin ? 0.38 : 0.3
   const zr = zs && z1 > z0 ? z1 - z0 : 0
+  const zScale = Math.max(zr, props.zSpan || 0)
   // (north is up the screen: y flipped)
   const pr = (i, up) => {
     const u = (xs[i] - cx) / span, v = -(ys[i] - cy) / span
-    const h = up && zr ? ((zs[i] - z0) / zr) * HZ : 0
+    const h = up && zr ? ((zs[i] - z0) / zScale) * HZ : 0
     return [(u - v) * C, (u + v) * S - h, u + v]
   }
   const G = [], E = []

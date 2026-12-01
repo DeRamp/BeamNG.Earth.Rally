@@ -149,7 +149,7 @@
              section 3). Its header cell is deliberately empty -- an AUTO RECCE heading over a column blank on most
              rows reads as data, and advertises on every row something half of them cannot do. -->
         <div class="er-card er-stages">
-          <div class="er-srow er-hdr" :style="srowCols"><span>Stage</span><span>Name</span><span>Surface</span><span>Route</span><span class="er-r">Length</span><span class="er-st">{{ anyFlag ? "Status" : "" }}</span><span></span><span class="er-r">Best</span><span v-if="rly.hasBoard" class="er-r">Place</span><span></span></div>
+          <div class="er-srow er-hdr" :style="srowCols"><span>Stage</span><span>Name</span><span>{{ anySurf ? "Surface" : "" }}</span><span>{{ anyShape ? "Route" : "" }}</span><span class="er-r">Length</span><span class="er-st">{{ anyFlag ? "Status" : "" }}</span><span></span><span class="er-r">Best</span><span v-if="rly.hasBoard" class="er-r">Place</span><span></span></div>
           <div v-for="(s, i) in arr(rly.list)" :key="s.id" v-bng-ui-nav-focus="i === 0 ? 1 : undefined" class="er-srow er-click" :class="{ 'er-running': autoRow(s) }" :style="srowCols" tabindex="0" bng-nav-item @click="openStage(rly.id, s.id)" @keydown.enter="rowEnter($event, s)">
             <!-- a stage run twice is one row: SS2 · SS4, a pass cancelled on the day struck out -->
             <span v-if="s.notRun" class="er-ss er-notrun">Not run</span>
@@ -157,7 +157,7 @@
             <span class="er-clip">{{ s.name }}</span>
             <!-- (ui revamp) what it is driven on, and its route from above raised by its height (EarthRallyStageLine) -->
             <span class="er-ssurf"><template v-if="s.surface && SURFACE_WORD[s.surface.main]"><i class="er-surf-sq" :class="'k-' + s.surface.main"></i>{{ SURFACE_WORD[s.surface.main] }}</template></span>
-            <span class="er-sroute"><EarthRallyStageLine v-if="s.shape" :shape="s.shape" :surface="s.surface" mode="iso" :width="140" :height="50" thin /></span>
+            <span class="er-sroute"><EarthRallyStageLine v-if="s.shape" :shape="s.shape" :surface="s.surface" mode="iso" :width="140" :height="50" :z-span="listZ" thin /></span>
             <span class="er-r er-mono">{{ len(s.lengthM) }}</span>
             <span class="er-st">
               <span v-if="autoRow(s)" class="er-pill working" :class="{ live: autoLive }" :style="{ '--er-done': autoPct }">{{ STATUS.working.label }} <span class="er-wn">{{ autoLeg }}</span></span>
@@ -194,6 +194,8 @@
             <span v-if="l.ssLabel" class="er-ssx">{{ l.ssLabel }}</span>{{ l.text }}
           </div>
         </div>
+        <!-- (a struck-out SS needs saying; the rest of the old legend went, ui revamp) -->
+        <div v-if="rly.anyCancelled" class="er-muted er-help">A struck-out stage number is a pass cancelled on the day.</div>
         <!-- (only under a list with a flag on it to explain) -->
         <div v-if="anyFlag" class="er-muted er-help">
           <b>Missing road segments</b>: part of the stage has no road on the map (no notes there) until you drive its
@@ -241,7 +243,7 @@
                and a word for each state, so nothing rests on colour (docs/mockups-1.6.0/stage-points.html). -->
           <!-- (ui revamp) the organisers' points are a detail, not something to decide on: behind one toggle -->
           <div v-if="stg.marks" class="er-more-tog" tabindex="0" bng-nav-item @click="showPts = !showPts" @keydown.enter="showPts = !showPts">
-            {{ showPts ? "Hide" : "Show" }} radio, medical, marshal and spectator points <span>{{ showPts ? "▴" : "▾" }}</span></div>
+            {{ showPts ? "Hide" : "Show" }} points along the stage <span>{{ showPts ? "▴" : "▾" }}</span></div>
           <template v-if="stg.marks && showPts">
             <div class="er-pts">
               <div v-for="p in pts" :key="p.key" class="er-card er-pt" :class="p.state">
@@ -313,7 +315,8 @@
             <BngButton :accent="ACCENTS.outlined" :disabled="busy" @click="recce">Recce</BngButton>
             <BngButton :accent="ACCENTS.outlined" @click="showMore = !showMore">More {{ showMore ? "▴" : "▾" }}</BngButton>
           </div>
-          <div v-if="showMore || (autoHere && autoAsk)" class="er-actions er-actions-more">
+          <!-- (open by itself while an auto recce runs on this stage: its Download / Stop must never be hidden) -->
+          <div v-if="showMore || autoHere" class="er-actions er-actions-more">
             <BngButton :accent="ACCENTS.outlined" :disabled="busy" @click="action('route', stg.eventId, stg.id)">Route to start</BngButton>
             <template v-if="autoHere && autoAsk">
               <BngButton :accent="ACCENTS.main" @click="action('autoRecceDownload')">Download {{ MB(autoAsk.bytes) }}</BngButton>
@@ -644,6 +647,19 @@ const passList = s => arr(s && s.passes)
 // and a stage run three times or more ran its label over the name (the user, 2026-11-14).
 const SS_CH_PX = 11
 const ssText = s => passList(s).map(p => p.ss).join(" · ")
+// (ui revamp) the Surface and Route columns only when some row has one to show: an empty column is noise
+const anySurf = computed(() => arr(rly.value && rly.value.list).some(s => s.surface && s.surface.main))
+const anyShape = computed(() => arr(rly.value && rly.value.list).some(s => s.shape))
+// the rally's biggest height range (m), so every thumbnail draws height to one scale: a valley run reads flatter
+// than a climb beside it. 60 m at least, so a flat rally is not drawn as a mountain range.
+const listZ = computed(() => {
+  let r = 60
+  for (const s of arr(rly.value && rly.value.list)) {
+    const z = s.shape && Array.isArray(s.shape.z) ? s.shape.z : null
+    if (z && z.length) r = Math.max(r, Math.max(...z) - Math.min(...z))
+  }
+  return r
+})
 const srowCols = computed(() => {
   const r = rly.value
   const chars = Math.max(0, ...arr(r && r.list).map(s => (s.notRun ? 0 : ssText(s).length)))
@@ -652,7 +668,7 @@ const srowCols = computed(() => {
   // while an auto recce runs on this rally (it holds Download / Not now / Stop on that row, nothing on the others)
   const running = !!(auto.value && r && auto.value.eventId === r.id)
   const status = anyFlag.value || running ? "260px" : "0px"
-  return { gridTemplateColumns: `${ss}px minmax(0, 1fr) 130px 160px 130px ${status} ${running ? "210px" : "0px"} 150px ${r && r.hasBoard ? "130px " : ""}30px` }
+  return { gridTemplateColumns: `${ss}px minmax(0, 1fr) ${anySurf.value ? "130px" : "0px"} ${anyShape.value ? "160px" : "0px"} 130px ${status} ${running ? "210px" : "0px"} 150px ${r && r.hasBoard ? "130px " : ""}30px` }
 })
 const rallySub = computed(() => {
   const r = rly.value
@@ -869,6 +885,8 @@ function openStage(eventId, stageId) {
   sel.value = { ...sel.value, eventId, stageId, pass: null }
   confirmReset.value = false
   confirmRecce.value = false
+  showMore.value = false
+  showPts.value = false
   loadStage(eventId, stageId)
   go("stage")
 }

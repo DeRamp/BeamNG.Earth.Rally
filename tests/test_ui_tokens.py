@@ -46,7 +46,10 @@ def main():
                     list((UI / 'modules/apps/earthRally').glob('*.vue'))):
         text = f.read_text(encoding='utf-8')
         styles = ''.join(re.findall(r'<style[^>]*>(.*?)</style>', text, re.S))
-        styles = TOKEN.sub('', styles)
+        # (the token definitions are taken out of the four roots only: a component defining a colour token of its own
+        #  is a colour outside the palette, and is caught as one)
+        if any(f == UI / rel for rel in ROOTS):
+            styles = TOKEN.sub('', styles)
         stray = sorted({h.lower() for h in re.findall(r'#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b(?![0-9a-fA-F])', styles)}
                        - ALLOWED)
         check(not stray, f'{f.name}: no colours outside the tokens' + (f' ({", ".join(stray)})' if stray else ''))

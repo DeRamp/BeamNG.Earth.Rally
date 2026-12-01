@@ -1519,6 +1519,10 @@ local function readRally(ctx, rel, base, probs, virtual)
       row.weather = w
     end
   end
+  if next(bl.surface) and #ev.itinerary == 0 then
+    problem(probs, rel, nil, 'Surface needs a running order: not used.', 'Add "Running order:" with the stages in order.',
+      'unused')
+  end
   if next(bl.weather) and #ev.itinerary == 0 then
     problem(probs, rel, nil, 'Weather needs a running order: not used.', 'Add "Running order:" with the stages in order.',
       'unused')

@@ -42,14 +42,6 @@ local function frameAt(lat0, lon0)
   end
 end
 
--- The figures for a line as its file holds it.
---   points   { { lat, lon, alt, 1 }... } (the recce and matched files' own shape; a fourth 1 means "no road on the
---            map here", so no notes and no corners counted along there)
---   stage    the event's stage, for its controls. Without it, or with controls that are not on the line, the whole
---            line is taken as the stage -- the same fallback the runner makes.
--- Returns { corners = n, gainM = m, lossM = m }, or nil when there is no line to measure. gainM and lossM are
--- absent when the line carries no height (geo.rise): then the stage page's two height tiles are dashes while its
--- Corners tile is still a number, which is the honest pair of answers.
 -- The line in a flat frame about its first point, and the stage along it: its start control to its flying finish,
 -- where those lie on the line. A finish that does not come at least 100 m after the start means neither control was
 -- found on this line, and then the stage is the whole of it (runner.lua stageLatLon, the same rule). nil for a line
@@ -84,6 +76,14 @@ local function stageSpan(points, stage)
   return line, cum, startM, finishM
 end
 
+-- The figures for a line as its file holds it.
+--   points   { { lat, lon, alt, 1 }... } (the recce and matched files' own shape; a fourth 1 means "no road on the
+--            map here", so no notes and no corners counted along there)
+--   stage    the event's stage, for its controls. Without it, or with controls that are not on the line, the whole
+--            line is taken as the stage -- the same fallback the runner makes.
+-- Returns { corners = n, gainM = m, lossM = m }, or nil when there is no line to measure. gainM and lossM are
+-- absent when the line carries no height (geo.rise): then the stage page's two height tiles are dashes while its
+-- Corners tile is still a number, which is the honest pair of answers.
 function M.of(points, stage)
   local line, cum, startM, finishM = stageSpan(points, stage)
   if not line then return nil end
@@ -114,7 +114,7 @@ M.SHAPE_SAMPLES = 120    -- points in a stage's shape: enough for the stage page
 -- The stage's shape for the menu's drawings (docs/mockups-ui-revamp/plan.html: the isometric route on the stage
 -- list and the stage page, the height profile on the stage page): the stage (start control to flying finish) sampled
 -- evenly, in metres east (x) and north (y) of its first point, and its height (z) at each sample. z is absent when
--- the line carries no height (geo.rise's rule: no z, or every z the same), so a drawing never invents a climb.
+-- the line carries no height (no z anywhere, or every z the same), so a drawing never invents a climb.
 -- Returns { lengthM, x = {...}, y = {...}, z = {...} | nil }, or nil when there is no line to draw.
 function M.shape(points, stage, n)
   local line, cum, startM, finishM = stageSpan(points, stage)
@@ -128,14 +128,25 @@ function M.shape(points, stage, n)
     local p = geo.pointAt(line, cum, s)
     x[k] = math.floor((p.x - p0.x) + 0.5)
     y[k] = math.floor((p.y - p0.y) + 0.5)
-    if p.z and z then
+    if p.z then
       z[k] = math.floor(p.z * 10 + 0.5) / 10
       if first == nil then first = z[k] elseif z[k] ~= first then varied = true end
-    else
-      z = nil
     end
   end
-  return { lengthM = math.floor((finishM - startM) + 0.5), x = x, y = y, z = (z and varied) and z or nil }
+  if not varied then return { lengthM = math.floor((finishM - startM) + 0.5), x = x, y = y } end
+  -- (a sample with no height, where the line has a point without one, takes its nearest sample's: geo.rise skips
+  --  such points, so the stage page's Climb and Descent and its profile come from the same heights)
+  local known = {}
+  for k = 1, n do known[k] = z[k] end
+  for k = 1, n do
+    if known[k] == nil then
+      for d = 1, n do
+        local v = known[k - d] or known[k + d]
+        if v then z[k] = v break end
+      end
+    end
+  end
+  return { lengthM = math.floor((finishM - startM) + 0.5), x = x, y = y, z = z }
 end
 
 return M
