@@ -232,7 +232,6 @@ function M.rematch(lr, force)
   lr.matchMs = (os.clock() - t0) * 1000
   if not ok or not m then
     log('W', 'earthRally', 'live recce: the stage could not be matched: ' .. tostring(ok and why or m))
-    lr.matchFailures = (lr.matchFailures or 0) + 1     -- (the run flags it on the HUD)
     return false
   end
   lr.matchedM = whole and lr.total or reach

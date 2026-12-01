@@ -170,14 +170,16 @@ end
 -- A problem the recce has with the road ahead, as one small flag under the progress bar: never over the road, never
 -- stopping the car, and nothing at all while the recce is fine. Read from the run (runner.lua sets these):
 --   run.noRoads      no road graph round the car a while into a live run: no notes will come (until one does)
---   run.recceErrAt   the live recce could not match what it read (run.realT then): flagged RECCE_FLAG_S
+--   run.unreadM      a live line's first point not read yet (along run.line): flagged from UNREAD_WARN_M before it
 --   run.gaps         the stretches of run.line with no road on the map ({ { fromM, toM }... }, along run.line):
 --                    flagged from GAP_WARN_M before one until the car is past it, and for RECCE_FLAG_S once a new
 --                    one is found ahead (run.gapFound, at run.gapFoundAt). A live line's unread tail is not one.
+--                    g[3]: 'short' (a recce that ends before the finish), 'open' (runs into the part not read yet).
 -- now: the rally clock (the start line's timecard is up until TIMECARD_UNTIL_S before the start; no flag under it).
 -- Returns { level = 'warn' | 'error', text, gapM } or nil.
 M.RECCE_FLAG_S = 8
 M.GAP_WARN_M = 500
+M.UNREAD_WARN_M = 300      -- a live line's part not read yet flagged from this far before it
 M.GAP_MIN_M = 30           -- a shorter stretch with no road is not flagged (its notes are muted all the same)
 function M.recceFlag(run, units, now)
   if not run then return nil end
@@ -186,22 +188,22 @@ function M.recceFlag(run, units, now)
   if not (s == 'running' or (s == 'waitStart' and (run.startAt or now or 0) - (now or 0) <= M.TIMECARD_UNTIL_S)) then
     return nil
   end
-  if run.noRoads then return { level = 'error', text = "No pacenotes: turn on BeamNG.Earth's roads and traffic" } end
+  if run.noRoads then return { level = 'error', text = "No pacenotes: BeamNG.Earth's roads and traffic are off" } end
   local t = run.realT or 0
-  if run.recceErrAt and t - run.recceErrAt < M.RECCE_FLAG_S then
-    return { level = 'error', text = 'Recce error: notes may stop ahead' }
-  end
   local along = run.along or run.startM or 0
   local function ahead(g)
-    if g[1] <= along then return { level = 'warn', text = 'No road on the map: no notes here' } end
+    local what = g[3] == 'short' and 'Your recce ends' or 'No road on the map'
+    if g[1] <= along then return { level = 'warn', text = what .. ': no notes here' } end
+    if g[3] == 'open' then return { level = 'warn', text = what .. ' ahead: no notes there' } end
     local len = g[2] - g[1]
-    local amount = len < 1000 and string.format('%d %s', math.max(50, math.floor(len / 50 + 0.5) * 50), 'm')
-      or (M.lengthText(len, units) .. ' km')
+    -- (short ones in m / ft, rounded first so 990 m reads 1.0 km, not 1000 m)
+    local m50 = math.max(50, math.floor(len / 50 + 0.5) * 50)
+    local amount = m50 < 1000 and string.format('%d m', m50) or (M.lengthText(len, units) .. ' km')
     if units == 'mi' then
-      local ft = len / 0.3048
-      amount = ft < 1000 and string.format('%d ft', math.floor(ft / 100 + 0.5) * 100) or (M.lengthText(len, units) .. ' mi')
+      local ft = math.max(100, math.floor(len / 0.3048 / 100 + 0.5) * 100)
+      amount = ft < 1000 and string.format('%d ft', ft) or (M.lengthText(len, units) .. ' mi')
     end
-    return { level = 'warn', text = 'No road on the map ahead: no notes for ' .. amount, gapM = len }
+    return { level = 'warn', text = what .. ' ahead: no notes for ' .. amount, gapM = len }
   end
   -- (one just found ahead, named at once however far off; then each from GAP_WARN_M before it until past it)
   local nf = run.gapFound
@@ -210,6 +212,10 @@ function M.recceFlag(run, units, now)
   end
   for _, g in ipairs(run.gaps or {}) do
     if g[2] > along and g[1] - along <= M.GAP_WARN_M and g[2] - g[1] >= M.GAP_MIN_M then return ahead(g) end
+  end
+  -- (the car catching up with what the live recce has read: the notes stop there until more is read)
+  if run.unreadM and run.unreadM - along <= M.UNREAD_WARN_M then
+    return { level = 'warn', text = 'Road ahead not read yet: notes may stop' }
   end
   return nil
 end

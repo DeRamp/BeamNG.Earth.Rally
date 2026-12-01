@@ -5351,10 +5351,11 @@ do
       if manager ~= before then loads = loads + 1 end
       if manager then sawNotes = math.max(sawNotes, #manager.notebook.pacenotes.sorted) end
       local _, o = runner.uiFrame()
-      if o and o.show and o.show.recceFlag then flagged = o.recceFlag.text end
+      if o and o.show and o.show.recceFlag then flagged = (o.recceFlag.text:find('^No road') or o.recceFlag.text:find('^No pacenotes')) and o.recceFlag.text or flagged end
       if runner.state() ~= 'running' then break end
     end
-    -- (the part not read yet is not a problem: a stage on the roads all the way flags nothing)
+    -- (the part not read yet is not road missing from the map: a stage on the roads all the way flags no gap; the car
+    --  catching up with it, as here while the line is held after GO, is flagged as not read yet)
     T.check(flagged == nil and #(r.gaps or {}) == 0, 'live (' .. case .. '): no recce flag on the HUD (' .. tostring(flagged) .. ')')
     T.check((r.checks.liveSwaps or 0) >= 1 and loads >= 1, 'live (' .. case .. '): the notes given again as the stage was read (' ..
       tostring(r.checks.liveSwaps) .. ' swaps, ' .. loads .. ' loads)')

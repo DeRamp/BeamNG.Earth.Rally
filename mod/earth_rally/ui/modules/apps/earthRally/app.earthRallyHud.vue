@@ -280,7 +280,7 @@ const penWords = computed(() => {
 /* Under the sliver (or the off-route bar, 96 px), at the progress bar's left edge: as far from the road as the
    stage apps are. */
 .er-recce-flag {
-  position: absolute; left: 288px; top: 100px; max-width: 780px; box-sizing: border-box;
+  position: absolute; left: 288px; top: 104px; max-width: 780px; box-sizing: border-box;
   display: flex; align-items: center; gap: 8px; padding: 5px 14px; border-radius: 0.3rem;
   background: rgba(0, 0, 0, 0.8); border-left: 4px solid #ffb000; color: #ffb000;
   font: 600 15px/1.2 "Noto Sans", sans-serif;
