@@ -45,7 +45,7 @@
       <div v-else-if="f.missedAtc"><div class="er-label">Time control</div><div class="er-mono er-warn">missed +60 s</div></div>
       <div v-else><div class="er-label">Start</div><div class="er-mono">on the line</div></div>
       <div><div class="er-label">Your start</div><div class="er-mono er-pink">{{ f.startAt ? fmt.clock(f.startAt) : "when you stop" }}</div></div>
-      <div v-if="f.state === 'toStart'" class="er-timecard-hint">On the line, stopped: <span class="er-kbd">{{ padOn ? "RB+Y" : "Shift+E" }}</span> skips the wait</div>
+      <div v-if="f.state === 'toStart'" class="er-timecard-hint">On the line, stopped: <span v-if="padOn" class="er-gl" v-html="glyphs('rb+y')"></span><span v-else class="er-kbd">Shift+E</span> skips the wait</div>
       </div>
       <div v-if="show.where === 'timecard'" class="er-where">
         <span class="er-where-pin"></span>
@@ -139,7 +139,7 @@
 
     <!-- 7 (1.7.0, #27) the controls for now, a quiet strip at the foot of the screen: keys, then what they do -->
     <div v-if="show.hints && hintsNow.length" class="er-hints">
-      <span v-for="(h, i) in hintsNow" :key="i" class="er-hint"><span class="er-hint-k">{{ padOn ? h.pad : h.keys }}</span>{{ h.what }}</span>
+      <span v-for="(h, i) in hintsNow" :key="i" class="er-hint"><span v-if="padOn" class="er-gl" v-html="glyphs(h.pad)"></span><span v-else class="er-hint-k">{{ h.keys }}</span>{{ h.what }}</span>
     </div>
 
     <div v-if="f.preview && f.previewLabel" class="er-preview">HUD preview: {{ f.previewLabel }}</div>
@@ -151,6 +151,7 @@ import { ref, computed } from "vue"
 import { useStreams } from "@/services/events"
 import * as fmt from "./format.js"
 import useControls from "@/services/controls"
+import { glyphs } from "./padGlyph.js"
 // (a controller in use: no keyboard key in the hint; the game's own flag, as app.earthRallyResults.vue reads it)
 const controls = useControls()
 const padOn = computed(() => !!(controls && controls.focusIfController))
@@ -441,6 +442,7 @@ const penWords = computed(() => {
 .er-best { background: rgba(76, 195, 138, 0.16); color: var(--er-faster-ink); }
 .er-slower { background: rgba(240, 84, 74, 0.16); color: var(--er-slower-ink); }
 
+.er-gl { display: inline-flex; align-items: center; margin-right: 6px; font-size: 16px; vertical-align: middle; }
 .er-hints {
   /* (from 76: above BeamNG.Earth's status strip, 64 high in the bottom left corner, when it is up) */
   position: absolute; left: 20px; bottom: 76px; display: flex; gap: 18px; padding: 6px 12px; border-radius: 4px;

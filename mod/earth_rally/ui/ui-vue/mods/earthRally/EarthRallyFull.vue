@@ -459,10 +459,13 @@ const dayHead = i => {
   .er-warn { margin: 0; font-size: 17px; text-shadow: 0 1px 3px #000; } }
 .er-corner-row { flex-direction: row; align-items: flex-end; gap: 20px; }
 .er-full .er-huge { --bng-button-margin: 0; --bng-button-min-width: 520px; font-size: 30px; line-height: 36px; font-weight: 800; letter-spacing: 0.04em;
-  text-transform: uppercase; padding: 20px 56px; }
+  text-transform: uppercase; padding: 20px 56px; height: auto; max-width: 900px; }
+/* (the owner, 2026-12-02: the text ran out past the button) its two lines inside it: grown to fit, never wider than
+   900, a long stage name cut with an ellipsis */
 .er-full .er-huge-2 { --bng-button-min-width: 420px; }
-.er-hb { display: flex; flex-direction: column; align-items: center;
-  small { font-size: 17px; line-height: 22px; font-weight: 500; text-transform: none; letter-spacing: 0; opacity: 0.85; margin-top: 2px; } }
+.er-hb { display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: 100%;
+  > * { max-width: 100%; }
+  small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 17px; line-height: 22px; font-weight: 500; text-transform: none; letter-spacing: 0; opacity: 0.85; margin-top: 2px; } }
 .er-sec { margin: 0 0 4px; font-size: 18px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--er-orange); font-weight: 700; }
 .er-kick { font-size: 17px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--er-orange); font-weight: 700; }
 .er-fin { width: 900px; max-width: 100%; margin: 40px auto 0; padding: 48px; text-align: center;

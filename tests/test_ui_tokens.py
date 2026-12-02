@@ -56,6 +56,14 @@ def main():
         used = set(re.findall(r'var\((--er-[a-z0-9-]+)\)', styles))
         unknown = sorted(u for u in used if u not in names and u not in ('--er-dash',))
         check(not unknown, f'{f.name}: every token it uses is defined' + (f' ({", ".join(unknown)})' if unknown else ''))
+    # the controller's button icons: one module, a copy beside the menu and one beside the HUD, kept the same, its
+    # colours the palette's tokens
+    g1 = (UI / 'ui-vue/mods/earthRally/padGlyph.js').read_text(encoding='utf-8')
+    g2 = (UI / 'modules/apps/earthRally/padGlyph.js').read_text(encoding='utf-8')
+    check(g1 == g2, 'padGlyph.js: the menu\'s and the HUD\'s copies are the same')
+    gu = sorted(u for u in set(re.findall(r'var\((--er-[a-z0-9-]+)\)', g1)) if u not in names)
+    check(not gu and not re.search(r'#[0-9a-fA-F]{3,6}\b', g1),
+          'padGlyph.js: only the palette\'s tokens' + (f' ({", ".join(gu)})' if gu else ''))
     print(f'{failed} failed' if failed else 'all ok')
     return 1 if failed else 0
 

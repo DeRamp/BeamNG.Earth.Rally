@@ -81,9 +81,17 @@ const iso = computed(() => {
   const HZ = props.thin ? 0.38 : 0.3
   const zr = zs && z1 > z0 ? z1 - z0 : 0
   const zScale = Math.max(zr, props.zSpan || 0)
-  // (north is up the screen: y flipped)
+  // (the owner, 2026-12-02: "all stage diagrams ... need to run from left to right") the plan turned so the start
+  // is on the left and the finish on the right: the start-to-finish line laid along the screen's x once projected
+  // (that is the plan's (1, -1) here: x on screen is (u - v) * C). North no longer up; a loop (start at the finish)
+  // stays as it is.
+  // (y flipped first, as north up the screen had it, so the turn is only a turn: never a mirror image)
+  const dx = xs[N - 1] - xs[0], dy = -(ys[N - 1] - ys[0])
+  const th = Math.hypot(dx, dy) > span * 0.05 ? -Math.PI / 4 - Math.atan2(dy, dx) : 0
+  const cr = Math.cos(th), sr = Math.sin(th)
   const pr = (i, up) => {
-    const u = (xs[i] - cx) / span, v = -(ys[i] - cy) / span
+    const a = (xs[i] - cx) / span, b = -(ys[i] - cy) / span
+    const u = a * cr - b * sr, v = a * sr + b * cr
     const h = up && zr ? ((zs[i] - z0) / zScale) * HZ : 0
     return [(u - v) * C, (u + v) * S - h, u + v]
   }

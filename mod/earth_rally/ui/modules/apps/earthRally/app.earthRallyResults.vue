@@ -29,7 +29,7 @@
         <BngButton class="er-main" :class="{ 'er-picked': ring('recover') }" :accent="ACCENTS.main" @click="act('recover')">Recover · Super Rally</BngButton>
         <BngButton :class="{ 'er-picked': ring('keep') }" :accent="ACCENTS.outlined" @click="act('keep')">Keep going</BngButton>
       </div>
-      <div class="er-foot er-keys"><template v-if="padOn"><span><span class="er-k er-ka">A</span>Select</span><span><span class="er-k er-kb">B</span>Keep going</span></template><span v-else><span class="er-kk">Enter</span>Select</span><span class="er-paused">Game paused</span></div>
+      <div class="er-foot er-keys"><template v-if="padOn"><span><span class="er-gl" v-html="glyph('a')"></span>Select</span><span><span class="er-gl" v-html="glyph('b')"></span>Keep going</span></template><span v-else><span class="er-kk">Enter</span>Select</span><span class="er-paused">Game paused</span></div>
     </template>
     <template v-else-if="load">
       <div class="er-qtop"><div class="er-kick">Time control{{ loadSs ? ` · ${loadSs}` : "" }}</div><div class="er-name">Load the stage?</div></div>
@@ -38,7 +38,7 @@
         <BngButton class="er-main" :class="{ 'er-picked': ring('load') }" :accent="ACCENTS.main" @click="act('load')">{{ loadSs ? `Load ${loadSs}` : "Load the stage" }}</BngButton>
         <BngButton :class="{ 'er-picked': ring('notYet') }" :accent="ACCENTS.outlined" @click="act('notYet')">Not yet</BngButton>
       </div>
-      <div class="er-foot er-keys"><template v-if="padOn"><span><span class="er-k er-ka">A</span>Select</span><span><span class="er-k er-kb">B</span>Not yet</span></template><span v-else><span class="er-kk">Enter</span>Select</span><span class="er-paused">Game paused</span></div>
+      <div class="er-foot er-keys"><template v-if="padOn"><span><span class="er-gl" v-html="glyph('a')"></span>Select</span><span><span class="er-gl" v-html="glyph('b')"></span>Not yet</span></template><span v-else><span class="er-kk">Enter</span>Select</span><span class="er-paused">Game paused</span></div>
     </template>
     <template v-else>
     <!-- (ui revamp, docs/mockups-ui-revamp/plan.html mock-up 4) the menu's panel and type: a kicker over the name -->
@@ -96,14 +96,22 @@
     </div>
     <div v-else class="er-buttons">
       <BngButton v-if="next" class="er-main" :class="{ 'er-picked': ring('next') }" :accent="ACCENTS.main" @click="act('next')">
-        Next stage <small>{{ fmt.ss(next) ? fmt.ss(next) + " " : "" }}{{ next.name }} · {{ fmt.len(next.lengthM, units) }}</small>
+        <span class="er-two"><span>Next stage</span><small>{{ fmt.ss(next) ? fmt.ss(next) + " " : "" }}{{ next.name }} · {{ fmt.len(next.lengthM, units) }}</small></span>
       </BngButton>
       <BngButton :class="{ 'er-picked': ring('retry') }" :accent="ACCENTS.outlined" @click="act('retry')">Retry</BngButton>
       <BngButton :class="{ 'er-picked': ring('menu') }" :accent="ACCENTS.outlined" @click="act('menu')">Rally menu</BngButton>
       <!-- (1.6.2, #18) just the card gone, back to driving: runner.resultsAction's last case -->
       <BngButton class="er-close" :class="{ 'er-picked': ring('close') }" :accent="ACCENTS.outlined" @click="act('close')">Close</BngButton>
     </div>
-    <div class="er-foot">{{ rc ? (rc.next && !rc.last ? (rc.driven ? `Next: ${rc.next}. Close and follow the arrows.` : `Next: ${rc.next}. Time card (${padOn ? "View" : "Ctrl+Alt+K"}) to go on.`) : "") : `The game is paused: Close${padOn ? " (B)" : ""} to drive on.` }}</div>
+    <div class="er-foot">
+      <template v-if="rc">
+        <template v-if="rc.next && !rc.last">Next: {{ rc.next }}.
+          <template v-if="rc.driven">Close and follow the arrows.</template>
+          <template v-else>Time card <span v-if="padOn" class="er-gl" v-html="glyph('view')"></span><template v-else>(Ctrl+Alt+K)</template> to go on.</template>
+        </template>
+      </template>
+      <template v-else>The game is paused: Close <span v-if="padOn" class="er-gl" v-html="glyph('b')"></span>to drive on.</template>
+    </div>
     </template>
   </div>
 </template>
@@ -116,6 +124,7 @@ import { vBngScopedNav, vBngOnUiNav } from "@/common/directives"
 import { reportState, hasReportedPopupState } from "@/services/stateReporter"
 import useControls from "@/services/controls"
 import * as fmt from "./format.js"
+import { glyph } from "./padGlyph.js"
 
 const f = ref(null)
 useStreams(["earthRally"], streams => {
@@ -391,18 +400,22 @@ function act(what) {
 /* the controller's pick (A presses it) */
 .er-picked { outline: 3px solid var(--er-ink); outline-offset: 3px; }
 .er-results:focus { outline: none; }
-.er-main { flex: 1; small { font-weight: 500; opacity: 0.85; margin-left: 8px; } }
+.er-results .er-buttons > * { flex: none; height: auto; }   /* (as tall as the two-line one, none fixed: text never spills out) */
+/* (the owner, 2026-12-02: the next stage's name ran out past its button) the main button takes the room left and
+   never more: its text kept inside, a long stage name on a second line cut with an ellipsis */
+.er-results .er-buttons > .er-main { flex: 1 1 0; min-width: 0; }
+.er-main { white-space: nowrap; }
+.er-two { display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: 100%; overflow: hidden; line-height: 1.2;
+  > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  small { font-weight: 500; opacity: 0.85; font-size: 0.8em; } }
 .er-foot { padding: 0 40px 22px; font-size: 16px; color: var(--er-muted); }
 .er-ask { padding: 4px 40px 8px; font-size: 22px; line-height: 1.5; }
 /* (rev 4) a question's head: the kicker over the question, as the mock-up's Recover? and Load the stage? */
 .er-qtop { padding: 34px 40px 12px; }
 .er-kick { font-size: 18px; letter-spacing: 0.14em; text-transform: uppercase; font-weight: 700; color: var(--er-orange); margin-bottom: 4px; }
 .er-keys { display: flex; align-items: center; gap: 26px; padding-top: 8px; }
-.er-k { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
-  font: 700 14px "Noto Sans", sans-serif; color: var(--er-on-light); margin-right: 8px; }
-.er-ka { background: var(--er-faster); }
+.er-gl { display: inline-flex; margin-right: 8px; font-size: 18px; vertical-align: middle; }
 .er-kk { font: 700 14px "Overpass Mono", monospace; padding: 2px 8px; margin-right: 8px; border-radius: 4px; background: var(--er-ink); color: var(--er-on-light); }
-.er-kb { background: var(--er-slower); }
 .er-paused { margin-left: auto; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--er-dim); }
 .er-rally { margin: 0 40px 10px; }
 .er-rplace { display: flex; justify-content: space-between; font-size: 20px; padding: 6px 0 8px; .er-rov { color: var(--er-muted); } }
