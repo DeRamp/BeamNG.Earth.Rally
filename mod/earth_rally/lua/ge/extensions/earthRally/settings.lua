@@ -39,6 +39,8 @@ M.SCHEMA = {
   -- (the owner, 2026-11-19) the full rally start screen's last "Traffic on road sections" pick, its default next
   -- time; 'world' (none picked yet): On when the world's traffic is running, else Off (rallyRun.trafficChoice)
   rallyTraffic = { default = 'world', options = { { 'world' }, { 'on' }, { 'off' } } },
+  -- the full rally start screen's last "Incomplete OSM data" pick: true Drop (held out), false Keep
+  rallyDropOsm = { default = true, options = { { true }, { false } } },
   -- (Traffic Off) the player's traffic amount while a rally holds it at 0, so a Lua reload cannot lose it; false: none
   rallyTrafficStash = { default = false, check = function(v) return v == false or type(v) == 'number' and v >= 0 end },
   -- (notes-rally-loop 2) traffic the rally started (Traffic On, none running): BeamNG.Earth's traffic choice before

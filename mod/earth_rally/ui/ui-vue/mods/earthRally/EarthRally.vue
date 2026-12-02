@@ -219,6 +219,7 @@
         <div v-if="rly.anyCancelled" class="er-muted er-help">A struck-out stage number is a pass cancelled on the day.</div>
         <!-- (only under a list with a flag on it to explain) -->
         <div v-if="anyFlag" class="er-muted er-help">
+          <b>Incomplete OSM data</b>: much of the stage is on roads the map does not have (no notes there).
           <b>Missing road segments</b>: part of the stage has no road on the map (no notes there) until you drive it.
           <b>Recce stops short</b>: the line ends before the finish; drive the stage again. <b>Recce needed</b>: drive
           the stage.

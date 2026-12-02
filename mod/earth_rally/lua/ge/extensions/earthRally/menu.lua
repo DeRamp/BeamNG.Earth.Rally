@@ -25,6 +25,8 @@ local function basename(f) return f and tostring(f):match('([^/\\]+)$') or nil e
 --          'recce'  missing road segments: part of the stage has no road on the map
 --          'short'  recce stops short: the player's own recce ends before the flying finish
 --          'none'   no line yet: a recce is needed before it can be driven
+--          'osm'    incomplete OSM data: a big share of it (events.OSM_INCOMPLETE_SHARE) is on roads not on the
+--                   map, or a live recce found no road for it at all (events.noRoad)
 --
 -- autoRecce: can this BeamNG.Earth recce a stage as it is driven (liveRecce.available, passed in -- no game calls
 -- here)? Then a stage with no line (or a stale one) is 'ready', with `live` set: it can be driven at once.
@@ -34,6 +36,9 @@ function M.stageStatus(eventId, stage, autoRecce)
   -- (no line, or a stale one, where the roads round the car can be read: recced as it is driven, liveRecce.lua)
   if not kind and autoRecce then
     out.status, out.live, out.note = 'ready', true, "Notes from the map's roads. No recce needed."
+  end
+  if not kind and events.noRoad(eventId, stage.id, stage) then
+    out.status, out.note = 'osm', 'None of it is on a road on the map, so there are no notes. Drive its recce.'
   end
   if kind == 'recce' then
     local shortM = events.recceShortM(events.recce(eventId, stage.id), stage, events.matched(eventId, stage.id))
@@ -45,7 +50,11 @@ function M.stageStatus(eventId, stage, autoRecce)
     end
   elseif kind == 'matched' then
     local gap = line.gapM or 0
-    if gap > 0 then
+    if events.osmIncomplete(line) then
+      out.status, out.gapM = 'osm', gap
+      out.note = string.format('%.1f km of its %.1f km is on roads not on the map, with no notes there. Drive its recce.',
+        gap / 1000, (line.lengthM or 0) / 1000)
+    elseif gap > 0 then
       out.status, out.gapM = 'recce', gap
       out.note = string.format('%.1f km of it has no road on the map (no notes there) until you drive its recce.',
         gap / 1000)
