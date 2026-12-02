@@ -24,6 +24,7 @@ import io
 import json
 import math
 import os
+import re
 import struct
 import sys
 import time
@@ -103,6 +104,49 @@ def pack_events(path):
     return out
 
 
+def pack_kml(path, event_name):
+    """The text of the rally's KML (its stages' lines and controls), beside events/ in the pack, or None."""
+    want = event_name.rsplit('.', 1)[0] + '.kml'
+    p = Path(path)
+    if p.is_dir():
+        f = p / want
+        return f.read_text(encoding='utf-8') if f.exists() else None
+    if zipfile.is_zipfile(p):
+        with zipfile.ZipFile(p) as z:
+            for n in z.namelist():
+                if n.replace('\\', '/').split('/')[-1] == want and '/events/' not in n:
+                    return z.read(n).decode('utf-8')
+    return None
+
+
+def kml_points(text):
+    """{name: (lat, lon)} of the KML's points (its controls: 'ATC - Low Gap', 'Stop - Low Gap', ...)."""
+    out = {}
+    for pm in re.findall(r'<Placemark>.*?</Placemark>', text or '', re.S):
+        n = re.search(r'<name>(.*?)</name>', pm, re.S)
+        c = re.search(r'<Point>.*?<coordinates>\s*([-\d.]+),([-\d.]+)', pm, re.S)
+        if n and c:
+            out[html.unescape(n.group(1).strip())] = (float(c.group(2)), float(c.group(1)))
+    return out
+
+
+def stage_ends(event, kml):
+    """{stage number: (its start (lat, lon) or None, its stop or None)} from the itinerary's SS rows and the KML."""
+    pts = kml_points(kml)
+    out = {}
+    for r in event.get('itinerary') or []:
+        if r.get('type') != 'SS' or not r.get('stage'):
+            continue
+        m = re.match(r'SS\s*(\d+)', str(r.get('control') or ''))
+        if not m:
+            continue
+        st = r['stage']
+        start = pts.get(f'ATC - {st}') or pts.get(f'Start - {st}')
+        stop = pts.get(f'Stop - {st}') or pts.get(f'FF - {st}')
+        out.setdefault(int(m.group(1)), (start, stop))
+    return out
+
+
 def stops_of(lua, events, src=None):
     """Each place the pack's rallies stop at: {key, lat, lon, name, uses: ['01 SnoDrift: Service A', ...],
     used: [(rally, label, the place's type)], near: [{type, lat, lon, name}] (the rally's places round it)}."""
@@ -131,6 +175,7 @@ def stops_of(lua, events, src=None):
             print(f'  {fname}: not read', file=sys.stderr)
             continue
         rally = fname.rsplit('.', 1)[0].replace(' 2026', '')
+        ends = stage_ends(json.loads(txt), pack_kml(src, fname)) if src else {}
         locs = [l for l in (json.loads(txt).get('locations') or [])
                 if isinstance(l, dict) and isinstance(l.get('lat'), (int, float)) and isinstance(l.get('lon'), (int, float))]
         for i in range(1, len(rows) + 1):
@@ -145,6 +190,10 @@ def stops_of(lua, events, src=None):
                 pl['uses'].append(use)
                 pl['used'].append((rally, label, typ))
                 pl.setdefault('field', {})[use] = field_after(results.get(fname), after)
+                # (where the cars come from: the stage before's stop; where they go: the stage after's start)
+                prev = (ends.get(after) or (None, None))[1]
+                nxt = (ends.get(after + 1) or (None, None))[0]
+                pl.setdefault('ways', {})[use] = (prev, nxt)
             for l in locs:
                 d = dist_m(lat, lon, l['lat'], l['lon'])
                 if d <= HINT_M and not any(n['lat'] == l['lat'] and n['lon'] == l['lon'] and n['type'] == l.get('type')
@@ -187,6 +236,20 @@ def field_of(place, uses):
     ns = [place.get('field', {}).get(u) for u in uses]
     ns = [n for n in ns if n]
     return max(ns) if ns else None
+
+
+def ways_of(place, uses):
+    """Where these uses' cars come from and go to, in metres from the point: ([(x, y)...], [(x, y)...])."""
+    xy = frame(place['lat'], place['lon'])
+    from_, to = [], []
+    for u in uses:
+        prev, nxt = place.get('ways', {}).get(u, (None, None))
+        for pt, out in ((prev, from_), (nxt, to)):
+            if pt:
+                q = xy(pt[1], pt[0])
+                if q not in out:
+                    out.append(q)
+    return from_, to
 
 
 def hints_of(place, purpose):
@@ -719,7 +782,7 @@ SKIP_SUBCLASSES = {'driveway', 'parking_aisle', 'sidewalk', 'crosswalk', 'cycle_
 FOOT = {'footway', 'path', 'cycleway', 'pedestrian', 'steps', 'bridleway'}
 
 
-def run(lua, sp, world, ground, purpose='service', hints=(), point_w=1.0, cars=None):
+def run(lua, sp, world, ground, purpose='service', hints=(), point_w=1.0, cars=None, from_=(), to=()):
     given = dict(world)
     given['roads'] = [r for r in world['roads'] if r['subclass'] not in SKIP_SUBCLASSES and r['class'] not in FOOT]
     # (the lots' outlines and their driveways: the game has neither yet, only the stalls; BeamNG.Earth's server has
@@ -734,6 +797,10 @@ def run(lua, sp, world, ground, purpose='service', hints=(), point_w=1.0, cars=N
     opts = {'purpose': purpose}
     if cars:
         opts['cars'] = cars
+    if from_:
+        opts['from'] = [list(p) for p in from_]
+    if to:
+        opts['to'] = [list(p) for p in to]
     best, cands = sp.generate(w, to_lua(lua, opts))
     dt = time.time() - t0
     return from_lua(best) if best else None, from_lua(cands) or [], dt
@@ -763,6 +830,29 @@ def route_note(lay):
         return ''
     off = f', {rt["offroad"]:.0f} m of it off the paving' if rt.get('offroad', 0) >= 3 else ''
     return f', a {rt["len"]:.0f} m way through{off}'
+
+
+COMPASS = ['east', 'north-east', 'north', 'north-west', 'west', 'south-west', 'south', 'south-east']
+
+
+def compass(p):
+    return COMPASS[round(math.degrees(math.atan2(p[1], p[0])) / 45) % 8]
+
+
+def ways_note(r, b):
+    """Which way the cars come in and go out, by road."""
+    if b.get('gatesMissed'):
+        return ('<span class="none">No way by road in from the stage before and on to the next without driving '
+                'through it:</span> the controls only lead out of the map.')
+    fr, to = r.get('from') or [], r.get('to') or []
+    parts = []
+    if fr:
+        parts.append('in from the ' + ' and '.join(sorted({compass(p) for p in fr})) + ' (green)')
+    if to:
+        parts.append('out to the ' + ' and '.join(sorted({compass(p) for p in to})) + ' (blue)')
+    if not parts:
+        return 'Its controls lead out of the map by road.'
+    return 'By road ' + ', '.join(parts) + (', turned round for that' if b.get('turned') else '') + '.'
 
 
 def seg_dist(x, y, a, b):
@@ -887,6 +977,10 @@ def svg(world, best, cands, cx, cy, half, px, zoom, hints=()):
             bay = (lay.get('stops') or {}).get('bay')
             if bay:
                 o.append(poly(corners(bay), fill='none', stroke='#f26b1d', stroke_width=1.5, stroke_dasharray='4 3'))
+    # the ways by road: in from the stage before (green), out to the one after (blue)
+    for w in (best or {}).get('roads') or []:
+        o.append(line(w['pts'], stroke='#4fd17a' if w['dir'] == 'in' else '#5aa8ff', stroke_width=3 if zoom else 2.5,
+                      stroke_opacity=0.85, stroke_dasharray='6 4' if w['dir'] == 'out' else 'none'))
     for h in hints:
         X, Y = P(h[0], h[1])
         o.append(f'<path d="M{X:.1f} {Y - 6:.1f}L{X + 6:.1f} {Y:.1f}L{X:.1f} {Y + 6:.1f}L{X - 6:.1f} {Y:.1f}Z" '
@@ -986,6 +1080,8 @@ figcaption { color: var(--dim); font-size: 12px; margin-top: 4px; }
                        f'{", %.0f %% slope" % (b["slope"] * 100) if b.get("slope") else ""}.</div>')
         else:
             out.append('<div class="verdict"><span class="none">Nothing fits within 300 m.</span></div>')
+        if b:
+            out.append(f'<div class="verdict">{ways_note(r, b)}</div>')
         ok = sum(1 for c in r['cands'] if not c.get('why'))
         out.append(f'<div class="why">{ok} spots passed of {len(r["cands"])} tried · failed: '
                    f'{html.escape(why_counts(r["cands"]))} · {r["dt"] * 1000:.0f} ms</div>')
@@ -1030,11 +1126,13 @@ def main():
         for purpose, uses in purposes(lua, sp, p).items():
             hints = hints_of(p, purpose)
             cars = field_of(p, uses) if purpose == 'parc' else None
-            best, cands, dt = run(lua, sp, world, ground, purpose, hints, GEOCODED_W if p.get('geocoded') else 1.0, cars)
+            from_, to = ways_of(p, uses)
+            best, cands, dt = run(lua, sp, world, ground, purpose, hints, GEOCODED_W if p.get('geocoded') else 1.0, cars,
+                                  from_, to)
             print(f'    {purpose}: {best["kind"] if best else "NOTHING"}  {len(cands)} tried, {dt * 1000:.0f} ms',
                   file=sys.stderr)
             rows.append({'place': p, 'purpose': purpose, 'uses': uses, 'hints': hints, 'world': world, 'best': best,
-                         'cars': cars,
+                         'cars': cars, 'from': from_, 'to': to,
                          'cands': cands, 'dt': dt})
     note = (f'<p>The service park generator run outside the game at every place {len(rows)} stops use, on Overture '
             f'map data ({RELEASE}) and open elevation tiles. Generator version {sp.VERSION}.</p>'

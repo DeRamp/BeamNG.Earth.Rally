@@ -125,6 +125,15 @@ do
   T.check(best and best.whole and best.layout.combined, 'driveway: one combined control')
   T.check(best and math.abs(best.entIn.x - 20) < 1, 'driveway: the way in at the driveway (' ..
     tostring(best and best.entIn.x) .. ')')
+  -- an aisle down the lot's middle: the way through keeps to the driveway and the aisle, not across the stalls
+  w.access[3] = road(-32, 9.25, 32, 9.25, 'service', 3)
+  w.access[3].subclass = 'parking_aisle'
+  w.access[2] = road(20, -30, 20, 9.25, 'service', 2.5)
+  w.access[2].subclass = 'driveway'
+  local b2 = sp.generate(w)
+  local rt = b2.layout.route
+  T.check(b2.entIn and math.abs(b2.entIn.x - 20) < 1 and b2.layout.combined, 'aisle: its ends at the outline are no ways in')
+  T.check(rt and rt.onLot <= 12, 'aisle: the way keeps to the driveway and aisle (' .. tostring(rt and rt.onLot) .. ' m across stalls)')
 end
 
 do
@@ -179,6 +188,24 @@ do
   local st = sp.generate({ roads = { road(-400, 0, 400, 0) }, ground = flat, trees = { { 0, 30 } } }, { purpose = 'parc', cars = 50 })
   T.check(st and st.kind == 'street', 'parc street: chosen (' .. tostring(st and st.kind) .. ')')
   T.check(st and count(st.layout, 'car') == 50, 'parc street: the field (' .. (st and count(st.layout, 'car') or 0) .. ' cars)')
+
+  -- coming from the west, going east: Service in at the west end
+  local function xOf(lay, kind)
+    for _, it in ipairs(lay.items) do if it.kind == kind then return it.x end end
+  end
+  local streetW = { roads = { road(-400, 0, 400, 0) }, ground = flat, trees = { { 0, 30 } } }
+  local we = sp.generate(streetW, { purpose = 'parc', cars = 50, from = { { -3000, 0 } }, to = { { 3000, 50 } } })
+  T.check(we and xOf(we.layout, 'tcIn') < xOf(we.layout, 'tcOut'), 'reach: in from the west')
+  local ew = sp.generate(streetW, { purpose = 'parc', cars = 50, from = { { 3000, 0 } }, to = { { -3000, 50 } } })
+  T.check(ew and xOf(ew.layout, 'tcIn') > xOf(ew.layout, 'tcOut'), 'reach: in from the east')
+
+  -- a dead-end street off a trunk road (no parc on it): its far end leads nowhere, so no line of cars on it
+  local de = { roads = { road(-200, 0, 100, 0), road(100, -400, 100, 400, 'trunk', 6) }, ground = flat }
+  local b, cands = sp.generate(de, { purpose = 'parc', cars = 30 })
+  local why
+  for _, c in ipairs(cands) do if c.kind == 'street' and c.rect.cy > -5 and c.rect.cy < 5 and not why then why = c.why end end
+  T.check(not (b and b.kind == 'street' and math.abs(b.rect.cy) < 5), 'reach: not on the dead end (' .. tostring(b and b.kind) .. ')')
+  T.check(why == 'no road to its controls', 'reach: why (' .. tostring(why) .. ')')
 end
 
 do

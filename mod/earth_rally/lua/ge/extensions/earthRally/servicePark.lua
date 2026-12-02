@@ -387,7 +387,7 @@ local function prepare(world)
       local pts = rd.pts
       for i = 1, #pts - 1 do
         local a, b = pts[i], pts[i + 1]
-        gridAdd(W.accessGrid, min(a[1], b[1]), min(a[2], b[2]), max(a[1], b[1]), max(a[2], b[2]), { a[1], a[2], b[1], b[2] })
+        gridAdd(W.accessGrid, min(a[1], b[1]), min(a[2], b[2]), max(a[1], b[1]), max(a[2], b[2]), { a[1], a[2], b[1], b[2], way = rd })
       end
     end
   end
@@ -1005,6 +1005,15 @@ end
 -- nose in under its tent; in and out by the lot's own entrances, one combined control where it has only one.
 
 -- a world point's distance to a polygon's edge (0 inside it)
+-- the distance from (x, y) to the segment a-b, and the nearest point of it
+local function segDist(x, y, ax, ay, bx, by)
+  local dx, dy = bx - ax, by - ay
+  local l2 = dx * dx + dy * dy
+  local t = l2 > 0 and max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / l2)) or 0
+  local px, py = ax + dx * t, ay + dy * t
+  return len(px - x, py - y), px, py
+end
+
 local function polyDist(poly, x, y)
   if inPoly(poly, x, y) then return 0 end
   local best = math.huge
@@ -1100,13 +1109,25 @@ local function slotRect(s) return rect(s.x, s.y, -s.fy, s.fx, s.w / 2, M.STALL_D
 
 -- the lot's entrances: where a way crosses its outline (its own driveways where the map has them), else where a road
 -- runs within ENTRANCE_M of it; each { x, y, road = the road it leads to, rx, ry (the point on it), rank }
+M.LEADS_OUT_M = 3
 local function entrancesOf(W, lot)
   local poly = lot.poly
   local n = #poly
   local pts = {}
   local box = rect(lot.R.cx, lot.R.cy, lot.R.ux, lot.R.uy, lot.R.hl + 5, lot.R.hw + 5)
+  -- (a way that ends at the outline, as an aisle often does, leads nowhere: only one that goes on out of the lot)
+  local leads = {}
+  local function leadsOut(way)
+    if leads[way] == nil then
+      leads[way] = false
+      for _, q in ipairs(way.pts) do
+        if not inPoly(poly, q[1], q[2]) and polyDist(poly, q[1], q[2]) > M.LEADS_OUT_M then leads[way] = true break end
+      end
+    end
+    return leads[way]
+  end
   for _, p in ipairs(gridNear(W.accessGrid, box, 0)) do
-    for i = 1, n do
+    for i = 1, (not p.way or leadsOut(p.way)) and n or 0 do
       local a, b = poly[i], poly[i % n + 1]
       local x, y = segCross(p[1], p[2], p[3], p[4], a[1], a[2], b[1], b[2])
       if x then pts[#pts + 1] = { x, y } end
@@ -1244,7 +1265,7 @@ local function wholeLot(W, lot, purpose, cands)
 end
 
 -- every prop of a whole lot: its crews' places filled, yours the one nearest the way from in to out
-local function lotLayout(c, purpose, cars)
+local function lotLayout(c, purpose, cars, W)
   local items, stops = {}, {}
   local ei, eo = c.entIn, c.entOut
   local function put(kind, x, y, dx, dy, extra)
@@ -1257,6 +1278,20 @@ local function lotLayout(c, purpose, cars)
     local ix, iy = c.rect.cx - e.x, c.rect.cy - e.y
     local l = max(1e-6, len(ix, iy))
     ix, iy = ix / l, iy / l
+    -- (where a driveway or aisle comes in here: along it, so the boards stand either side of it)
+    if W then
+      local bd
+      for _, p in ipairs(gridNear(W.accessGrid, rect(e.x, e.y, 1, 0, 4, 4), 0)) do
+        local d = segDist(e.x, e.y, p[1], p[2], p[3], p[4])
+        local dx, dy = p[3] - p[1], p[4] - p[2]
+        local pl = len(dx, dy)
+        if d <= 3 and pl > 0 and (not bd or d < bd) then
+          dx, dy = dx / pl, dy / pl
+          if dx * ix + dy * iy < 0 then dx, dy = -dx, -dy end
+          if dx * ix + dy * iy > 0.3 then bd, ix, iy = d, dx, dy end
+        end
+      end
+    end
     local bx, by = e.x + ix * 4, e.y + iy * 4
     put(kind, bx - iy * 3.5, by + ix * 3.5, ix, iy)
     put(kind, bx + iy * 3.5, by - ix * 3.5, ix, iy)
@@ -1271,7 +1306,8 @@ local function lotLayout(c, purpose, cars)
   end
   -- (crews' places clear of the boards: the way in and out stays open)
   local keep = {}
-  for _, s in ipairs(c.slots) do
+  c.allSlots = c.allSlots or c.slots               -- (laid out again the other way round: from all of them)
+  for _, s in ipairs(c.allSlots) do
     local far = true
     for _, at_ in ipairs({ stops.inAt, stops.outAt }) do
       if len(s.x - at_[1], s.y - at_[2]) < M.BOARD_CLEAR_M then far = false end
@@ -1366,13 +1402,17 @@ end
 ------------------------------------------------------------------------------------------ the way through
 
 -- The route a car drives: from the road to the Service in boards, into your place, out past the Service out boards
--- and back onto the road, found on a grid of ROUTE_CELL_M over the park and round it. Paving (the park itself, the
--- roads and driveways) costs its length, open ground OFFROAD_COST times it; buildings, water, trees and the other
--- crews' places are walls, kept CLEAR_M off (half a car and a little). nil when there is no way.
+-- and back onto the road, found on a grid of ROUTE_CELL_M over the park and round it. Roads, driveways and the lot's
+-- own aisles cost their length, the rest of the lot (its stalls) LOT_COST times it, open ground OFFROAD_COST times
+-- it, so a way keeps to the aisles; buildings, water, trees and the other crews' places are walls, kept CLEAR_M off
+-- (half a car and a little). Points on a way are put on its middle line. nil when there is no way.
 M.ROUTE_CELL_M = 1.5
 M.ROUTE_TRIES = 25          -- the best this many spots tried for a way through, in order
 M.ROUTE_PAD_M = 40          -- the grid this far round the park and the ends
-M.OFFROAD_COST = 4
+M.OFFROAD_COST = 6
+M.PARK_GROW_M = 3
+M.LOT_COST = 4
+M.SNAP_M = 3            -- a point this near a way's middle line is put on it
 M.CLEAR_M = 1.2
 M.TREE_R_M = 1.0
 
@@ -1389,12 +1429,32 @@ local function routeOf(W, best, layout)
   local function cx(i) return x0 + (i + 0.5) * C end
   local function cy(j) return y0 + (j + 0.5) * C end
   local function id(i, j) return j * nx + i end
-  -- what each cell is: 0 open ground, 1 paving, -1 a wall
+  -- what each cell is: 0 open ground, 1 the lot's paving, 2 a way (road, driveway, aisle), -1 a wall
   local g = {}
   local area = best.poly
   local inPark = area and function(x, y) return inPoly(area, x, y) end or function(x, y) return inside(best.rect, x, y) end
+  local park = {}       -- (the park's own cells, and PARK_GROW_M round them: from the boards in to the boards out, the
+                        -- way stays in the park, not out on the road and back in by another gate)
   for j = 0, ny - 1 do
-    for i = 0, nx - 1 do g[id(i, j)] = inPark(cx(i), cy(j)) and 1 or 0 end
+    for i = 0, nx - 1 do
+      local k = id(i, j)
+      g[k] = inPark(cx(i), cy(j)) and 1 or 0
+      if g[k] == 1 then park[k] = true end
+    end
+  end
+  do
+    local r = floor(M.PARK_GROW_M / C + 0.5)
+    local grown = {}
+    for k in pairs(park) do
+      local i, j = k % nx, floor(k / nx)
+      for di = -r, r do
+        for dj = -r, r do
+          local i2, j2 = i + di, j + dj
+          if i2 >= 0 and j2 >= 0 and i2 < nx and j2 < ny then grown[id(i2, j2)] = true end
+        end
+      end
+    end
+    park = grown
   end
   local box = rect((x0 + x1) / 2, (y0 + y1) / 2, 1, 0, (x1 - x0) / 2, (y1 - y0) / 2)
   local function stampSeg(ax, ay, bx, by, half, v)
@@ -1416,8 +1476,9 @@ local function routeOf(W, best, layout)
     end
   end
   -- roads and driveways: paving
-  for _, p in ipairs(gridNear(W.accessGrid, box, 0)) do stampSeg(p[1], p[2], p[3], p[4], 2.5, 1) end
-  for _, p in ipairs(gridNear(W.roadGrid, box, 0)) do stampSeg(p[1], p[2], p[3], p[4], p.road.half or 3, 1) end
+  local ways = gridNear(W.accessGrid, box, 0)
+  for _, p in ipairs(ways) do stampSeg(p[1], p[2], p[3], p[4], 2.5, 2) end
+  for _, p in ipairs(gridNear(W.roadGrid, box, 0)) do stampSeg(p[1], p[2], p[3], p[4], p.road.half or 3, 2); ways[#ways + 1] = p end
   -- walls, grown by CLEAR_M so the car's middle keeps clear of them
   local function wallRect(r)
     local grown = rect(r.cx, r.cy, r.ux, r.uy, r.hl + M.CLEAR_M, r.hw + M.CLEAR_M)
@@ -1484,12 +1545,12 @@ local function routeOf(W, best, layout)
     end
   end
   -- A* over 8 neighbours
-  local function astar(ax, ay, bx, by)
+  local function astar(ax, ay, bx, by, within)
     local si, sj = cellOf(ax, ay)
     local ti, tj = cellOf(bx, by)
     local s, t = id(si, sj), id(ti, tj)
-    if g[s] == -1 then g[s] = 1 end                      -- (the ends: on a road, so open)
-    if g[t] == -1 then g[t] = 1 end
+    if g[s] == -1 then g[s] = 2 end                      -- (the ends: on a road, so open)
+    if g[t] == -1 then g[t] = 2 end
     local dist, from, done = { [s] = 0 }, {}, {}
     local heap = { { len(ti - si, tj - sj) * C, s } }
     local function push(e)
@@ -1534,8 +1595,8 @@ local function routeOf(W, best, layout)
               if i2 >= 0 and j2 >= 0 and i2 < nx and j2 < ny then
                 local k2 = id(i2, j2)
                 local v = g[k2]
-                if v ~= -1 and not done[k2] then
-                  local step = ((di ~= 0 and dj ~= 0) and 1.4142 or 1) * C * (v == 1 and 1 or M.OFFROAD_COST)
+                if v ~= -1 and not done[k2] and (not within or within[k2]) then
+                  local step = ((di ~= 0 and dj ~= 0) and 1.4142 or 1) * C * (v == 2 and 1 or v == 1 and M.LOT_COST or M.OFFROAD_COST)
                   local nd = dist[k] + step
                   if not dist[k2] or nd < dist[k2] then
                     dist[k2], from[k2] = nd, k
@@ -1565,7 +1626,8 @@ local function routeOf(W, best, layout)
   stopsAt[#stopsAt + 1] = { ends[2][1], ends[2][2] }
   local legs = {}
   for q = 1, #stopsAt - 1 do
-    local leg = astar(stopsAt[q][1], stopsAt[q][2], stopsAt[q + 1][1], stopsAt[q + 1][2])
+    local mid = q > 1 and q < #stopsAt - 1             -- (from the boards in to the boards out)
+    local leg = astar(stopsAt[q][1], stopsAt[q][2], stopsAt[q + 1][1], stopsAt[q + 1][2], mid and park or nil)
     if not leg then return nil end
     legs[#legs + 1] = leg
   end
@@ -1582,7 +1644,7 @@ local function routeOf(W, best, layout)
     end
     return true
   end
-  local out, offroad, total = {}, 0, 0
+  local out, offroad, total, onLot = {}, 0, 0, 0
   for li, cells in ipairs(legs) do
     local keep = { cells[1] }
     local a = 1
@@ -1593,20 +1655,300 @@ local function routeOf(W, best, layout)
       a = b
     end
     for qi, k in ipairs(keep) do
-      if not (li > 1 and qi == 1) then out[#out + 1] = { cx(k % nx), cy(floor(k / nx)) } end
+      if not (li > 1 and qi == 1) then
+        local x, y = cx(k % nx), cy(floor(k / nx))
+        -- (on a way, and not one of the stops: onto the way's middle line)
+        if g[k] == 2 and qi > 1 and qi < #keep then
+          local bd, ox, oy = M.SNAP_M, x, y
+          for _, w in ipairs(ways) do
+            local d, px, py = segDist(ox, oy, w[1], w[2], w[3], w[4])
+            if d < bd then bd, x, y = d, px, py end
+          end
+        end
+        out[#out + 1] = { x, y }
+      end
     end
     for q = 2, #cells do
       local a1, b1 = cells[q - 1], cells[q]
       local l = len((b1 % nx) - (a1 % nx), floor(b1 / nx) - floor(a1 / nx)) * C
       total = total + l
-      if g[b1] == 0 then offroad = offroad + l end
+      if g[b1] == 0 then offroad = offroad + l elseif g[b1] == 1 then onLot = onLot + l end
     end
   end
   out[1] = { ends[1][1], ends[1][2] }
   out[#out] = { ends[2][1], ends[2][2] }
-  return { pts = out, len = total, offroad = offroad }
+  return { pts = out, len = total, offroad = offroad, onLot = onLot }
 end
 M._routeOf = routeOf
+
+------------------------------------------------------------------------------------------ by road to and from it
+
+-- The roads as a graph: their points, joined where two roads share one (KEY_M apart at most), each edge its length.
+-- Where the cars come from and go to (opts.from, opts.to: the stage before and the one after, in metres from the
+-- point, however far) is a gate: the graph's point nearest it on a through road. A park is used only when its
+-- Service in can be reached by road from every gate it is come to from and its Service out leads by road to every
+-- gate it leaves for, neither way through the park itself; without gates, both must lead out of the map
+-- (OPEN_M from the point). Where the other way round is shorter, the park is turned round.
+M.KEY_M = 0.5
+M.GATE_M = 450            -- gates within this of the point (the map round it; a long road's far end is not)
+M.STEP_M = 8             -- the graph has a point this often along a road
+M.JOIN_M = 1.5            -- a road's loose end this near another road joins it
+M.OPEN_M = 250
+M.END_SNAP_M = 30            -- a control's road point: the graph's nearest point outside the park, this near
+M.GATE_SKIP = { service = true, track = true, unknown = true, driveway = true, parking_aisle = true }
+
+local function graphOf(W)
+  if W.graph then return W.graph end
+  local nodes, adj, byKey = {}, {}, {}
+  local function node(x, y, main)
+    local k = floor(x / M.KEY_M + 0.5) .. ',' .. floor(y / M.KEY_M + 0.5)
+    local i = byKey[k]
+    if not i then
+      i = #nodes + 1
+      nodes[i] = { x, y }
+      adj[i] = {}
+      byKey[k] = i
+    end
+    if main then nodes[i].main = true end
+    return i
+  end
+  for _, rd in ipairs(W.raw.access or W.raw.roads or {}) do
+    local cls, sub = rd.class or 'unknown', rd.subclass or ''
+    if not M.NOT_ROADS[cls] and not M.NOT_ROADS[sub] then
+      local main = not M.GATE_SKIP[cls] and not M.GATE_SKIP[sub]
+      local prev
+      local function link(i)
+        if prev and prev ~= i then
+          local l = len(nodes[i][1] - nodes[prev][1], nodes[i][2] - nodes[prev][2])
+          adj[prev][#adj[prev] + 1] = { i, l }
+          adj[i][#adj[i] + 1] = { prev, l }
+        end
+        prev = i
+      end
+      for qi, q in ipairs(rd.pts) do
+        -- (a point every STEP_M at most along it: a country road's points can be far apart)
+        local p0 = rd.pts[qi - 1]
+        if p0 then
+          local k = floor(len(q[1] - p0[1], q[2] - p0[2]) / M.STEP_M)
+          for j = 1, k do
+            local t = j / (k + 1)
+            link(node(p0[1] + (q[1] - p0[1]) * t, p0[2] + (q[2] - p0[2]) * t, main))
+          end
+        end
+        link(node(q[1], q[2], main))
+      end
+    end
+  end
+  -- (a road that ends on another between two of its points, with no point shared: joined to that edge's ends)
+  local eg = grid()
+  for u, es in ipairs(adj) do
+    for _, e in ipairs(es) do
+      if u < e[1] then
+        local a, b = nodes[u], nodes[e[1]]
+        gridAdd(eg, min(a[1], b[1]), min(a[2], b[2]), max(a[1], b[1]), max(a[2], b[2]), { u, e[1] })
+      end
+    end
+  end
+  local joins = {}
+  for i, n in ipairs(nodes) do
+    if #adj[i] == 1 then
+      local best, bd
+      for _, e in ipairs(gridNear(eg, rect(n[1], n[2], 1, 0, M.JOIN_M, M.JOIN_M), 0)) do
+        if e[1] ~= i and e[2] ~= i and e[1] ~= adj[i][1][1] and e[2] ~= adj[i][1][1] then
+          local a, b = nodes[e[1]], nodes[e[2]]
+          local d = segDist(n[1], n[2], a[1], a[2], b[1], b[2])
+          if d <= M.JOIN_M and (not bd or d < bd) then best, bd = e, d end
+        end
+      end
+      if best then joins[#joins + 1] = { i, best } end
+    end
+  end
+  for _, j in ipairs(joins) do
+    local i = j[1]
+    for _, v in ipairs(j[2]) do
+      local l = len(nodes[i][1] - nodes[v][1], nodes[i][2] - nodes[v][2])
+      adj[i][#adj[i] + 1] = { v, l }
+      adj[v][#adj[v] + 1] = { i, l }
+    end
+  end
+  -- (the pieces it falls into, by their points within GATE_M: a gate only on the biggest, as a road cut off at the
+  -- map's edge leads nowhere)
+  local comp, sizes, big = {}, {}, nil
+  for i = 1, #nodes do
+    if not comp[i] then
+      local c = #sizes + 1
+      local stack, n = { i }, 0
+      comp[i] = c
+      while #stack > 0 do
+        local u = stack[#stack]
+        stack[#stack] = nil
+        if len(nodes[u][1], nodes[u][2]) <= M.GATE_M then n = n + 1 end
+        for _, e in ipairs(adj[u]) do
+          if not comp[e[1]] then comp[e[1]] = c stack[#stack + 1] = e[1] end
+        end
+      end
+      sizes[c] = n
+      if not big or n > sizes[big] then big = c end
+    end
+  end
+  W.graph = { nodes = nodes, adj = adj, comp = comp, big = big }
+  return W.graph
+end
+
+-- the shortest way by road from node s to each node, never through a node `shut` holds or an edge `cut` does
+-- (cut[u][v]): dist[node]
+local function dijkstra(G, s, shut, cut)
+  local dist, done, prev = { [s] = 0 }, {}, {}
+  local heap = { { 0, s } }
+  while #heap > 0 do
+    local top = heap[1]
+    local last = heap[#heap]
+    heap[#heap] = nil
+    if #heap > 0 then
+      heap[1] = last
+      local k = 1
+      while true do
+        local l, r, m = 2 * k, 2 * k + 1, k
+        if heap[l] and heap[l][1] < heap[m][1] then m = l end
+        if heap[r] and heap[r][1] < heap[m][1] then m = r end
+        if m == k then break end
+        heap[m], heap[k] = heap[k], heap[m]
+        k = m
+      end
+    end
+    local d, u = top[1], top[2]
+    if not done[u] then
+      done[u] = true
+      for _, e in ipairs(G.adj[u]) do
+        local v = e[1]
+        if not shut[v] and not (cut[u] and cut[u][v]) then
+          local nd = d + e[2]
+          if not dist[v] or nd < dist[v] then
+            dist[v], prev[v] = nd, u
+            heap[#heap + 1] = { nd, v }
+            local k = #heap
+            while k > 1 do
+              local p2 = floor(k / 2)
+              if heap[p2][1] <= heap[k][1] then break end
+              heap[p2], heap[k] = heap[k], heap[p2]
+              k = p2
+            end
+          end
+        end
+      end
+    end
+  end
+  return dist, prev
+end
+
+-- the gate for a place the cars come from or go to: its nearest point on a through road (any road, if none)
+local function gateOf(W, p)
+  local G = graphOf(W)
+  local best, bd
+  for pass = 1, 2 do
+    for i, n in ipairs(G.nodes) do
+      if (pass == 2 or n.main) and G.comp[i] == G.big and len(n[1], n[2]) <= M.GATE_M then
+        local d = len(n[1] - p[1], n[2] - p[2])
+        if not bd or d < bd then best, bd = i, d end
+      end
+    end
+    if best then break end
+  end
+  return best
+end
+
+-- the park's controls' road points: { inNode, outNode } (nil where none), with the nodes inside the park shut
+local function endsOf(W, c, layout)
+  local G = graphOf(W)
+  local r = c.rect
+  local shut = {}
+  for i, n in ipairs(G.nodes) do
+    if inside(r, n[1], n[2], -1) then shut[i] = true end
+  end
+  local ein, eout
+  if layout.ends then
+    ein, eout = layout.ends[1], layout.ends[2]
+  else
+    ein = { at(r, -r.hl - 5, 0) }
+    eout = { at(r, r.hl + 5, 0) }
+  end
+  local function snap(p)
+    local best, bd
+    for i, n in ipairs(G.nodes) do
+      if not shut[i] and #G.adj[i] > 0 then
+        local d = len(n[1] - p[1], n[2] - p[2])
+        if d <= M.END_SNAP_M and (not bd or d < bd) then best, bd = i, d end
+      end
+    end
+    return best
+  end
+  return snap(ein), snap(eout), shut
+end
+
+-- how far by road: in from the gates and out to them ({ inLen, outLen }), nil when a gate cannot be reached
+local function reachOf(W, c, layout, from, to)
+  local G = graphOf(W)
+  local ni, no, shut = endsOf(W, c, layout)
+  if not ni or not no then return nil end
+  -- (edges through the park: a road crossing it in one long edge, both ends outside)
+  local cut = {}
+  for u, es in ipairs(G.adj) do
+    for _, e in ipairs(es) do
+      local a, b = G.nodes[u], G.nodes[e[1]]
+      if inside(c.rect, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, -1) then
+        cut[u] = cut[u] or {}
+        cut[u][e[1]] = true
+      end
+    end
+  end
+  local total = 0
+  local dIn, pIn = dijkstra(G, ni, shut, cut)
+  local dOut, pOut = dIn, pIn
+  if ni ~= no then dOut, pOut = dijkstra(G, no, shut, cut) end
+  -- (the way by road as points: from the gate to the control, or from the control to the gate)
+  local function path(prev, g, toward)
+    local pts = {}
+    local k = g
+    while k do
+      pts[#pts + 1] = { G.nodes[k][1], G.nodes[k][2] }
+      k = prev[k]
+    end
+    if not toward then
+      local r = {}
+      for i = #pts, 1, -1 do r[#r + 1] = pts[i] end
+      pts = r
+    end
+    return pts
+  end
+  local ways = {}
+  local function far(dist)
+    for v in pairs(dist) do
+      local n = G.nodes[v]
+      if len(n[1], n[2]) >= M.OPEN_M then return true end
+    end
+    return false
+  end
+  if #from == 0 then
+    if not far(dIn) then return nil end
+  else
+    for _, g in ipairs(from) do
+      if not dIn[g] then return nil end
+      total = total + dIn[g]
+      ways[#ways + 1] = { dir = 'in', pts = path(pIn, g, true) }
+    end
+  end
+  if #to == 0 then
+    if not far(dOut) then return nil end
+  else
+    for _, g in ipairs(to) do
+      if not dOut[g] then return nil end
+      total = total + dOut[g]
+      ways[#ways + 1] = { dir = 'out', pts = path(pOut, g, false) }
+    end
+  end
+  return total, ways
+end
+M._reachOf = reachOf
 
 -- A stop's purpose from its place's type in the event file (locations[].type), or, where that says neither, from the
 -- nearest of the event's places round it that does: near { { type, d (metres) } }. 'parc' or 'service'.
@@ -1674,28 +2016,75 @@ function M.generate(world, opts)
   for _, c in ipairs(cands) do if not c.why then passing[#passing + 1] = c end end
   table.sort(passing, function(a, b) return a.score < b.score end)
   local best
-  for n, c in ipairs(passing) do
-    if n > M.ROUTE_TRIES then break end
+  local function layoutOf(c)
     if c.kind == 'street' then
-      c.layout = purpose == 'parc' and parcStreetLayout(c.rect, c.road.half or 3, W.cars, c.gaps)
+      return purpose == 'parc' and parcStreetLayout(c.rect, c.road.half or 3, W.cars, c.gaps)
         or streetLayout(c.rect, c.road.half or 3, purpose)
     elseif c.whole then
-      c.layout = lotLayout(c, purpose, W.cars)
-    else
-      c.layout = yardLayout(c.rect, c.entry, c.exit, purpose, W.cars)
+      return lotLayout(c, purpose, W.cars, W)
     end
-    local ok = c.kind == 'street'
-    if not ok then
+    return yardLayout(c.rect, c.entry, c.exit, purpose, W.cars)
+  end
+  -- (the other way round: a street turned end for end, a lot in by its way out; a yard's road side stays)
+  local function turn(c)
+    if c.kind == 'street' then
+      local r = c.rect
+      c.rect = rect(r.cx, r.cy, -r.ux, -r.uy, r.hl, r.hw)
+      if c.gaps then
+        local g = {}
+        for i, a in ipairs(c.gaps) do g[i] = -a end
+        c.gaps = g
+      end
+      return true
+    elseif c.whole and not c.combined then
+      c.entIn, c.entOut = c.entOut, c.entIn
+      return true
+    end
+    return false
+  end
+  local from, to = {}, {}
+  for _, p in ipairs(opts.from or {}) do from[#from + 1] = gateOf(W, p) end
+  for _, p in ipairs(opts.to or {}) do to[#to + 1] = gateOf(W, p) end
+  -- (where no park can be reached from the stage before and left for the one after, as on a lone country road where
+  -- the cars turn round, the controls need only lead out of the map)
+  local function tryAll(from, to)
+  for n, c in ipairs(passing) do
+    if n > M.ROUTE_TRIES then break end
+    c.layout = layoutOf(c)
+    local d1, w1 = reachOf(W, c, c.layout, from, to)
+    if turn(c) then
+      local l2 = layoutOf(c)
+      local d2, w2 = reachOf(W, c, l2, from, to)
+      if d2 and (not d1 or d2 < d1) then
+        c.layout, c.turned, d1, w1 = l2, true, d2, w2
+      else
+        turn(c)
+        c.layout = layoutOf(c)                   -- (as it was: a lot's places are kept by the layout made last)
+      end
+    end
+    c.roads = w1
+    local ok = d1 ~= nil
+    if not ok then c.why, c.score0, c.score = 'no road to its controls', c.score, nil end
+    if ok and c.kind ~= 'street' then
       local rt = c.layout.stops.bay and routeOf(W, c, c.layout)
       if rt then
-        c.layout.lane, c.layout.route = rt.pts, { len = rt.len, offroad = rt.offroad }
-        ok = true
+        c.layout.lane, c.layout.route = rt.pts, { len = rt.len, offroad = rt.offroad, onLot = rt.onLot }
       else
+        ok = false
         c.why, c.score = 'no way through', nil
       end
     end
-    if ok then best = c break end
+    if ok then return c end
     c.layout = nil
+  end
+  end
+  best = tryAll(from, to)
+  if not best and (#from > 0 or #to > 0) then
+    for _, c in ipairs(passing) do
+      if c.why == 'no road to its controls' then c.why, c.score = nil, c.score0 end
+    end
+    best = tryAll({}, {})
+    if best then best.gatesMissed = true end
   end
   -- (the list kept for a look: passing ones by score, then the failed, trimmed)
   table.sort(cands, function(a, b)
