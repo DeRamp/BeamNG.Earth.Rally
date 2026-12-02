@@ -19,8 +19,9 @@ roads and traffic must be on: without them no notes are called, and the stage sa
 3. **Recce** is still there if you want to drive a stage at your own pace first; your driven line is then used.
    **Reset** removes a stage's line; a line you *drove* is confirmed first.
 
-Where the map genuinely has no road, the organisers' line is used, no notes are called there, and the stage says a
-recce would be better.
+Where the map genuinely has no road, the organisers' line is used, no notes are called there, and the stage shows
+**Missing road segments**. A recce of your own that ends before the finish shows **Recce stops short**: drive it
+again.
 
 ## Seasons, rallies and leaderboards
 
@@ -55,7 +56,7 @@ only maps in it works too.
   the co-driver's *30 seconds… good luck… 5-4-3-2-1*. Early? **Shift + E** while stopped on the line skips to 6 s
   before your start. Jumping the start is +10 s; arriving late is +10 s a minute.
 * On the stage: the stage clock, the distance done, the pacenote cards, and an **OFF ROUTE** warning with the way
-  back if you leave the line. Each reset costs 10 s (a setting).
+  back if you leave the line. A reset or **Back on the road** costs 5 s (a setting); **Flip upright** is free.
 * The clock stops at the **flying finish**; drive on to the **stop control** for the results card — your time, each
   penalty, your best, and **Next stage**.
 
@@ -73,12 +74,16 @@ BeamNG.Earth's own). A casual co-driver voice hears only what it can say. All of
 * **Drive rally** on the home page lists every rally whose pack has an event file. Pick one, choose the mode and
   whether to drive cancelled stages, then **Start**.
 * **Realistic**: no restarts; a recovery sends you to the next service under Super Rally (the class's fastest
-  time +10 min on the first stage missed, +7 min on each after). **Casual**: free recoveries and restarts.
+  time +10 min on the first stage missed, +7 min on each after). **Casual**: recoveries and restarts, with the
+  same time penalties as a single stage.
 * The time card lists every control. **Start transit** routes you to the next one; stop at its board to check in.
   At a stage's time control, **Load the stage?** readies the stage behind a loading screen.
 * At service and overnight the car is fully repaired and the rally is saved. Damage carries over in between.
 * The rally's recovery is **Backspace** or **D-pad right**, and asks **Recover?** first. On a transit to service it
   takes you to service; in a rally with no service, to the next stage's start.
+* On a road section a recovery costs 60 s and **Flip upright** 10 s.
+* **Select** on a pad opens and closes the rally menu. **Map** on the time card opens the map; **Rally menu** on the
+  map, or **Select**, takes you back.
 * After the last stage, drive back to service, then **New rally** or **Continue driving**. Your rally goes on the
   rally's **Results** tab.
 
@@ -88,9 +93,10 @@ BeamNG.Earth's own). A casual co-driver voice hears only what it can say. All of
 |---|---|---|
 | **Open / close the menu** | Main menu **Play > Rally > Earth Rally**, or the pause menu's **Earth Rally** tab > **Rally menu**; shortcut **Ctrl + Alt + K** (Esc closes) | bind one |
 | Skip the wait on the start line | **Shift + E** (Interact) | modifier + **Y** |
-| Reset the car (+10 s on a stage) | **R** / **Insert** | the game's own |
-| **Back on the road** where you got to, facing on (+10 s) | **Backspace** | bind one |
-| **Flip upright** where you are (no penalty) | **Shift + Backspace** | the radial menu |
+| Reset the car (on a stage: back on the stage road, +5 s) | **R** / **Insert** | the game's own |
+| **Back on the road** where you got to, facing on, repaired (+5 s) | **Backspace** | **D-pad right** |
+| **Flip upright** where you are (free on a stage) | **Shift + Backspace** | the radial menu |
+| **Rally menu** during a full rally | | **Select** |
 
 To rebind: Options > Controls > Bindings, category **Gameplay**, the actions starting **Earth Rally:**.
 

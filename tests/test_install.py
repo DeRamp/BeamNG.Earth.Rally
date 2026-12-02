@@ -27,6 +27,13 @@ def main():
     check(install.check_layout(str(LAYOUT)) == [], "the mod's stage layout carries every HUD app")
     layout = json.loads(LAYOUT.read_text(encoding='utf-8'))
     check(layout.get('type') == 'earthRallyStage', 'its type is the one the runner puts on (earthRallyStage)')
+    # (the owner, 2026-12-01: no mini map while driving a stage; transits keep BeamNG.Earth's own)
+    check('navigation' not in {x.get('appName') for x in layout.get('apps', [])}, 'no mini map on the stage layout')
+    # the drive in's layout (runner.APPROACH_LAYOUT): the stage layout with the mini map, the same in every other way
+    appr = json.loads((LAYOUT.parent / 'earthRallyApproach.uilayout.json').read_text(encoding='utf-8'))
+    strip = lambda l: [x for x in l.get('apps', []) if x.get('appName') != 'navigation']
+    check(appr.get('type') == 'earthRallyApproach' and 'navigation' in {x.get('appName') for x in appr.get('apps', [])}
+          and strip(appr) == strip(layout), 'the approach layout: the stage layout plus the mini map, nothing else')
     with tempfile.TemporaryDirectory() as tmp:
         user = Path(tmp) / 'current'
         # (a BeamNG.Earth installed with its own layout, as in the game's user folder)

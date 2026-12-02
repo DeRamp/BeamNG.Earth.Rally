@@ -3,13 +3,13 @@
        full rally (an event file), a tag on one saved, under way or finished, and the picked one's panel with one big
        button: Continue for a saved rally, Time card for the one under way, else Start the rally (the start screen).
        A controller: moving onto a card picks it, A on a card presses the big button, Y opens its Results.
-       A mouse: a click picks, a double click (or the big button) goes. Data: menu.lua M.drive (store.js loadDrive),
+       A mouse: a click on a card goes, as its big button does (the owner, 2026-12-02); the pointer over a card picks it. Data: menu.lua M.drive (store.js loadDrive),
        the panel's numbers from uiRallyStart (rallyRun.startInfo), asked for as a card is picked. -->
   <section class="er-pk">
     <div class="er-pk-cards">
       <div v-for="(r, i) in list" :key="r.id" class="er-pk-rc" :class="{ on: cur && r.id === cur.id }" tabindex="0" bng-nav-item
         v-bng-ui-nav-focus="cur && r.id === cur.id ? 1 : undefined"
-        @focus="choose(r.id)" @click="e => (e.detail > 0 ? choose(r.id) : go(r))" @dblclick="go(r)" @keydown.enter.self="go(r)">
+        @focus="choose(r.id)" @mouseenter="choose(r.id)" @click="go(r)" @keydown.enter.self="go(r)">
         <svg class="er-pk-art" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">
           <rect width="400" height="300" :fill="ART[i % ART.length].bg"/>
           <path :d="ART[i % ART.length].road" stroke="#e8d6b0" stroke-width="5" fill="none" opacity=".85"/>
@@ -122,7 +122,7 @@ function mainLabel(r) {
 }
 // the big button (and A on a card): the time card, Continue, or the start screen
 function go(r) {
-  if (!r) return
+  if (!r || (props.busy && !isActive(r))) return   // (as the big button: not while something is busy)
   selId.value = r.id
   if (isActive(r)) emit("card")
   else if (r.saved) emit("continue", r.id)
@@ -152,11 +152,11 @@ defineExpose({ results, hasResults })
 .er-pk-art, .er-pk-img, .er-pk-shade { position: absolute; inset: 0; width: 100%; height: 100%; }
 .er-pk-img { object-fit: cover; }
 .er-pk-shade { background: linear-gradient(180deg, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.9)); }
-.er-pk-m { color: #d6d9df; font-size: 15px; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.er-pk-m { color: var(--er-ink-2); font-size: 15px; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .er-pk-tag { position: absolute; top: 14px; left: 14px; font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 3px;
-  background: var(--er-orange-500); color: #fff; text-transform: uppercase; letter-spacing: 0.08em;
-  &.done { background: rgba(60, 207, 126, 0.85); color: #062; } }
-.er-pk-none { grid-column: 1 / -1; padding: 22px 26px; font-size: 18px; line-height: 1.5; color: var(--er-muted); b { color: #fff; } }
+  background: var(--er-orange-500); color: var(--er-ink); text-transform: uppercase; letter-spacing: 0.08em;
+  &.done { background: rgba(76, 195, 138, 0.85); color: var(--er-on-light); } }
+.er-pk-none { grid-column: 1 / -1; padding: 22px 26px; font-size: 18px; line-height: 1.5; color: var(--er-muted); b { color: var(--er-ink); } }
 .er-pk-detail { padding: 30px 34px; display: flex; flex-direction: column; min-height: 0; overflow: hidden;
   h2 { margin: 0; font-size: 40px; line-height: 1.1; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
 .er-pk-sub { color: var(--er-muted); font-size: 18px; margin: 6px 0 20px; }
@@ -164,8 +164,8 @@ defineExpose({ results, hasResults })
   div { background: rgba(255, 255, 255, 0.06); border-radius: 6px; padding: 12px 14px; }
   b { display: block; font: 700 30px "Overpass Mono", monospace; }
   span { color: var(--er-muted); font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; } }
-.er-pk-lines { font-size: 16px; color: var(--er-muted); line-height: 1.7; margin-bottom: 16px; b { color: #fff; font-weight: 600; } }
-.er-pk-warn { color: #ffd36b; }
+.er-pk-lines { font-size: 16px; color: var(--er-muted); line-height: 1.7; margin-bottom: 16px; b { color: var(--er-ink); font-weight: 600; } }
+.er-pk-warn { color: var(--er-flag-ink); }
 .er-pk-pic { flex: 1; min-height: 120px; border-radius: 6px; margin-bottom: 22px; }
 .er-pk-detail .er-pk-big { --bng-button-margin: 0; width: 100%; font-size: 26px; line-height: 32px; padding: 14px 40px; letter-spacing: 0.04em; }
 .er-pk-subbtns { display: flex; gap: 12px; margin-top: 12px; --bng-button-margin: 0;

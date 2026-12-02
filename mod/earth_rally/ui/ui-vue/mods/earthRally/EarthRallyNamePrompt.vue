@@ -2,23 +2,22 @@
   <!-- No leaderboard name yet (main.lua namePromptWanted): Leaderboards on, the helper connected, no player. Save is
        the Online card's name box (uiOnlineName); it closes once the name is saved (the player comes back in the
        state), shows the error otherwise. Later hides it until the next menu open. -->
-  <div class="er-namep">
-    <div class="er-np-card">
-      <h1>Pick your leaderboard name</h1>
-      <p>Everyone on the leaderboard sees it. 2 to 24 letters or numbers.</p>
-      <input ref="box" v-model="nameText" class="er-np-input" type="text" maxlength="24" placeholder="Your name"
-        tabindex="0" bng-nav-item
-        @focus="typing(true)" @blur="typing(false)" @keydown.enter="save" @keydown.stop @keyup.stop />
-      <div v-if="error" class="er-np-why">{{ error }}</div>
-      <div class="er-np-btns">
-        <BngButton ref="laterBtn" :accent="ACCENTS.outlined" @click="later">Later</BngButton>
-        <BngButton :accent="ACCENTS.main" :disabled="asking || nameText.trim().length < 2" @click="save">Save</BngButton>
-      </div>
+  <EarthRallyDialog :width="620">
+    <h1>Pick your leaderboard name</h1>
+    <p>Everyone on the leaderboard sees it. 2 to 24 letters or numbers.</p>
+    <input ref="box" v-model="nameText" class="er-np-input" type="text" maxlength="24" placeholder="Your name"
+      tabindex="0" bng-nav-item
+      @focus="typing(true)" @blur="typing(false)" @keydown.enter="save" @keydown.stop @keyup.stop />
+    <div v-if="error" class="er-np-why">{{ error }}</div>
+    <div class="er-dlg-btns">
+      <BngButton ref="laterBtn" :accent="ACCENTS.outlined" @click="later">Later</BngButton>
+      <BngButton :accent="ACCENTS.main" :disabled="asking || nameText.trim().length < 2" @click="save">Save</BngButton>
     </div>
-  </div>
+  </EarthRallyDialog>
 </template>
 
 <script setup>
+import EarthRallyDialog from "./EarthRallyDialog.vue"
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue"
 import { BngButton, ACCENTS } from "@/common/components/base"
 import { onlineName, namePromptLater, typing, focusButton, refreshState } from "./store.js"
@@ -56,20 +55,9 @@ onUnmounted(() => typing(false))
 </script>
 
 <style lang="scss" scoped>
-.er-namep {
-  position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center;
-  background: rgba(0, 0, 0, 0.62);
-}
-.er-np-card {
-  width: 620px; max-width: 92%; background: #16181c; border-radius: 0.5rem; padding: 34px 40px 30px; color: #f0f0f0;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
-  h1 { margin: 0 0 12px; font-size: 30px; }
-  p { font-size: 17px; line-height: 1.5; color: #d8dbe2; margin: 0 0 16px; }
-}
 .er-np-input {
   width: 100%; box-sizing: border-box; font-size: 18px; padding: 8px 12px; margin: 0 0 10px; border-radius: 0.25rem;
-  border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); color: #f0f0f0;
+  border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); color: var(--er-ink);
 }
-.er-np-why { color: #ff9a8a; font-size: 15px; margin: 0 0 10px; }
-.er-np-btns { display: flex; gap: 14px; justify-content: flex-end; margin-top: 6px; }
+.er-np-why { color: var(--er-slower-ink); font-size: 15px; margin: 0 0 10px; }
 </style>

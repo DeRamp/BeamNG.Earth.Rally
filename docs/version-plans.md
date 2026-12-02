@@ -1,5 +1,7 @@
 # Earth Rally: a plan for each version
 
+> Historical: this page is no longer kept up to date. [`roadmap.md`](roadmap.md) is the current plan.
+
 The order of work inside each version from docs/roadmap.md, what each step depends on, and when the version is done.
 Every version: UI changes are shown to the user as mock-ups before they are built; while the user tests, reports are
 logged (docs/notes-<version>.md), not fixed on the spot; a release only when the user says.

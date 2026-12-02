@@ -12,6 +12,7 @@
 -- the car, the time and its penalties, the car's position twice a second, when it was reset or recovered, and how far
 -- the game's clock fell behind real time (slow motion) -- the server's checks, and later ghosts.
 local M = {}
+local geo = require('earthRally/geo')
 
 M.HOST, M.PORT = '127.0.0.1', 47820
 M.RECONNECT_S = 5
@@ -19,8 +20,15 @@ M.CONNECT_TIMEOUT_S = 2
 M.REQUEST_TIMEOUT_S = 20
 M.BOARD_FRESH_S = 10          -- a board is asked for again after this long (and on every new look: #73)
 M.HELLO_EVERY_S = 10          -- the companion's state (its queue) asked for again this often
+M.RESEND_EVERY_S = 30         -- runs kept because the companion did not answer in time are sent again this often
 M.TRACE_STEP_S = 0.5          -- a trace point every this much stage time
 M.TRACE_MAX = 19000           -- (the server takes 20000)
+-- (the server's checks.js: a move between two points over JUMP_M faster than JUMP_SPEED (m/s) is a jump, unless it
+-- comes within RESET_JUMP_MS of a reset the client reported; test_online checks these against checks.js)
+M.JUMP_M, M.JUMP_SPEED, M.RESET_JUMP_MS = 60, 100, 3000
+M.BACK_ON_PATH_M = 40         -- a landing this near a point already driven: back on the path (a rewind)
+M.REWIND_BACK_S = 60          -- ... driven at most this long before the reset (the most a rewind goes back)
+M.RESET_LANDS_S = 30          -- a reset's move landing this long after it was reported (a held rewind): still the reset
 M.VERSION = nil               -- the mod's version, sent with each run (main.lua sets it)
 
 local socket = nil
@@ -34,6 +42,7 @@ local boards = {}             -- key -> { at, data, error, asking }
 local clock = 0
 local helloAt = 0
 local unsent = {}             -- finished runs the companion was not there to take: sent when it is back
+local resentAt = 0            -- (clock when unsent was last sent again while connected)
 M.lastError = nil
 local probeStep               -- (the helper prompt's look, below: #77)
 M.lastResult = nil            -- the last run's answer: { ok, status, pos, of, best, error, queued, stage, board }
@@ -259,8 +268,16 @@ function M.update(dt)
     p.age = p.age + dt
     if p.age > M.REQUEST_TIMEOUT_S then
       pending[id] = nil
-      pcall(p.cb, { ok = false, error = 'no answer from the companion' })
+      pcall(p.cb, { ok = false, error = 'no answer from the companion', timedOut = true })
     end
+  end
+  -- (a submit with no answer in time: kept and sent again while connected; the board refuses a token used twice,
+  -- 409, which _submit takes as sent)
+  if state == 'connected' and #unsent > 0 and clock - resentAt >= M.RESEND_EVERY_S then
+    resentAt = clock
+    local again = unsent
+    unsent = {}
+    for _, x in ipairs(again) do M._submit(x.run, x.key, true) end
   end
 end
 
@@ -445,8 +462,43 @@ function M.runStart(desc)
   return h
 end
 
+-- (Cathedral, 2026-12-02: a rewind held after a crash was flagged "jump" on the board. A held rewind carries the car
+-- back the whole time it is held: the trace showed it as several jumps, and the last could land more than
+-- RESET_JUMP_MS after the reset reported. Now, within RESET_LANDS_S of a reported reset, a jump that lands back on
+-- the path already driven is that reset's move: the points since the move began are dropped (one jump), and a late
+-- landing has the reset reported at it instead (moved, not added: Stock holds a run reporting more resets than it
+-- paid for). A jump to anywhere not already driven -- ahead along the stage -- is sent as it is, for the board.)
+local function jumped(a, b)
+  local d = geo.metres(a[2], a[3], b[2], b[3])
+  return d > M.JUMP_M and d / math.max(b[1] - a[1], 1) * 1000 > M.JUMP_SPEED
+end
+-- (only the road driven in the REWIND_BACK_S before the move: a stage that comes back past itself further on is not
+-- the road the car was rewound along)
+local function backOnPath(tr, upTo, p, at)
+  for i = upTo, 1, -1 do
+    if tr[i][1] < at - M.REWIND_BACK_S * 1000 then return false end
+    if geo.metres(tr[i][2], tr[i][3], p[2], p[3]) <= M.BACK_ON_PATH_M then return true end
+  end
+  return false
+end
 function M.runSample(h, at, lat, lon)
-  if h and not h.finish then M.addPoint(h.trace, at, lat, lon) end
+  if not h or h.finish then return end
+  local tr = h.trace
+  local had = tr[#tr]
+  if not M.addPoint(tr, at, lat, lon) or not had then return end
+  local p, n = tr[#tr], #h.resets
+  local mv = h.move and h.move.n == n and h.move or nil
+  local r0 = mv and mv.at or h.resets[n]
+  if not r0 or p[1] < r0 - 500 or p[1] - r0 > M.RESET_LANDS_S * 1000 or not jumped(tr[#tr - 1], p) then return end
+  if not mv then
+    mv = { n = n, from = #tr - 1, at = r0 }
+    h.move = mv
+  elseif backOnPath(tr, mv.from, p, mv.at) then
+    for i = #tr - 1, mv.from + 1, -1 do table.remove(tr, i) end   -- (the move so far and this jump: one move)
+  else
+    return
+  end
+  if p[1] - h.resets[n] > M.RESET_JUMP_MS and backOnPath(tr, mv.from, p, mv.at) then h.resets[n] = p[1] end
 end
 
 -- The car was reset or recovered at stage time `at` (s): its jump in the trace is that, not a teleport.
@@ -489,9 +541,10 @@ end
 function M._submit(run, key, resent)
   M.request('submit', { run = run }, function(r)
     -- (sent again: the first went through after all, only its answer was lost)
-    if resent and not r.ok and r.status == 409 then r = { ok = true, status = 'ok', error = nil, resentTaken = true } end
-    if r.offline and not r.queued and #unsent < 20 then
+    if resent and not r.ok and r.status == 409 and tostring(r.error or ''):find('sent already', 1, true) then r = { ok = true, status = 'ok', error = nil, resentTaken = true } end
+    if (r.offline or r.timedOut) and not r.queued and #unsent < 20 then
       unsent[#unsent + 1] = { run = run, key = key }
+      if r.timedOut then resentAt = clock end
       r = { ok = false, queued = true, error = r.error }
     end
     M.lastResult = r
@@ -505,7 +558,7 @@ end
 function M._reset()
   if sock then pcall(sock.close, sock) end
   sock, state, timer, enabled, inbuf, outbuf = nil, 'off', 0, false, '', ''
-  pending, hello, boards, clock, nextId, helloAt, unsent = {}, nil, {}, 0, 0, 0, {}
+  pending, hello, boards, clock, nextId, helloAt, unsent, resentAt = {}, nil, {}, 0, 0, 0, {}, 0
   M.lastError, M.lastResult = nil, nil
   if probeSock then pcall(probeSock.close, probeSock) end
   probeSock, probeT, probeAt, loadedAt, probeResult, dismissed = nil, 0, 0, 0, nil, nil

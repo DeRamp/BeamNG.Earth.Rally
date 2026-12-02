@@ -38,6 +38,7 @@ local dressing = require('earthRally/dressing')
 local junctions = require('earthRally/junctions')
 local online = require('earthRally/online')
 local stageWx = require('earthRally/stageWeather')   -- (plan G) the stage page's weather pick
+local surface = require('earthRally/surface')       -- what the tyres are on, for the stage's surface line
 local liveRecce = require('earthRally/liveRecce')   -- a stage with no line (or a stale one): recced as it is driven
 
 local M = {}
@@ -49,6 +50,7 @@ M.ANCHOR_WAIT_S = 25
 M.COUNTDOWN_S = 5
 M.JUMP_START_M = 1.5
 M.JUMP_START_PENALTY_S = 10
+M.PUT_STEP_M = 3              -- moved further than this in one frame on the line: put there (a rewind, a reset), not driven
 M.LINE_BEFORE_START_M = 30     -- of the recce kept before the start line
 M.CAR_BEHIND_LINE_M = 4
 M.Z_BELOW_POSE_M = 0.5         -- the road under the car's reference point
@@ -94,6 +96,7 @@ M.STOP_CONTROL_RADIUS_M = 25
 M.STOPPED_MS = 1.0
 M.START_ZONE_BEFORE_M = 12     -- stopped this far before the start line (or less), beside it: on the line
 M.START_ZONE_OFF_M = 8
+M.START_NEAR_M = 100     -- (on the way to the start: the distance by the stage's line only this near the start)
 M.START_GAP_S = 30             -- the start time at least this long after checking in at the ATC: the next half
                                -- minute mark (hh:mm:00 or hh:mm:30) from there, so the wait is 30-60 s
 M.LATE_GAP_S = 10              -- late at the start: the next half-minute mark at least this far on
@@ -116,7 +119,9 @@ M.ZONE_HOLD_S = 1.5            -- stopped on the start line this long before the
 M.FOLLOW_BACK_M = 150          -- the car's progress looked for this far behind ...
 M.FOLLOW_AHEAD_M = 600         -- ... and this far ahead of where it was along the stage line
 M.ROUTE_REFRESH_S = 5          -- the route arrows planned again this often (BeamNG.Earth's road map changes as you go)
-M.RESET_PENALTY_S = 15         -- each of the game's car resets during the timed stage (setting resetPenalty)
+M.RESET_PENALTY_S = 5          -- each of the game's car resets during the timed stage (setting resetPenalty). (bug sweep
+                               -- A2, the owner: as the game's rally mode, gameplay/rally/recoveryClockAdvance.lua:
+                               -- 5 s a recovery on a special stage, repaired or not; a flip free)
 M.BACK_ON_ROAD_PENALTY_S = 5   -- each Back on the road during the timed stage (the owner, 2026-11-19)
 M.RESET_DEBOUNCE_S = 0.5       -- (one reset can be heard more than once)
 M.RESET_AFTER_MOVE_S = 2       -- (no reset counted this soon after the world's origin moved: not the player's)
@@ -260,10 +265,11 @@ local function project()
     local x, y, z = earth.toGame(p[1], p[2], (p[3] or 0) - M.Z_BELOW_POSE_M)
     if not x then return false end
     -- (gap: a stretch of a matched line with no road on the map, the organisers' line there: no notes on it)
-    pts[i] = { x = x, y = y, z = z, gap = p[4] == 1 or nil }
+    pts[i] = { x = x, y = y, z = z, gap = p[4] == 1 or nil, unread = p[5] == 1 or nil }
   end
   local recceEnd = geo.cumulative(pts)
   recceEnd = recceEnd[#recceEnd]
+  run.lineEndM = recceEnd      -- (past it, the timing run-out: no notes; buildNotes's gaps, a recce that stops short)
   pts = geo.extend(pts, M.TIMING_RUN_OUT_M, false)
   run.line, run.cum = pts, geo.cumulative(pts)
   -- the start and the flying finish where their controls are along the line (the finish may lie past the recce's
@@ -341,12 +347,33 @@ end
 -- The run's screen layout (settings/ui_apps/.../earthRallyStage: BeamNG.Earth's own with the game's rally apps and
 -- our HUD apps), and back to the one before when the run ends.
 M.STAGE_LAYOUT = 'earthRallyStage'
+-- (the owner, 2026-12-01: "drop the mini map from driving on stage, you can keep it for transits" / "it can turn off
+-- when you pull into a time control, or if it has none it will be at the start line") The same layout with the game's
+-- mini map, for the drive in: until the car is at the time control, or the start line on a stage with none. Both are
+-- ours: everything that keeps the stage layout on keeps either.
+M.APPROACH_LAYOUT = 'earthRallyApproach'
+function M.isOurLayout(name) return name == M.STAGE_LAYOUT or name == M.APPROACH_LAYOUT end
+
+-- Pure: the layout a run wants now. The map stays while the car drives to the time control (not one loaded at its
+-- board, checkInNow / atcStill: it is there), or to the start line on a stage with no time control (noAtcPath);
+-- from there on, the stage layout without it.
+-- Once off, it stays off for the run (mapOff, set by the caller): a car stopped at the board when the stage loaded and
+-- then nudged forward is not shown the map again. After the finish it is back for the road on (the transit).
+function M.layoutFor(r)
+  if type(r) ~= 'table' then return M.STAGE_LAYOUT end
+  if r.state == 'finished' then return M.APPROACH_LAYOUT end
+  if r.mapOff then return M.STAGE_LAYOUT end
+  if r.state == 'toAtc' and not r.checkInNow and not r.atcStill then return M.APPROACH_LAYOUT end
+  if r.state == 'toStart' and r.noAtcPath then return M.APPROACH_LAYOUT end
+  return M.STAGE_LAYOUT
+end
 
 -- The game state's layout now (core_gamestate), or nil.
 local function stateLayout()
   local gs = rawget(_G, 'core_gamestate')
-  local ok, cur = pcall(function() return gs and gs.getGameState and gs.getGameState() end)
-  return ok and cur and cur.appLayout or nil
+  if not (gs and gs.getGameState) then return nil end
+  local ok, cur = pcall(gs.getGameState)     -- (J65: no closure made each second)
+  return ok and type(cur) == 'table' and cur.appLayout or nil
 end
 
 -- Pure: a line on the layout the UI has on screen, from the game state's layout name and the game's current layout
@@ -373,7 +400,7 @@ local function logLayout()
   local ui = rawget(_G, 'ui_appLayouts')
   local okC, cur = pcall(function() return ui and ui.getCurrentLayout and ui.getCurrentLayout() end)
   local text, missing = M.layoutReport(stateLayout(), okC and cur or nil)
-  if cur and type(cur) == 'table' and cur.type ~= M.STAGE_LAYOUT then
+  if cur and type(cur) == 'table' and not M.isOurLayout(cur.type) then
     log('W', logTag, 'stage layout NOT on screen: ' .. text)
   elseif missing and #missing > 0 then
     log('W', logTag, 'stage layout on screen WITHOUT the HUD apps (an old layout file installed?): ' .. text)
@@ -388,7 +415,10 @@ local function layoutOn()
   local gs = rawget(_G, 'core_gamestate')
   if not (gs and gs.setGameState and gs.getGameState) or run.oldLayout then return end
   run.oldLayout = stateLayout() or 'beamngEarth'
-  if run.oldLayout ~= M.STAGE_LAYOUT then pcall(gs.setGameState, nil, M.STAGE_LAYOUT) end
+  if M.isOurLayout(run.oldLayout) then run.oldLayout = 'beamngEarth' end
+  run.layoutWant = M.layoutFor(run)
+  if run.layoutWant == M.STAGE_LAYOUT then run.mapOff = true end
+  if run.oldLayout ~= run.layoutWant then pcall(gs.setGameState, nil, run.layoutWant) end
   run.layoutCheckIn = M.LAYOUT_CHECK_S
   -- BeamNG.Earth's own strips off screen for the stage: the HUD shows what they carried, in its own panel.
   -- stripsHeld means "we asked", not "every strip took": holdStrips asks for two and can get one, and the one it got
@@ -403,7 +433,7 @@ end
 local function layoutOff()
   local gs = rawget(_G, 'core_gamestate')
   if run and run.oldLayout and gs and gs.setGameState then
-    local back = run.oldLayout ~= M.STAGE_LAYOUT and run.oldLayout or 'beamngEarth'
+    local back = not M.isOurLayout(run.oldLayout) and run.oldLayout or 'beamngEarth'
     pcall(gs.setGameState, nil, back)
     log('I', logTag, 'stage layout off: ' .. tostring(back) .. ' back')
   end
@@ -426,14 +456,14 @@ function M.askLayout(on)
   if on then
     if askOld or (run and run.oldLayout) then return end
     local cur = stateLayout()
-    if cur == M.STAGE_LAYOUT then return end
+    if M.isOurLayout(cur) then return end
     askOld = cur or 'beamngEarth'
     pcall(gs.setGameState, nil, M.STAGE_LAYOUT)
     log('I', logTag, 'stage layout put on for a rally question (was ' .. tostring(askOld) .. ')')
   elseif askOld then
     local back = askOld
     askOld = nil
-    if stateLayout() == M.STAGE_LAYOUT and not (run and run.oldLayout) then pcall(gs.setGameState, nil, back) end
+    if M.isOurLayout(stateLayout()) and not (run and run.oldLayout) then pcall(gs.setGameState, nil, back) end
     log('I', logTag, 'stage layout off after a rally question: ' .. tostring(back) .. ' back')
   end
 end
@@ -441,7 +471,7 @@ end
 -- Pure: whether the hold puts the stage layout back over `name` (the game state's layout now; oldLayout: the one before
 -- the run).
 function M.holdOver(name, oldLayout)
-  if name == nil or name == M.STAGE_LAYOUT then return false end
+  if name == nil or M.isOurLayout(name) then return false end
   return M.HOLD_OVER[name] == true or name == oldLayout
 end
 
@@ -502,6 +532,39 @@ end
 function M.keepingDamage() return keepWrap ~= nil end
 function M.keepOrig() return keepWrap and keepWrap.orig or nil end
 function M.keepCaught() return keepWrap and keepWrap.caught or 0 end
+
+-- The stage's own ATC (stage.controls.atc), or nil: one at least 5 m and at most ATC_MAX_FROM_START_M from the start,
+-- and not ON the stage. (Bug sweep A10) An ATC the data puts after the start -- within ATC_ON_STAGE_M of the map's
+-- line, past the start along it by more than a control's zone, and no further along than a road from the start could
+-- take it (twice the straight distance: a stage that loops back by its ATC much later is not this) -- is a slip in the
+-- organisers' pins. Set down "40 m before" it, the car landed 40 m into the stage facing back. Left out: the stage
+-- runs as one with no ATC, from its start.
+M.ATC_ON_STAGE_M = 20
+function M.stageAtc(stage)
+  local ctl = stage and stage.controls or {}
+  local atc = ctl.atc
+  local st = ctl.start or (stage and stage.line and stage.line[1] and { lat = stage.line[1][1], lon = stage.line[1][2] })
+  if not (atc and st) then return nil end
+  local d = geo.metres(atc.lat, atc.lon, st.lat, st.lon)
+  if d > M.ATC_MAX_FROM_START_M or d < 5 then return nil end
+  local L = stage.line
+  if type(L) == 'table' and #L >= 2 then
+    local o = L[1]
+    local function flat(lat, lon)
+      return { x = geo.metres(o[1], o[2], o[1], lon) * (lon < o[2] and -1 or 1),
+               y = geo.metres(o[1], o[2], lat, o[2]) * (lat < o[1] and -1 or 1) }
+    end
+    local xy = {}
+    for i, q in ipairs(L) do xy[i] = flat(q[1], q[2]) end
+    local cum = geo.cumulative(xy)
+    local _, _, sa = geo.locate(xy, cum, flat(st.lat, st.lon))
+    local _, _, aa, aoff = geo.locate(xy, cum, flat(atc.lat, atc.lon))
+    if aa > sa + M.CONTROL_RADIUS_M and aa - sa <= 2 * d + M.ATC_ON_STAGE_M and aoff <= M.ATC_ON_STAGE_M then
+      return nil
+    end
+  end
+  return atc
+end
 
 local function carPos()
   local veh = getPlayerVehicle and getPlayerVehicle(0)
@@ -616,10 +679,9 @@ function M.start(event, stage, opts)
 
   -- the time controls round the stage (from the event's map), when they are near enough to be its own
   local ctl = stage.controls or {}
-  local st0 = ctl.start or { lat = latlon[1][1], lon = latlon[1][2] }
-  if ctl.atc then
-    local d = geo.metres(ctl.atc.lat, ctl.atc.lon, st0.lat, st0.lon)
-    if d <= M.ATC_MAX_FROM_START_M and d >= 5 then run.atc = ctl.atc end
+  run.atc = M.stageAtc(stage)
+  if ctl.atc and not run.atc then
+    log('I', logTag, stage.name .. ': its ATC is left out (too near or far from the start, or on the stage)')
   end
   local ff0 = ctl.ff or { lat = latlon[#latlon][1], lon = latlon[#latlon][2] }
   if ctl.stop and geo.metres(ctl.stop.lat, ctl.stop.lon, ff0.lat, ff0.lon) <= M.STOP_MAX_FROM_FINISH_M then
@@ -633,7 +695,14 @@ function M.start(event, stage, opts)
   elseif p and geo.metres(p.lat, p.lon, s[1], s[2]) > M.TRAVEL_IF_FARTHER_M then
     if opts and opts.keepDamage then M.keepDamage(true) end
     local tok, twhy = earth.teleport(s[1], s[2], stage.name .. (run.atc and ' ATC' or ' start'))
-    if not tok then M.keepDamage(false) fail('could not go to the start: ' .. tostring(twhy)) return false, twhy end
+    if not tok then
+      -- (bug sweep A16: the origin-move listener and the online board's run token let go too, or they outlive the run)
+      M.keepDamage(false)
+      M.release()
+      run.online = nil
+      fail('could not go to the start: ' .. tostring(twhy))
+      return false, twhy
+    end
     run.teleported = true
   end
   say(stage.name .. ': getting ready', 4, 'info', 'Earth Rally')
@@ -657,16 +726,19 @@ local function worldShifted()
   return true
 end
 
--- The world's origin moved (earthAdapter): our line follows; the co-driver's does not (yet).
+-- The world's origin moved (earthAdapter): our line follows, and the co-driver's notes are rebuilt (#65, M.update,
+-- once BeamNG.Earth's move is over).
+M.NOTES_STALE_STATES = { place = true, toAtc = true, toStart = true, waitStart = true, running = true, toStop = true }
 function M._moved(info)
   if not run then return end
   if run.state == 'running' or run.state == 'waitStart' or run.state == 'toStart' or run.state == 'toAtc' then
     run.checks.shifts = run.checks.shifts + 1
     run.shiftedAtNote = run.checks.notesCalled
-    log('W', logTag, string.format('the world shifted during the run (%s, %s): the co-driver keeps its old positions',
+    log('W', logTag, string.format('the world shifted during the run (%s, %s): the co-driver notes are rebuilt',
       tostring(info.purpose), tostring(info.source)))
   end
   if run.line then project() end
+  if run.built and run.buildIn and M.NOTES_STALE_STATES[run.state] then run.notesStale = true end
   -- (put down again where they belong, in the new frame; seen here, so the trackers between runs do not do it again)
   props.dropLeft()
   props.reset()
@@ -678,6 +750,9 @@ end
 
 local function setState(s)
   run.state, run.t = s, 0
+  -- (on to the start: followed from the start, not from wherever the ATC leg left it -- a later part of the stage
+  -- passing close by would read as over the line for a frame)
+  if s == 'toStart' and run.startM then run.prevAlong = run.startM end
   log('I', logTag, 'run: ' .. s)
 end
 
@@ -828,6 +903,36 @@ function M.bridgeEnd(line, cum, s, p)
 end
 
 local buildNotes     -- (below)
+-- The stage's notebook built from run.line (game coordinates now) and run.buildIn.
+local function buildFromIn(b)
+  b = b or run.buildIn
+  return writer.build(run.line, { startM = run.startM, finishM = run.finishM, name = run.stage.name,
+    mute = b.mute, landmarks = b.landmarks, speaks = b.speaks, ladder = b.ladder,
+    -- (#47: the notes on past the finish to the stop control)
+    stop = run.stopCtl and (function() local x, y = earth.toGame(run.stopCtl.lat, run.stopCtl.lon, 0)
+      return x and { x = x, y = y } or nil end)() or nil,
+    quatFn = function(x, y, z) local q = quatFromDir(vec3(x, y, z), vec3(0, 0, 1)) return q.x, q.y, q.z, q.w end })
+end
+
+-- (#65) The co-driver's notes put down again after a world shift: their positions are game coordinates of the frame
+-- they were loaded in, so after BeamNG.Earth moves the origin the co-driver waits for the car where the notes no
+-- longer are and goes quiet. Built again from the line (which project() has moved into the new frame, as the HUD's
+-- progress and the props are) and loaded in place of the old ones, picked up from where the car is.
+local function rebuildNotes()
+  run.notesStale = nil
+  local okB, built = pcall(buildFromIn)
+  if not okB then
+    log('E', logTag, 'co-driver: could not rebuild the notes after the world shift: ' .. tostring(built))
+    return
+  end
+  local okW, werr = pcall(writer.write, run.dir, built)
+  if not okW then log('E', logTag, 'co-driver: could not write the rebuilt notes: ' .. tostring(werr)) return end
+  run.built = built
+  local ok, why = rallyA.reload(run.id, run.dir, built.openingM)
+  run.checks.notesRebuilt = (run.checks.notesRebuilt or 0) + (ok and 1 or 0)
+  log(ok and 'I' or 'E', logTag, 'co-driver: notes rebuilt after the world shift' .. (ok and '' or (': ' .. tostring(why))))
+end
+
 local function stepBuild()
   if run.oldRebase then earth.setRebaseDistance(M.MAX_REBASE_M) end
   -- (a live run with nothing matched yet: its line's height from the car, now it is at the stage)
@@ -859,6 +964,36 @@ buildNotes = function(soft)
   end
   if from then mute[#mute + 1] = { from - M.MUTE_PAD_M, run.cum[#run.cum] } end
   run.mute = mute
+  -- (the same stretches unpadded, for the HUD's flag (hudFrame.recceFlag): not a live line's part not read yet
+  --  (liveRecce.stitch: unread), which is not road missing from the map)
+  local gaps, gFrom = {}, nil
+  for i, p in ipairs(run.line) do
+    if p.gap and not p.unread then gFrom = gFrom or run.cum[i]
+    elseif gFrom then gaps[#gaps + 1] = { gFrom, run.cum[i] } gFrom = nil end
+  end
+  -- (the first point not read yet: a stretch that runs into it has no known end; the HUD flags the car closing on it)
+  run.unreadM = nil
+  for i, p in ipairs(run.line) do if p.unread then run.unreadM = run.cum[i] break end end
+  if gFrom then gaps[#gaps + 1] = { gFrom, run.cum[#run.cum] } end
+  if run.unreadM then
+    local last = gaps[#gaps]
+    if last and math.abs(last[2] - run.unreadM) < 1 then last[3] = 'open' end
+  -- (a recce that stops short of the flying finish: no notes from its end on)
+  elseif run.checks.line == 'recce' and run.lineEndM and run.finishM
+      and run.finishM - run.lineEndM >= events.RECCE_SHORT_OF_FF_M then
+    gaps[#gaps + 1] = { run.lineEndM, run.finishM, 'short' }
+  end
+  -- (a stretch ahead of the car that the last line did not have: flagged at once, however far ahead it is. Known by
+  --  its start: a stretch running into the part not read yet grows at its end as more is read)
+  local along = run.along or run.startM or 0
+  for _, g in ipairs(gaps) do
+    local known = false
+    for _, o in ipairs(run.gaps or {}) do
+      if math.abs(o[1] - g[1]) < 50 then known = true break end
+    end
+    if not known and g[2] > along and run.gaps then run.gapFound, run.gapFoundAt = g, run.realT or 0 break end
+  end
+  run.gaps = gaps
   run.checks.notesMutedKm = 0
   for _, r in ipairs(mute) do run.checks.notesMutedKm = run.checks.notesMutedKm + (r[2] - r[1]) / 1000 end
   -- junctions and bridges (from the matched line's map data) found on the line the stage runs on
@@ -878,7 +1013,8 @@ buildNotes = function(soft)
     end
     local at = junctions.placeInOrder(run.line, run.cum, pts, M.LANDMARK_OFF_M)
     for k, lm in ipairs(list) do
-      if at[k] then
+      -- (F52: the junction a stage starts off, behind its start board, is taped but not called)
+      if at[k] and (lm.type == 'overBridge' or at[k].along >= run.startM) then
         local item = { s = at[k].along, type = lm.type }
         -- (a bridge's far end: the stretch whose heights are the valley's; on the line after its start)
         local ex, ey = nil, nil
@@ -893,12 +1029,12 @@ buildNotes = function(soft)
   local okS, speaks, style, ladder = pcall(rallyA.speaks)
   if not okS then speaks, style, ladder = nil, nil, nil end
   run.checks.voiceStyle = style or 'not known (every call written)'
-  local okB, built = pcall(writer.build, run.line, { startM = run.startM, finishM = run.finishM, name = run.stage.name,
-    mute = mute, landmarks = lms, speaks = speaks, ladder = ladder,
-    -- (#47: the notes on past the finish to the stop control)
-    stop = run.stopCtl and (function() local x, y = earth.toGame(run.stopCtl.lat, run.stopCtl.lon, 0)
-      return x and { x = x, y = y } or nil end)() or nil,
-    quatFn = function(x, y, z) local q = quatFromDir(vec3(x, y, z), vec3(0, 0, 1)) return q.x, q.y, q.z, q.w end })
+  -- (kept for a rebuild after a world shift, #65: the voice is locked for the run, and these are distances along)
+  -- (kept only once the build took: a live recce's line that fails to build leaves the run on its old line, and a
+  --  rebuild after a world shift must use that line's inputs, not the failed one's)
+  local buildIn = { mute = mute, landmarks = lms, speaks = speaks, ladder = ladder }
+  local okB, built = pcall(buildFromIn, buildIn)
+  if okB then run.buildIn = buildIn end
   if not okB then
     -- (a live recce's later line: the run goes on with the notes it has)
     if soft then log('E', logTag, 'live recce: the notes could not be built again: ' .. tostring(built)) return false end
@@ -968,7 +1104,7 @@ local function takeLive()
   for i = 2, #latlon do flatLen = flatLen + geo.metres(latlon[i - 1][1], latlon[i - 1][2], latlon[i][1], latlon[i][2]) end
   -- (everything the swap changes, kept to be put back if it cannot be made)
   local keys = { 'latlon', 'latlonLength', 'startFlat', 'finishFlat', 'line', 'cum', 'startM', 'finishM', 'finishInGap',
-    'prevAlong', 'along', 'mute', 'lineKey', 'lineStart', 'lineFinish' }
+    'prevAlong', 'along', 'mute', 'lineKey', 'lineStart', 'lineFinish', 'gaps', 'gapFound', 'gapFoundAt', 'unreadM', 'lineEndM' }
   local was = {}
   for _, k in ipairs(keys) do was[k] = run[k] end
   local wasChecks = { line = run.checks.line, notesMutedKm = run.checks.notesMutedKm }
@@ -1041,11 +1177,18 @@ local function liveTick()
   if lr.final and not lr.saved then pcall(liveRecce.save, lr) end
   -- (no road graph round the car at all a while into the run: BeamNG.Earth's roads or traffic are off, and the
   --  co-driver would be silent with nothing said)
+  -- (a flag on the HUD, hudFrame.recceFlag, held until a road graph comes)
   if lr.reads == 0 and not lr.final and not run.liveWarned and (run.realT or 0) > M.LIVE_NO_ROADS_S then
-    run.liveWarned = true
+    run.liveWarned, run.noRoads = true, true
     log('W', logTag, 'live recce: no road graph round the car in ' .. M.LIVE_NO_ROADS_S .. ' s')
-    say('No pacenotes: turn on BeamNG.Earth\'s roads and traffic.', 8, 'warning', run.stage.name)
+    -- (before GO the flag may not be up yet (under the start line's timecard): said now, while there is time to
+    --  turn them on)
+    if run.state ~= 'running' and not (run.state == 'waitStart' and run.startAt
+        and run.startAt - M.clock() <= hudFrame.TIMECARD_UNTIL_S) then
+      say('No pacenotes: turn on BeamNG.Earth\'s roads and traffic.', 8, 'warning', run.stage.name)
+    end
   end
+  if run.noRoads and (lr.reads > 0 or lr.final) then run.noRoads = nil end
   if lr.version ~= run.liveSeen and not liveHeld() then
     local okT, took = pcall(takeLive)
     if not okT then log('E', logTag, 'live recce: the new line was not taken: ' .. tostring(took)) end
@@ -1069,6 +1212,7 @@ end
 -- The game's start clock fed as its own rally modes feed it (gameplay_rallyStartClock.onRallyDataUpdated): the rally
 -- clock, the seconds to the start, and 'countdown' while the car waits on the line (its picture-in-picture view).
 M.CLOCK_EXT = 'gameplay_rallyStartClock'
+M.START_CLOCK_FEED_S = 0.5      -- (after GO: the start clock fed this often, J65)
 local function feedStartClock()
   if not (run and run.clockBase and extensions and extensions.hook and rawget(_G, M.CLOCK_EXT)) then return end
   local now = M.clock()
@@ -1489,6 +1633,43 @@ local function setDownBeforeAtc(veh, a, sp, pz)
   return spot.road and 'on the road map' or 'no road on the map there'
 end
 
+-- (Bug sweep A6, A8) Where along the ATC's own road the car `p` stands: that road (the road map's, as spotBeforeAtc
+-- finds it, oriented the way on to the start point `sp`; straight towards `sp` with no road there) looked at every
+-- ATC_ROAD_STEP_M from fromM to toM (negative: before the board). Returns how far along the nearest look within
+-- START_ZONE_OFF_M of the car is, or nil when the car is not on that stretch.
+M.ATC_ROAD_STEP_M = 5
+local function onAtcRoad(a, sp, p, fromM, toM)
+  local dir = { x = sp.x - a.x, y = sp.y - a.y }
+  local l = math.sqrt(dir.x * dir.x + dir.y * dir.y)
+  if l < 1e-6 then return nil end
+  local e = props.orient(props.roadAt(a.x, a.y, dir), sp)
+  local best, bestD2 = nil, M.START_ZONE_OFF_M ^ 2
+  for f = fromM, toM, M.ATC_ROAD_STEP_M do
+    local w
+    if e then w = f ~= 0 and props.walkRoad(e, f) or e
+    else w = { x = a.x + dir.x / l * f, y = a.y + dir.y / l * f } end
+    local d2 = (w.x - p.x) ^ 2 + (w.y - p.y) ^ 2
+    if d2 <= bestD2 then best, bestD2 = f, d2 end
+  end
+  return best
+end
+
+-- (Bug sweep A7) Where faceStage last put the car (lat / lon): a car still standing there was set down by the mod, not
+-- driven there, so Run stage sets it down properly rather than keeping it (faceStage's 'turned only' leaves it on
+-- the organisers' raw start, up to 60 m off the line). Taken by the next stepPlace.
+M.STILL_PLACED_M = 5
+local placedAt = nil
+local function markPlaced(pos)
+  local la, lo = earth.toGeo(pos.x, pos.y, pos.z or 0)
+  placedAt = la and { lat = la, lon = lo } or nil
+end
+local function takePlaced()
+  local m = placedAt
+  placedAt = nil
+  local ps = m and earth.pose()
+  return (ps and ps.lat and geo.metres(ps.lat, ps.lon, m.lat, m.lon) <= M.STILL_PLACED_M) or false
+end
+
 -- A car the stage loaded round as it drove up (Route to start), found standing still: where (lat / lon), so a
 -- control's zone is not offered until it has been driven MOVED_OFF_M from there -- a car that stopped by the board
 -- or on the line while the stage was still loading is not checked in or counted down on the frame it is ready
@@ -1497,6 +1678,18 @@ local function stillAt()
   local ps = earth.pose()
   if not (ps and ps.lat) or (ps.speed or 0) >= M.STOPPED_MS then return nil end
   return { lat = ps.lat, lon = ps.lon }
+end
+
+-- (D36) where faceAtcFrom last set the car down on a matched ATC road point too far from the board to count as on it:
+-- { stageId, lat, lon }. A car still there is ours, not the player's, so Run stage sets it down before the board.
+local atcRoadPlaced = nil
+M._atcRoadPlaced = function(w) if w ~= nil then atcRoadPlaced = w ~= false and w or nil end return atcRoadPlaced end
+local function placedOnAtcRoad(stage)
+  local w = atcRoadPlaced
+  atcRoadPlaced = nil
+  if not (w and stage and w.stageId == stage.id) then return false end
+  local ps = earth.pose()
+  return ps ~= nil and type(ps.lat) == 'number' and geo.metres(ps.lat, ps.lon, w.lat, w.lon) <= M.MOVED_OFF_M
 end
 
 local function stepPlace()
@@ -1540,14 +1733,30 @@ local function stepPlace()
       from = math.min(atcAlong + M.CONTROL_RADIUS_M, run.startM - M.START_ZONE_BEFORE_M)
     end
     local past = along >= from and off <= M.START_ZONE_OFF_M
+    -- (Bug sweep A8) On the ATC's own road, from NO_SET_DOWN_M before the board to short of the start zone, while
+    -- the line's nearest point is out on the stage (past the start's zone): a stage that shares its approach road, or
+    -- loops back by its ATC. The car is on the way in, not on the stage: not moved.
+    local atcToStart = math.sqrt((sp.x - a.x) ^ 2 + (sp.y - a.y) ^ 2)
+    local onRoad = onAtcRoad(a, sp, p, -M.NO_SET_DOWN_M, atcToStart * M.ROAD_FACTOR)
+    if past and along > run.startM + M.CONTROL_RADIUS_M and onRoad and onRoad < atcToStart - M.START_ZONE_BEFORE_M then
+      past = false
+    end
     -- (loaded as the car drove up, Route to start: kept wherever it is short of the stage, the board included. Not
     --  DRIVEN_THERE_MIN_M: the car is the player's, not one set down there, and a car still rolling in is not
     --  stopped in the zone; one already stopped waits to be driven, stillAt)
-    local near = p and not run.teleported and not past and (run.drivenIn ~= nil
-      or (d2a <= M.NO_SET_DOWN_M ^ 2 and d2a > M.DRIVEN_THERE_MIN_M ^ 2))
+    -- (A7: never where faceStage put it, that being the mod's spot and not the player's; but a stage loaded as the car
+    --  came up, a rally's skipped transit among them, keeps the car where it came. D36: nor on the matched ATC road
+    --  point faceAtcFrom left it on. Both read every time, so neither spot is left over for a later stage.)
+    local placed = takePlaced()
+    local onAtcRoadSpot = placedOnAtcRoad(run.stage)
+    local near = p and not run.teleported and not past and not onAtcRoadSpot and (run.drivenIn ~= nil
+      or (not placed and d2a <= M.NO_SET_DOWN_M ^ 2 and d2a > M.DRIVEN_THERE_MIN_M ^ 2))
     if near then
       -- (driven here, e.g. by Route to start: left where it is)
       run.checks.atcSetDown = 'driven there'
+      -- (Bug sweep A6) kept on the ATC's road past its board, short of the start: it has gone by the ATC already, so
+      -- driving on to the line is not a missed time control (stepToAtc), unless it comes back into the ATC's zone
+      run.pastAtc = (onRoad and onRoad > M.CONTROL_RADIUS_M) or nil
       -- (stopped at the board when the stage loaded behind the time control card, #40: checked in where it stands)
       run.atcStill = run.drivenIn and not run.checkInNow and stillAt() or nil
     else
@@ -1574,9 +1783,13 @@ local function stepPlace()
     local past = along and off and along > run.startM + 2 and off <= M.START_ZONE_OFF_M
     -- (driven here, e.g. by Route to start, and not parked on the line itself: left where the player chose)
     -- (loaded as the car drove up, Route to start: kept wherever it is short of the line)
+    local placed = takePlaced()     -- (A7, as on the ATC path)
     if p and not run.teleported and not past and (run.drivenIn ~= nil
-        or (d2s <= M.NO_SET_DOWN_M ^ 2 and d2s > M.DRIVEN_THERE_MIN_M ^ 2)) then
+        or (not placed and d2s <= M.NO_SET_DOWN_M ^ 2 and d2s > M.DRIVEN_THERE_MIN_M ^ 2)) then
       run.checks.startSetDown = 'driven there'
+      -- (driven in to a stage with no time control: the mini map until the start line; a car we set down at the line
+      --  is there already)
+      run.noAtcPath = true
       -- (stopped on the line while the stage loaded: not taken for a start until driven, as a car set down there)
       run.startPlaced = run.drivenIn and stillAt() or nil
     else
@@ -1826,7 +2039,14 @@ local function stepToAtc(dt)
   -- the zone: checked in there, where it stands)
   local radius = (run.checkInNow and not run.atcTime) and math.max(M.CONTROL_RADIUS_M, M.AT_BOARD_M)
     or M.CONTROL_RADIUS_M
-  local zs = zone(d <= radius and not run.atcStill, dt, false, 1 - d / radius)
+  -- (Bug sweep A13, notes-1.2.4.md) the check-in armed on ENTERING the zone: a car already inside it when the run
+  -- turns to the ATC must leave and come back. Not one loaded behind the time control card (checked in where it
+  -- stands, #58) nor one loaded as it drove up (rolling in is its own check-in; stopped, atcStill holds it).
+  if run.atcArmed == nil then run.atcArmed = d > radius or run.checkInNow ~= nil or run.drivenIn ~= nil end
+  if not run.atcArmed and d > radius then run.atcArmed = true end
+  -- (A6: back at the ATC's board, a car kept past it is on the ordinary rules again)
+  if run.pastAtc and d <= M.CONTROL_RADIUS_M then run.pastAtc = nil end
+  local zs = zone(d <= radius and not run.atcStill and run.atcArmed, dt, false, 1 - d / radius)
   if zs == 'stopped' then
     local now = M.clock()
     run.atcTime = now
@@ -1852,10 +2072,15 @@ local function stepToAtc(dt)
     local along, off
     if near then along, off = progress(p) end
     if near and along >= run.startM - M.START_ZONE_BEFORE_M and off <= M.START_ZONE_OFF_M then
-      run.checks.atc = 'missed'
-      run.missedAtc = true
       trafficOff()
-      say('You drove past the time control.', 5, 'warning', string.format('Time control missed: +%d s', M.MISSED_TC_PENALTY_S))
+      if run.pastAtc then
+        -- (A6: kept on the road past the board, where the player had it: on to the start with no penalty)
+        run.checks.atc = 'kept past it'
+      else
+        run.checks.atc = 'missed'
+        run.missedAtc = true
+        say('You drove past the time control.', 5, 'warning', string.format('Time control missed: +%d s', M.MISSED_TC_PENALTY_S))
+      end
       setState('toStart')
     end
   end
@@ -1870,14 +2095,22 @@ local function stepToStart(dt)
   -- ATC, while it is still away from it)
   local onLine = off <= M.OFF_ROUTE_M
   props.update(p, earth.toGame, onLine and along or nil)
-  run.toControlM = run.startM - along
   local sp = geo.pointAt(run.line, run.cum, run.startM)
+  -- (by the line only once the car is on it by the start: before that the nearest point of the stage can be well
+  -- past the start -- a stage looping back by its time control, the road in meeting it partway -- and a distance
+  -- gone negative is drawn as "back" by the stock readout. Off the line, or not yet by the start: straight there)
+  local straight = math.sqrt((p.x - sp.x) ^ 2 + (p.y - sp.y) ^ 2)
+  local byStart = onLine and straight <= M.START_NEAR_M
+  run.toControlM = byStart and run.startM - along or straight
+  -- (not by the start: the line followed from the start next frame, not from that later part, or it could stay
+  -- locked there once the car comes by the start -- the zone never offered)
+  if not byStart then run.prevAlong = run.startM end
   run.startTarget = run.startTarget or {}
   run.startTarget.pos = sp
-  if not (run.zone and run.zone.stopped) and not gpsLeads(math.sqrt((p.x - sp.x) ^ 2 + (p.y - sp.y) ^ 2), dt) then
+  if not (run.zone and run.zone.stopped) and not gpsLeads(straight, dt) then
     routeTo(run.startTarget, dt)   -- (none once stopped in the zone)
   end
-  if along > run.startM + 2 and off <= M.START_ZONE_OFF_M and not run.zone then
+  if byStart and along > run.startM + 2 and off <= M.START_ZONE_OFF_M and not run.zone then
     if not run.overLine then say('Back up behind the start line.', 3, 'warning') end
     run.overLine = true
     return
@@ -1899,8 +2132,8 @@ local function stepToStart(dt)
     run.staged = p              -- (where it stopped: moving away from here before GO is a jump start)
     trafficOff()                -- (a stage with no ATC: here; else already at the check-in)
     local now = M.clock()
-    if not run.startAt and run.missedAtc then
-      -- the ATC driven past: a start time as if checked in here, and the penalty
+    if not run.startAt and (run.missedAtc or run.pastAtc) then
+      -- the ATC driven past: a start time as if checked in here, and the penalty (none when kept past it, A6)
       run.startAt = math.ceil((now + M.START_GAP_S) / 30) * 30
       say('Start time ' .. M.formatClock(run.startAt) .. '. Wait for it.', 5, 'info')
     elseif not run.startAt then
@@ -1916,8 +2149,8 @@ local function stepToStart(dt)
       run.startAt = newStart
       rallyA.systemNote('rescheduled')
     else
-      say('Start time ' .. M.formatClock(run.startAt) .. '. Wait for your minute' ..
-        (run.startAt - M.clock() > M.SKIP_TO_S + 10 and ' (Interact, Shift+E: skip the wait).' or '.'), 5, 'info')
+      -- (how to skip the wait is in the HUD's strip, by the device in use)
+      say('Start time ' .. M.formatClock(run.startAt) .. '. Wait for your minute.', 5, 'info')
     end
   elseif zs == 'done' then
     -- (the co-driver from the start afresh: whatever it picked up on the way here is dropped)
@@ -1934,20 +2167,29 @@ local function drawStartLine()
   local s = run.state
   if not (s == 'toAtc' or s == 'toStart' or s == 'waitStart' or (s == 'running' and (run.clock or 0) < 10)) then return end
   local p = carPos()
-  local sp, dir = geo.pointAt(run.line, run.cum, run.startM)
-  if not (p and sp) or (p.x - sp.x) ^ 2 + (p.y - sp.y) ^ 2 > M.START_LINE_SHOW_M ^ 2 then return end
+  -- (J65: the line's ends worked out once per stage line -- a world shift gives a new run.line -- not every frame)
+  local c = run.startLineAt
+  if not (c and c.line == run.line and c.startM == run.startM) then
+    local sp, dir = geo.pointAt(run.line, run.cum, run.startM)
+    if not sp then return end
+    c = { line = run.line, startM = run.startM, sp = sp, dir = dir }
+    run.startLineAt = c
+  end
+  local sp, dir = c.sp, c.dir
+  if not p or (p.x - sp.x) ^ 2 + (p.y - sp.y) ^ 2 > M.START_LINE_SHOW_M ^ 2 then return end
   if not run.startHalf then
     local road = props.roadAt(sp.x, sp.y, dir)
     run.startHalf = road and road.half or 3.5
   end
-  local h = run.startHalf
-  local rx, ry = dir.y, -dir.x
-  local z = (sp.z or p.z) + 0.04
+  if not c.a then
+    local h = run.startHalf
+    local rx, ry = dir.y, -dir.x
+    local z = (sp.z or p.z) + 0.04
+    c.a, c.b = vec3(sp.x - rx * h, sp.y - ry * h, z), vec3(sp.x + rx * h, sp.y + ry * h, z)
+    c.size = Point2F(0.03, 0.45)
+  end
   lineColor = lineColor or ColorF(1, 1, 1, 0.95)
-  local ok = pcall(function()
-    debugDrawer:drawSquarePrism(vec3(sp.x - rx * h, sp.y - ry * h, z), vec3(sp.x + rx * h, sp.y + ry * h, z),
-      Point2F(0.03, 0.45), Point2F(0.03, 0.45), lineColor)
-  end)
+  local ok = pcall(debugDrawer.drawSquarePrism, debugDrawer, c.a, c.b, c.size, c.size, lineColor)
   if not ok then run.noStartLine = true end
 end
 M._drawStartLine = drawStartLine
@@ -1961,6 +2203,21 @@ local function stepWaitStart(dt)
   -- held on the line until GO (the freeze, launch control on), so the player can rev without moving; moving off
   -- before GO (a held car that was not, e.g. a switched car) is still a jump start (the stage clock runs from the start)
   run.staged = run.staged or p
+  -- (a rewind or a reset moves the car in an instant: it waits from where it was put, no jump start for it -- only a
+  -- car that drives off is one)
+  -- (only where it gains nothing: not past the line -- a car put ahead is a jump start; behind, on the road or off it, is
+  -- no gain)
+  local putOk = false
+  if p and run.stagedLast and geo.dist2d(p, run.stagedLast) > M.PUT_STEP_M then
+    local along, off = geo.follow(run.line, run.cum, p, run.prevAlong, M.FOLLOW_BACK_M, M.FOLLOW_AHEAD_M, M.OFF_ROUTE_M)
+    putOk = along ~= nil and along <= run.startM + 3
+  end
+  if putOk then
+    log('I', logTag, string.format('on the line: the car put %.1f m away (a rewind or a reset): waiting from there',
+      geo.dist2d(p, run.stagedLast)))
+    run.staged = p
+  end
+  run.stagedLast = p or run.stagedLast
   if p and run.staged and not run.jumpStart and geo.dist2d(p, run.staged) > M.JUMP_START_M then
     run.jumpStart = true
     run.jumpStartAt = M.clock()
@@ -2062,6 +2319,59 @@ M._splitsTick = function(r, spd) local was = run run = r splitsTick(spd) run = w
 
 M.splitRows = hudFrame.splitRows
 
+-- The stage's surface from the drive (surface.lua): every SURFACE_EVERY_S the car is asked what ground its wheels
+-- are on, and the answer (M.groundSample, called back by the car) is kept with how far along the stage it was. At the
+-- finish the samples become the stage's driven surface (events.saveDrivenSurface).
+-- UNVERIFIED IN GAME: the vehicle side reads each wheel's contact material (wheels.wheelRotators[i].contactMaterialID1)
+-- and its name from the particle materials table. Every step is guarded: a car that cannot say leaves no samples,
+-- and with none the menu simply shows no driven surface.
+M.SURFACE_EVERY_S = 0.5
+M.VEH_GROUND = [[
+rawset(_G, 'earthRally_ground', function()
+  local names = {}
+  pcall(function()
+    local mt = particles.getMaterialsParticlesTable()
+    for _, w in pairs(wheels.wheelRotators or {}) do
+      local id = w.contactMaterialID1
+      local m = id and id >= 0 and mt and mt[id]
+      if m and m.name then names[#names + 1] = m.name end
+    end
+  end)
+  obj:queueGameEngineLua(string.format('earthRally_main.groundSample(%q)', table.concat(names, ',')))
+end)
+earthRally_ground()
+]]
+local function surfaceTick(dt, veh)
+  run.surfT = (run.surfT or 0) + dt
+  if run.surfT < M.SURFACE_EVERY_S or not veh then return end
+  run.surfT = 0
+  pcall(function() veh:queueLuaCommand(M.VEH_GROUND) end)
+end
+
+-- The car's answer: its wheels' ground models, comma-separated. The most common kind among them, at the car's place
+-- along the stage now.
+function M.groundSample(names)
+  if not run or run.state ~= 'running' or type(names) ~= 'string' then return end
+  run.surfAsked = (run.surfAsked or 0) + 1
+  if names == '' then return end
+  local count, best, bestN = {}, nil, 0
+  for n in names:gmatch('[^,]+') do
+    local k = surface.ofGround(n)
+    run.surfNames = run.surfNames or {}
+    run.surfNames[n] = (run.surfNames[n] or 0) + 1
+    if k then
+      count[k] = (count[k] or 0) + 1
+      if count[k] > bestN then best, bestN = k, count[k] end
+    end
+  end
+  local span = (run.finishM or 0) - (run.startM or 0)
+  if not best or span <= 0 then return end
+  local f = ((run.along or 0) - run.startM) / span
+  if f < 0 or f > 1 then return end
+  run.surf = run.surf or {}
+  run.surf[#run.surf + 1] = { f, best }
+end
+
 local function stepRunning(dtSim)
   routeOff()
   run.clock = run.clock + dtSim
@@ -2082,6 +2392,7 @@ local function stepRunning(dtSim)
   props.update(p, earth.toGame, along)
   run.along, run.off = along, off
   pcall(splitsTick, speed())
+  pcall(surfaceTick, dtSim, veh)
   if run.online then
     local okP, pose = pcall(earth.pose)
     if okP and pose then online.runSample(run.online, run.clock, pose.lat, pose.lon) end
@@ -2134,6 +2445,18 @@ local function stepRunning(dtSim)
         lineKey = run.lineKey, date = os.date('!%Y-%m-%dT%H:%M:%SZ') })
     end
     run.finalTime, run.best = time, best
+    -- (what the tyres were on, kept as the stage's driven surface)
+    local okS, parts = pcall(surface.fromSamples, run.surf)
+    if okS and parts then pcall(events.saveDrivenSurface, run.event.id, run.stage.id, parts) end
+    -- (for the in-game check of the ground sampling: how many answers came back, the ground names the wheels read
+    --  and how many samples counted; an unknown name here is added to surface.lua GROUND)
+    pcall(function()
+      local seen = {}
+      for nm, c in pairs(run.surfNames or {}) do seen[#seen + 1] = string.format('%s %d%s', nm, c, surface.ofGround(nm) and '' or ' (unknown)') end
+      table.sort(seen)
+      log('I', logTag, string.format('surface: %d answers, %d samples counted, %s; ground: %s', run.surfAsked or 0,
+        #(run.surf or {}), (okS and parts) and 'saved' or 'not saved', #seen > 0 and table.concat(seen, ', ') or 'none'))
+    end)
     pcall(M.noteCar)
     pcall(stats.stageEnded, run, 'finished')
     run.sinceFinish = 0
@@ -2295,7 +2618,7 @@ function M.controlProps(event, stage)
   if had and had.forStage == stage.id then return true end
   local ctl = stage.controls or {}
   local st0 = ctl.start or (stage.line and stage.line[1] and { lat = stage.line[1][1], lon = stage.line[1][2] })
-  if not (ctl.atc and st0) then return false end
+  if not (M.stageAtc(stage) and st0) then return false end
   local a = ctlGame(ctl.atc)
   local sx, sy = earth.toGame(st0.lat, st0.lon, 0)
   if not (a and sx) then return false end
@@ -2321,7 +2644,9 @@ local function atBoard(a, p)
   -- (no road point for the boards: the map's own ATC point, which can lie off the road where the car cannot get
   -- within AT_BOARD_M of it: a wider ring round it then)
   local raw = b == nil
-  b = b or ctlGame(a.stage.controls.atc)
+  -- (the stage's ATC as the run takes it: one left out past the start, A10, is no board; its start then is)
+  local atc0 = M.stageAtc(a.stage)
+  b = b or ctlGame(atc0 or a.stage.controls.start)
   if not b then return false end
   local d = math.sqrt((gp.x - b.x) ^ 2 + (gp.y - b.y) ^ 2)
   a.boardM = d
@@ -2510,8 +2835,15 @@ function M.update(dtReal, dtSim)
       run.clockExtOwned = rawget(_G, M.CLOCK_EXT) ~= nil
     end
   end
-  if s == 'toAtc' or s == 'toStart' or s == 'waitStart' or (s == 'running' and (run.clock or 0) < 8) then
+  -- (J65: after GO the clock counts on by itself -- rallyStartClock.onPreRender adds the sim time to the last time fed
+  --  -- so it is fed the launch and then once every START_CLOCK_FEED_S, not every frame)
+  if s == 'toAtc' or s == 'toStart' or s == 'waitStart' then
     feedStartClock()
+    run.clockFedAt = nil
+  elseif s == 'running' and (run.clock or 0) < 8 and
+         (not run.clockFedAt or (run.realT or 0) - run.clockFedAt >= M.START_CLOCK_FEED_S) then
+    feedStartClock()
+    run.clockFedAt = run.realT or 0
   end
   -- the stage layout held while the run has it on: a car reloaded (Ctrl+R) or replaced mid-stage put the game's own
   -- layout back, and the progress bar, the finish time and the results card were gone (in game, 2026-11-13)
@@ -2523,21 +2855,39 @@ function M.update(dtReal, dtSim)
       run.layoutCheckIn = run.layoutCheckIn - (dtReal or 0)
       if run.layoutCheckIn <= 0 then run.layoutCheckIn = nil pcall(logLayout) end
     end
+    -- (the mini map off as the car reaches the time control, or the start line on a stage with none: the swap made
+    --  the frame the run's state says so, and only from one of our layouts to the other -- the radial menu, the
+    --  garage, photo mode keep theirs, as below)
+    local want = M.layoutFor(run)
+    if want == M.STAGE_LAYOUT and run.state ~= 'finished' then run.mapOff = true end
+    if want ~= run.layoutWant then
+      run.layoutWant = want
+      local gs = rawget(_G, 'core_gamestate')
+      if M.isOurLayout(stateLayout()) and stateLayout() ~= want and gs and gs.setGameState then
+        pcall(gs.setGameState, nil, want)
+        log('I', logTag, 'stage layout: ' .. want .. ' (run ' .. tostring(run.state) .. ')')
+      end
+    end
     run.layoutHoldT = (run.layoutHoldT or 0) + (dtReal or 0)
     if run.layoutHoldT >= M.LAYOUT_HOLD_S then
       run.layoutHoldT = 0
       local gs = rawget(_G, 'core_gamestate')
       local cur = stateLayout()
       if M.holdOver(cur, run.oldLayout) and gs and gs.setGameState then
-        pcall(gs.setGameState, nil, M.STAGE_LAYOUT)
+        pcall(gs.setGameState, nil, run.layoutWant or M.STAGE_LAYOUT)
         run.layoutCheckIn = M.LAYOUT_CHECK_S
         run.layoutLeft = nil
         log('I', logTag, 'stage layout back on (' .. tostring(cur) .. ' had been put on)')
-      elseif cur ~= M.STAGE_LAYOUT and cur ~= run.layoutLeft then
+      elseif not M.isOurLayout(cur) and cur ~= run.layoutLeft then
         run.layoutLeft = cur
         log('I', logTag, 'stage layout: the game put ' .. tostring(cur) .. ' on; left to it')
-      elseif cur == M.STAGE_LAYOUT then
+      elseif M.isOurLayout(cur) then
         run.layoutLeft = nil
+        -- (one of ours, but not the one wanted now: a menu that put the earlier one back as it closed)
+        if run.layoutWant and cur ~= run.layoutWant and gs and gs.setGameState then
+          pcall(gs.setGameState, nil, run.layoutWant)
+          log('I', logTag, 'stage layout: ' .. run.layoutWant .. ' put back over ' .. tostring(cur))
+        end
       end
     end
   end
@@ -2554,6 +2904,8 @@ function M.update(dtReal, dtSim)
   if run.live and s ~= 'failed' and (s ~= 'finished' or
       (not run.live.saved and (run.sinceFinish or 0) < M.LIVE_AFTER_FINISH_S)) then liveTick() end
   if not run then return end
+  -- (held off as a live recce's new line is, round GO: a reload then drops the countdown's calls)
+  if run.notesStale and M.NOTES_STALE_STATES[s] and not earth.rebasing() and not liveHeld() then pcall(rebuildNotes) end
   if s == 'travel' then stepTravel(dtReal)
   elseif s == 'anchor' then stepAnchor(dtReal)
   elseif s == 'build' then stepBuild()
@@ -2628,10 +2980,8 @@ function M.arrivalPoint(stage)
   local ctl = stage.controls or {}
   local st = ctl.start or (stage.line and stage.line[1] and { lat = stage.line[1][1], lon = stage.line[1][2] })
   if not st then return nil end
-  if ctl.atc then
-    local d = geo.metres(ctl.atc.lat, ctl.atc.lon, st.lat, st.lon)
-    if d <= M.ATC_MAX_FROM_START_M and d >= 5 then return ctl.atc.lat, ctl.atc.lon, 'ATC' end
-  end
+  local atc = M.stageAtc(stage)
+  if atc then return atc.lat, atc.lon, 'ATC' end
   return st.lat, st.lon, 'start'
 end
 
@@ -2667,6 +3017,7 @@ function M.faceStage(stage, eventId)
       local fx, fy = earth.toGame(ahead[1], ahead[2], 0)
       if bx and ax and fx and (fx - ax) ^ 2 + (fy - ay) ^ 2 > 1 then
         local z = groundNear(bx, by, back[3] and bz or p.z) + 1.0
+        markPlaced({ x = bx, y = by, z = z })
         return M.placeCar(veh, { x = bx, y = by, z = z }, { x = fx - ax, y = fy - ay, z = 0 }), 'stage line'
       end
     end
@@ -2685,9 +3036,11 @@ function M.faceStage(stage, eventId)
   local spot = M.roadSpot(ax, ay, dir, -M.CAR_BEHIND_LINE_M)
   if spot.road then
     local z = groundNear(spot.x, spot.y, spot.z or p.z) + 1.0
+    markPlaced({ x = spot.x, y = spot.y, z = z })
     return M.placeCar(veh, { x = spot.x, y = spot.y, z = z }, { x = spot.dx, y = spot.dy, z = 0 }), 'road map'
   end
   -- 3. no road known here: where it stands, turned along the stage
+  markPlaced(p)
   return M.placeCar(veh, { x = p.x, y = p.y, z = p.z + 0.3 }, { x = dir.x, y = dir.y, z = 0 }), 'turned only'
 end
 
@@ -2700,13 +3053,20 @@ end
 -- there".
 -- backM: how far before the board (CAR_BEFORE_ATC_M by default; the rally's skip transit, SKIP_BEFORE_ATC_M: inside
 -- AT_BOARD_M, so the car is at the board as if driven in).
+-- eventId (bug sweep A12): the car turned towards the start as it is on the stage's line on the roads (events.timedSpan,
+-- the point Run stage's stepPlace turns towards), so the two pick the same road at a junction; the organisers' start
+-- without it. (A string in backM's place is the event id: the auto recce's landing calls faceAtc(stage, eventId).)
 M.SKIP_BEFORE_ATC_M = 10
-function M.faceAtc(stage, backM)
+function M.faceAtc(stage, backM, eventId)
+  if type(backM) == 'string' then backM, eventId = nil, backM end
   local p, veh = carPos()
   if not (p and veh and stage.line and #stage.line >= 1) then return false end
   local lat, lon, kind = M.arrivalPoint(stage)
   if kind ~= 'ATC' then return false end
   local s = stage.controls and stage.controls.start or { lat = stage.line[1][1], lon = stage.line[1][2] }
+  local source = eventId and events.stageLine(eventId, stage.id, stage)
+  local span = source and events.timedSpan(source, stage)
+  if span and span.start then s = { lat = span.start[1], lon = span.start[2] } end
   local a, sp = ctlGame({ lat = lat, lon = lon }), ctlGame(s)
   if not (a and sp) then return false end
   local spot = spotBeforeAtc(a, sp, p.z, backM)
@@ -2731,9 +3091,9 @@ end
 -- deg either way). When the road map has its road there by now: CAR_BEFORE_ATC_M before the board on it, facing it,
 -- as faceAtc means to. Without one (1.7.3, the owner, 2026-11-17: "set down on the ATC road point"): ON the matched
 -- road point, at its ground height, turned along the matched road the way that leads on to the start. Not stepped
--- 40 m back across ground with no road known: it stays inside DRIVEN_THERE_MIN_M of the board, so Run stage sets it
--- down properly later, as it does a car left on the raw point. A road point further than that from the board is
--- not used: the car stays on the raw point, where it already is inside. Only when the car is still where the landing
+-- 40 m back across ground with no road known: Run stage sets it down properly later, as it does a car left on the
+-- raw point (a road point DRIVEN_THERE_MIN_M or more from the board is remembered, so it is not read as the
+-- player's parked car: D36). Only when the car is still where the landing
 -- left it (within ATC_LEFT_NEAR_M of the ATC): a car the player has driven off is not moved.
 -- Returns true and how, or false and why.
 M.ATC_LEFT_NEAR_M = 200
@@ -2759,14 +3119,13 @@ function M.faceAtcFrom(stage, atc)
     M.placeCar(veh, spot, { x = spot.dx, y = spot.dy, z = 0 })
     return true, 'on the road map, at the matched ATC'
   end
-  -- 2. no road map there yet: on the matched road point itself, if that is inside DRIVEN_THERE_MIN_M of the board
-  -- Run stage measures from (the stage's own ATC, the organisers' point)
+  -- 2. no road map there yet: on the matched road point itself. One DRIVEN_THERE_MIN_M or more from the board Run
+  -- stage measures from (the stage's own ATC, the organisers' point) would read as parked there by the player, so it
+  -- is noted (D36: atcRoadPlaced) and Run stage still sets a car left on it down before the board.
   local board = (type(atc.lat) == 'number' and type(atc.lon) == 'number') and atc
     or (stage.controls and stage.controls.atc)
-  if type(board) == 'table' and type(board.lat) == 'number' and type(board.lon) == 'number'
-     and geo.metres(board.lat, board.lon, atc.roadLat, atc.roadLon) >= M.DRIVEN_THERE_MIN_M - 1 then
-    return false, 'the matched road point is too far from the board: left for Run stage'
-  end
+  local far = type(board) == 'table' and type(board.lat) == 'number' and type(board.lon) == 'number'
+     and geo.metres(board.lat, board.lon, atc.roadLat, atc.roadLon) >= M.DRIVEN_THERE_MIN_M - 1
   -- turned along the matched road's bearing: a step along it in lat / lon, turned into game coordinates (the frame's
   -- north is not true north away from the origin), the way on to the start chosen of its two ways
   local r = math.rad(atc.deg)
@@ -2781,6 +3140,7 @@ function M.faceAtcFrom(stage, atc)
   if dx * (sp.x - a.x) + dy * (sp.y - a.y) < 0 then dx, dy = -dx, -dy end
   local z = groundNear(a.x, a.y, p.z)
   M.placeCar(veh, { x = a.x, y = a.y, z = z + 1.0 }, { x = dx, y = dy, z = 0 })
+  atcRoadPlaced = far and { stageId = stage.id, lat = atc.roadLat, lon = atc.roadLon } or nil
   return true, 'on the matched ATC road point'
 end
 
@@ -2864,8 +3224,8 @@ function M.backOnRoad(opts)
   return true
 end
 
--- A single stage (not a pass of a full rally) under way on its road: the game's own reset is held off then and
--- Back on the road is the reset (main.lua stageResetBlock).
+-- A single stage (not a pass of a full rally) under way on its road: the game's own reset is Back on the road then,
+-- the car mended (main.lua resetWrapSync).
 function M.singleStageLive()
   return run ~= nil and not run.inRally and run.line ~= nil and (run.state == 'toAtc' or run.state == 'toStart'
     or run.state == 'waitStart' or run.state == 'running' or run.state == 'toStop')

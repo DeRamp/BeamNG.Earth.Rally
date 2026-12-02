@@ -29,7 +29,7 @@
           <div v-else class="er-wait">
             <div class="er-w1">Due {{ wait.due || L.card.due }} — check in at your minute</div>
             <div class="er-cd">{{ mmss(wait.leftS) }}</div>
-            <div v-if="!earlyCost" class="er-w2" @click="skipWait"><span class="er-kbd">Shift+E</span>or <span class="er-k er-ky">Y</span>Skip the wait</div>
+            <div v-if="!earlyCost" class="er-w2" @click="skipWait"><span v-if="pad" class="er-gl" v-html="glyph('y')"></span><span v-else class="er-kbd">Shift+E</span>Skip the wait</div>
           </div>
         </div>
         <div class="er-r">
@@ -71,9 +71,10 @@
       </div>
     </div>
     <div class="er-load-foot">
-      <span v-if="wait && earlyCost && L.ready"><span class="er-k">A</span>Check in now · {{ earlyCost }}</span>
-      <span v-else-if="wait && !earlyCost"><span class="er-k er-ky">Y</span>Skip the wait</span>
-      <span v-else-if="L.kind === 'atc' && L.ready"><span class="er-k">A</span>Continue</span>
+      <!-- (the owner, 2026-12-02) a controller's buttons as icons, only with one in use; the keyboard's keys otherwise -->
+      <span v-if="wait && earlyCost && L.ready"><span v-if="pad" class="er-gl" v-html="glyph('a')"></span><span v-else class="er-kbd">Enter</span>Check in now · {{ earlyCost }}</span>
+      <span v-else-if="wait && !earlyCost"><span v-if="pad" class="er-gl" v-html="glyph('y')"></span><span v-else class="er-kbd">Shift+E</span>Skip the wait</span>
+      <span v-else-if="L.kind === 'atc' && L.ready"><span v-if="pad" class="er-gl" v-html="glyph('a')"></span><span v-else class="er-kbd">Enter</span>Continue</span>
       <span class="er-paused">Game paused</span>
     </div>
   </div>
@@ -84,6 +85,8 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue"
 import { BngButton, ACCENTS } from "@/common/components/base"
 import { vBngUiNavFocus, vBngOnUiNav } from "@/common/directives"
 import { engineLua, arr, refreshState, focusButton, mmss } from "./store.js"
+import { usePad } from "./pad.js"
+import { glyph } from "./padGlyph.js"
 
 // up: true while the screen is up (the page under it stops drawing itself, #60)
 const emit = defineEmits(["view", "up"])
@@ -115,6 +118,7 @@ function navLog(n) {
   engineLua(`log('I', 'earthRally', ${JSON.stringify(`loading screen got ${n} from the pad (ready ${!!(L.value && L.value.ready)})`)})`)
 }
 function okPress() { if (L.value && L.value.kind === "atc" && L.value.ready && (!wait.value || earlyCost.value)) cont() }
+const pad = usePad()
 
 // ---- the rally loop, timed: nil on an untimed rally, so its card is as before
 const wait = computed(() => {
@@ -165,52 +169,50 @@ onUnmounted(() => { if (timer) clearInterval(timer); window.removeEventListener(
 
 <style lang="scss" scoped>
 /* (#60) a background of its own, solid: the game and the menu page never show through */
-.er-load-wrap { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; color: #f0f0f0;
-  background: radial-gradient(ellipse at 70% 30%, #2a2219 0%, #121418 60%, #0b0c0f 100%); }
+.er-load-wrap { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; color: var(--er-ink);
+  background: radial-gradient(ellipse at 70% 30%, #2a2219 0%, var(--er-panel) 60%, var(--er-panel) 100%); }
 .er-load-top { height: 84px; display: flex; align-items: center; padding: 0 64px; font-size: 30px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; background: linear-gradient(180deg, rgba(0, 0, 0, 0.8), rgba(0, 0, 0, 0.35)); }
-.er-accent { color: #f26b1d; margin-right: 10px; }
+.er-accent { color: var(--er-orange); margin-right: 10px; }
 .er-load-mid { flex: 1; display: flex; align-items: center; justify-content: center; padding: 28px 64px; }
-.er-load-foot { height: 56px; display: flex; align-items: center; gap: 30px; padding: 0 64px; background: rgba(0, 0, 0, 0.6); color: #b8bcc6; font-size: 17px; }
-.er-k { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; font-weight: 700; font-size: 14px; color: #111; background: #6cc24a; margin-right: 8px; }
-.er-paused { margin-left: auto; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; color: #8a909a; }
+.er-load-foot { height: 56px; display: flex; align-items: center; gap: 30px; padding: 0 64px; background: rgba(0, 0, 0, 0.6); color: var(--er-muted); font-size: 17px; }
+.er-paused { margin-left: auto; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--er-dim); }
 .er-lcard { background: rgba(0, 0, 0, 0.6); border-radius: 10px; }
 .er-load { width: 980px; padding: 44px 52px; }
-.er-kick { font-size: 17px; letter-spacing: 0.18em; text-transform: uppercase; color: #f26b1d; font-weight: 700; }
+.er-kick { font-size: 17px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--er-orange); font-weight: 700; }
 h1 { margin: 8px 0 6px; font-size: 52px; line-height: 1.05; text-transform: uppercase; font-weight: 800; }
-.er-sub { font-size: 21px; color: #b8bcc6; margin-bottom: 28px; }
-.er-bar { height: 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin: 8px 0 10px; i { display: block; height: 100%; background: #f26b1d; border-radius: 6px; } }
-.er-barlbl { display: flex; justify-content: space-between; color: #b8bcc6; font-size: 17px; }
+.er-sub { font-size: 21px; color: var(--er-muted); margin-bottom: 28px; }
+.er-bar { height: 12px; border-radius: 6px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin: 8px 0 10px; i { display: block; height: 100%; background: var(--er-orange); border-radius: 6px; } }
+.er-barlbl { display: flex; justify-content: space-between; color: var(--er-muted); font-size: 17px; }
 .er-steps { margin: 26px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; font-size: 20px;
-  li { display: flex; align-items: center; gap: 14px; color: #8a909a; }
-  li.done { color: #e8eaee; } li.now { color: #fff; font-weight: 600; } }
-.er-dot { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #5a606a; display: inline-flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0; }
-.done .er-dot { background: #3ccf7e; border-color: #3ccf7e; color: #062; }
-.now .er-dot { border-color: #f26b1d; border-top-color: transparent; animation: er-spin 1s linear infinite; }
+  li { display: flex; align-items: center; gap: 14px; color: var(--er-dim); }
+  li.done { color: var(--er-ink); } li.now { color: var(--er-ink); font-weight: 600; } }
+.er-dot { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--er-dim); display: inline-flex; align-items: center; justify-content: center; font-size: 15px; flex-shrink: 0; }
+.done .er-dot { background: var(--er-faster); border-color: var(--er-faster); color: var(--er-on-light); }
+.now .er-dot { border-color: var(--er-orange); border-top-color: transparent; animation: er-spin 1s linear infinite; }
 @keyframes er-spin { to { transform: rotate(360deg); } }
 @keyframes er-slide { from { left: 0; } to { left: 70%; } }
 .er-world { margin-top: 26px; padding: 18px 20px 30px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); }
-.er-wt { display: flex; justify-content: space-between; font-size: 18px; margin-bottom: 10px; b { font-weight: 600; } span { color: #b8bcc6; } span.er-ok { color: #3ccf7e; } }
+.er-wt { display: flex; justify-content: space-between; font-size: 18px; margin-bottom: 10px; b { font-weight: 600; } span { color: var(--er-muted); } span.er-ok { color: var(--er-faster); } }
 .er-wbar { position: relative; height: 14px; border-radius: 7px; background: rgba(255, 255, 255, 0.12);
-  i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: #3b8beb; }
-  i.full { background: #3ccf7e; }
-  i.move { width: 30%; background: repeating-linear-gradient(90deg, #3b8beb 0 14px, #2a6bb8 14px 28px); animation: er-slide 1.6s linear infinite; }
-  em { position: absolute; top: -6px; bottom: -6px; width: 3px; background: #fff; border-radius: 2px; }
-  u { position: absolute; top: 20px; transform: translateX(-50%); text-decoration: none; font-size: 14px; color: #fff; white-space: nowrap; } }
-.er-tip { margin-top: 30px; padding-top: 20px; border-top: 1px solid rgba(255, 255, 255, 0.1); color: #b8bcc6; font-size: 17px; }
+  i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 7px; background: var(--er-orange); }
+  i.full { background: var(--er-faster); }
+  i.move { width: 30%; background: repeating-linear-gradient(90deg, var(--er-orange) 0 14px, var(--er-orange-500) 14px 28px); animation: er-slide 1.6s linear infinite; }
+  em { position: absolute; top: -6px; bottom: -6px; width: 3px; background: var(--er-ink); border-radius: 2px; }
+  u { position: absolute; top: 20px; transform: translateX(-50%); text-decoration: none; font-size: 14px; color: var(--er-ink); white-space: nowrap; } }
+.er-tip { margin-top: 30px; padding-top: 20px; border-top: 1px solid rgba(255, 255, 255, 0.1); color: var(--er-muted); font-size: 17px; }
 .er-tc { width: 1080px; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden;
   .er-l { padding: 42px 46px; }
   .er-r { padding: 42px 46px; background: rgba(255, 255, 255, 0.04); display: flex; flex-direction: column; }
-  h3 { margin: 0 0 14px; font-size: 18px; letter-spacing: 0.14em; text-transform: uppercase; color: #b8bcc6; font-weight: 600; }
+  h3 { margin: 0 0 14px; font-size: 18px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--er-muted); font-weight: 600; }
   .er-steps { margin: 0; font-size: 18px; } }
 .er-tcrow { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-size: 20px;
-  span { color: #b8bcc6; } b { font-family: "Overpass Mono", monospace; font-size: 26px; } b.er-sm { font-family: inherit; font-size: 18px; font-weight: 500; } }
+  span { color: var(--er-muted); } b { font-family: "Overpass Mono", monospace; font-size: 26px; } b.er-sm { font-family: inherit; font-size: 18px; font-weight: 500; } }
 .er-big { width: 100%; margin-top: 24px; font-size: 24px; }
-.er-tcrow b.er-ok { color: #3ccf7e; } .er-tcrow b.er-late { color: #ffd36b; }
-.er-ky { background: #f0c419; }
-.er-wait { margin-top: 22px; padding: 18px 20px; border-radius: 8px; background: rgba(255, 211, 107, 0.08); box-shadow: inset 4px 0 0 #ffd36b; }
+.er-tcrow b.er-ok { color: var(--er-faster); } .er-tcrow b.er-late { color: var(--er-flag-ink); }
+.er-gl { display: inline-flex; margin-right: 8px; font-size: 20px; }
+.er-wait { margin-top: 22px; padding: 18px 20px; border-radius: 8px; background: rgba(242, 179, 61, 0.08); box-shadow: inset 4px 0 0 var(--er-flag-ink); }
 .er-w1 { font-size: 20px; font-weight: 600; }
 .er-cd { font: 700 64px "Overpass Mono", monospace; line-height: 1.1; margin: 6px 0 4px; }
-.er-w2 { font-size: 17px; color: #b8bcc6; cursor: pointer; display: flex; align-items: center; }
-.er-kbd { display: inline-block; font: 700 15px "Overpass Mono", monospace; padding: 1px 8px; border-radius: 4px; background: #fff; color: #111; margin-right: 8px; }
-.er-w2 .er-k { margin-left: 6px; }
+.er-w2 { font-size: 17px; color: var(--er-muted); cursor: pointer; display: flex; align-items: center; }
+.er-kbd { display: inline-block; font: 700 15px "Overpass Mono", monospace; padding: 1px 8px; border-radius: 4px; background: var(--er-ink); color: var(--er-on-light); margin-right: 8px; }
 </style>

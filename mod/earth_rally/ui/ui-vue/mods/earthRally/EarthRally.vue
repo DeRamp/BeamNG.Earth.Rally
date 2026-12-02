@@ -22,10 +22,21 @@
       <div class="er-crumbs"><span v-for="(c, i) in crumbs" :key="i" :class="{ 'er-cgo': c.go }" @click="c.go && c.go()">{{ c.label }}</span></div>
       <div class="er-right">
         <BngButton v-if="!mp && view !== 'settings' && view !== 'home'" :accent="ACCENTS.outlined" @click="openSettings">Settings</BngButton>
+        <!-- (the owner, 2026-12-02) Escape mid-drive opens this page, so the way out of the level is here too -->
+        <template v-if="st.inLevel && !mp">
+          <BngButton :accent="ACCENTS.outlined" @click="gameMenu">Game menu</BngButton>
+          <BngButton :accent="ACCENTS.outlined" @click="mainMenuPress">Main menu</BngButton>
+        </template>
       </div>
     </div>
+    <!-- Main menu with a run under way: asked once (a rally is saved; a stage's run ends) -->
+    <div v-if="leaveAsk" class="er-banner">
+      <span>{{ st.rallyActive && !st.rallyActive.done ? "Leave to the main menu? You continue this rally later from the last service." : "Leave to the main menu? This stage run ends." }}</span>
+      <BngButton :accent="ACCENTS.main" @click="mainMenu">Leave</BngButton>
+      <BngButton :accent="ACCENTS.outlined" @click="leaveAsk = false">Cancel</BngButton>
+    </div>
 
-    <div class="er-content" :class="{ 'er-content-fill': view === 'home' }" v-bng-ui-nav-scroll>
+    <div class="er-content" :class="{ 'er-content-fill': view === 'home', 'er-content-fit': FIT_VIEWS.includes(view) && !mp }" v-bng-ui-nav-scroll>
       <!-- (plan F) in a BeamMP session the menu is this one card, whatever page it was on; Close (A or B) shuts it
            (docs/mockups-rally-loop/weather.html, c) -->
       <div v-if="mp" class="er-mp">
@@ -43,7 +54,12 @@
         <BngButton v-if="st.run && st.run.busy" :accent="ACCENTS.outlined" @click="action('abort')">Stop the run</BngButton>
         <!-- No Download / Not now here: the answer lives in the stage's own row and on its page, in the Auto
              recce column, so one press is answered where it was made. The banner still SAYS what is waiting. -->
-        <BngButton v-if="auto" :accent="ACCENTS.outlined" @click="action('autoRecceStop')">{{ autoStopLabel }}</BngButton>
+        <template v-if="auto && stopAsk === 'bar'">
+          <span class="er-fb-warn">{{ STOP_ASK }}</span>
+          <BngButton :accent="ACCENTS.main" @click="stopAuto('bar')">{{ autoStopLabel }}</BngButton>
+          <BngButton :accent="ACCENTS.outlined" @click="stopAsk = null">Cancel</BngButton>
+        </template>
+        <BngButton v-else-if="auto" :accent="ACCENTS.outlined" @click="stopAuto('bar')">{{ autoStopLabel }}</BngButton>
         <template v-if="st.recce">
           <BngButton :accent="ACCENTS.main" @click="action('recceSave')">Save recce</BngButton>
           <BngButton :accent="ACCENTS.outlined" @click="action('recceSaveAnyway')">Save anyway</BngButton>
@@ -84,7 +100,7 @@
       <EarthRallyFull v-else-if="view === 'timecard'" kind="card" @view="fullView" />
 
       <!-- ===== a rally ===== -->
-      <section v-else-if="view === 'rally' && rly">
+      <section v-else-if="view === 'rally' && rly" class="er-fit">
         <!-- the banner: the rally's photo behind, its logo (or a drawn plate), its round, dates and town -->
         <div class="er-rbanner">
           <EarthRallyPic class="er-rb-photo" bare :url="(rly.media && (rly.media.photo || rly.media.cover)) || ''" />
@@ -125,12 +141,9 @@
           </template>
         </div>
         <!-- Results (with real results) and Rules (when the file has any): no tabs at all on a rally with neither -->
-        <div v-if="(rallyTabs.length > 1 || legend) && !resultsFrom" class="er-under-banner">
+        <div v-if="rallyTabs.length > 1 && !resultsFrom" class="er-under-banner">
           <div v-if="rallyTabs.length > 1" class="er-tabs">
             <span v-for="t in rallyTabs" :key="t.id" tabindex="0" bng-nav-item :class="{ on: curTab === t.id }" @click="rallyTab = t.id" @keydown.enter="rallyTab = t.id">{{ t.label }}</span>
-          </div>
-          <div v-if="legend && curTab === 'stages'" class="er-legend">
-            <template v-if="rly.anyCancelled"><s>{{ cancelledSs }}</s> pass cancelled on the day</template><template v-if="rly.anyCancelled && rly.hasBoard"> · </template><template v-if="rly.hasBoard"><b>Place</b>: your best against the real field</template>
           </div>
         </div>
         <div v-if="curTab === 'results' && rly.rallyFinished" class="er-card er-yourfull">
@@ -141,7 +154,7 @@
             <span v-for="(c, i) in fullChips" :key="i" class="er-chip" :class="{ stop: c.stop, sr: c.sr }">{{ c.label }}<span v-if="c.timeS != null" class="er-mono">{{ time(c.timeS) }}</span><i v-if="c.penS > 0">{{ roadText(c.penS) }}</i></span>
           </div>
         </div>
-        <EarthRallyResults v-if="curTab === 'results'" :r="rly.results" />
+        <EarthRallyResults v-if="curTab === 'results'" class="er-results-scroll" :r="rly.results" />
         <div v-else-if="curTab === 'rules'" class="er-card er-rules">
           <div v-for="(l, i) in arr(rly.rules)" :key="i" class="er-rule">
             <span>{{ l.label }}</span><span><span class="er-rv">{{ l.value }}</span><span v-if="l.inGame" class="er-in">IN GAME</span></span>
@@ -152,15 +165,21 @@
              section 3). Its header cell is deliberately empty -- an AUTO RECCE heading over a column blank on most
              rows reads as data, and advertises on every row something half of them cannot do. -->
         <div class="er-card er-stages">
-          <div class="er-srow er-hdr" :style="srowCols"><span>Stage</span><span>Name</span><span class="er-r">Length</span><span class="er-st">Status</span><span></span><span class="er-r">Best</span><span v-if="rly.hasBoard" class="er-r">Place</span><span></span></div>
+          <div class="er-srow er-hdr" :style="srowCols"><span>Stage</span><span>Name</span><span>{{ anySurf ? "Surface" : "" }}</span><span>{{ anyShape ? "Route" : "" }}</span><span class="er-r">Length</span><span class="er-st">{{ anyFlag ? "Status" : "" }}</span><span></span><span class="er-r">Best</span><span v-if="rly.hasBoard" class="er-r">Place</span><span></span></div>
           <div v-for="(s, i) in arr(rly.list)" :key="s.id" v-bng-ui-nav-focus="i === 0 ? 1 : undefined" class="er-srow er-click" :class="{ 'er-running': autoRow(s) }" :style="srowCols" tabindex="0" bng-nav-item @click="openStage(rly.id, s.id)" @keydown.enter="rowEnter($event, s)">
             <!-- a stage run twice is one row: SS2 · SS4, a pass cancelled on the day struck out -->
             <span v-if="s.notRun" class="er-ss er-notrun">Not run</span>
             <span v-else class="er-ss"><span v-for="(p, k) in passList(s)" :key="k"><s v-if="p.cancelled">{{ p.ss }}</s><template v-else>{{ p.ss }}</template><template v-if="k < passList(s).length - 1"> · </template></span></span>
-            <span class="er-clip">{{ s.name }}</span><span class="er-r er-mono">{{ len(s.lengthM) }}</span>
+            <span class="er-clip">{{ s.name }}</span>
+            <!-- (ui revamp) what it is driven on, and its route from above raised by its height (EarthRallyStageLine) -->
+            <span class="er-ssurf"><template v-if="s.surface && SURFACE_WORD[s.surface.main]"><i class="er-surf-sq" :class="'k-' + s.surface.main"></i>{{ SURFACE_WORD[s.surface.main] }}</template></span>
+            <span class="er-sroute"><EarthRallyStageLine v-if="s.shape" :shape="s.shape" :surface="s.surface" mode="iso" :width="140" :height="50" :z-span="listZ" thin /></span>
+            <span class="er-r er-mono">{{ len(s.lengthM) }}</span>
             <span class="er-st">
               <span v-if="autoRow(s)" class="er-pill working" :class="{ live: autoLive }" :style="{ '--er-done': autoPct }">{{ STATUS.working.label }} <span class="er-wn">{{ autoLeg }}</span></span>
-              <span v-else class="er-pill" :class="pill(s.status).cls">{{ pill(s.status).label }}</span>
+              <!-- a stage that is fine shows nothing here: only a problem the recce found is flagged (the user,
+                   2026-12-01: "this should only pop up if an error or lack of road is found on recce") -->
+              <span v-else-if="s.status !== 'ready'" class="er-pill" :class="pill(s.status).cls">{{ pill(s.status).label }}</span>
             </span>
             <!-- @click.stop: the whole row opens the stage, so without it the button would do both. The row's
                  Enter is guarded the same way, in rowEnter: Enter on a focused button fires its click AND bubbles. -->
@@ -173,16 +192,14 @@
                 <BngButton :accent="ACCENTS.main" @click.stop="action('autoRecceDownload')">Download</BngButton>
                 <BngButton :accent="ACCENTS.outlined" @click.stop="action('autoRecceSkip')">Not now</BngButton>
               </template>
-              <BngButton v-else-if="autoRow(s)" :accent="ACCENTS.outlined" @click.stop="action('autoRecceStop')">{{ autoStopLabel }}</BngButton>
-              <!-- Reset takes the same cell on a stage that HAS a line, so every row has exactly one control and
-                   the column reads as one question. Deliberately NOT gated on st.autoOk: it removes files and asks
-                   BeamNG.Earth for nothing, so a player on a stock BeamNG.Earth still has their way back from a
-                   recce they are unhappy with -- gating it the way Auto recce is gated would lock out exactly the
-                   players with no auto recce to fall back on. A driven recce, or any line with times on it (they
-                   stop being placed), is confirmed on the stage page, where there is room to say what is lost; the
-                   row opens it rather than deleting from under them. -->
-              <BngButton v-else-if="s.line === 'matched' && !s.best" :accent="ACCENTS.outlined" :disabled="busy" @click.stop="action('reset', rly.id, s.id)">Reset</BngButton>
-              <BngButton v-else-if="s.line" :accent="ACCENTS.outlined" @click.stop="askReset(rly.id, s.id)">Reset</BngButton>
+              <template v-else-if="autoRow(s) && stopAsk === 'row'">
+                <span class="er-fb-warn">{{ STOP_ASK }}</span>
+                <BngButton :accent="ACCENTS.main" @click.stop="stopAuto('row')">{{ autoStopLabel }}</BngButton>
+                <BngButton :accent="ACCENTS.outlined" @click.stop="stopAsk = null">Cancel</BngButton>
+              </template>
+              <BngButton v-else-if="autoRow(s)" :accent="ACCENTS.outlined" @click.stop="stopAuto('row')">{{ autoStopLabel }}</BngButton>
+              <!-- (ui revamp) no per-row Reset: it is under More on the stage's page, where there is room to say
+                   what it removes -->
             </span>
             <!-- Old line: it has times, none on the line it runs on now (menu.lua, oldLine): not placed, not driven -->
             <span v-if="s.oldLine" class="er-r er-none" :title="time(s.best)">Old line</span>
@@ -198,10 +215,13 @@
             <span v-if="l.ssLabel" class="er-ssx">{{ l.ssLabel }}</span>{{ l.text }}
           </div>
         </div>
-        <div class="er-muted er-help">
-          <b>Ready</b>: notes from the stage's own roads or your recce. <b>Missing road segments</b>: part of the stage has
-          no road on the map (no notes there) until you drive its recce. <b>Recce stops short</b>: your recce ends before
-          the finish; drive it again. <b>Recce needed</b>: drive its recce.
+        <!-- (a struck-out SS needs saying; the rest of the old legend went, ui revamp) -->
+        <div v-if="rly.anyCancelled" class="er-muted er-help">A struck-out stage number is a pass cancelled on the day.</div>
+        <!-- (only under a list with a flag on it to explain) -->
+        <div v-if="anyFlag" class="er-muted er-help">
+          <b>Missing road segments</b>: part of the stage has no road on the map (no notes there) until you drive it.
+          <b>Recce stops short</b>: the line ends before the finish; drive the stage again. <b>Recce needed</b>: drive
+          the stage.
         </div>
         <details v-if="arr(rly.report).length" class="er-report er-report-full">
           <summary>Import report</summary>
@@ -215,6 +235,9 @@
         <div>
           <div class="er-stage-ss">{{ ssLine }}</div>
           <div class="er-stage-name">{{ stg.name }}</div>
+          <!-- (ui revamp) what the stage is driven on, in a line: the organiser's word, else what your tyres were on
+               (menu.lua M.surface). No line when neither says. -->
+          <div v-if="surfLine" class="er-surf"><i class="er-surf-sq" :class="'k-' + stg.surface.main"></i><b>{{ surfLine.head }}</b>{{ surfLine.rest }}</div>
           <div class="er-muted">{{ controlsLine }}</div>
           <div class="er-tiles">
             <div class="er-card er-tile"><div class="er-v">{{ lenNum(stg.lengthM) }}<small>{{ units() }}</small></div><div class="er-l">Length</div></div>
@@ -222,15 +245,27 @@
             <!-- Gain and Loss, from the stage's own line (menu.lua, events.lineFigures): the height it climbs and
                  the height it gives back, each counted once a move has gone 2 m from the last one counted. They
                  took the places of Junctions and Bridges, so the grid is the same four tracks it always was. -->
-            <div class="er-card er-tile"><div class="er-v">{{ riseNum(stg.gainM) }}<small>{{ riseUnit() }}</small></div><div class="er-l">Gain</div></div>
-            <div class="er-card er-tile"><div class="er-v">{{ riseNum(stg.lossM) }}<small>{{ riseUnit() }}</small></div><div class="er-l">Loss</div></div>
+            <div class="er-card er-tile"><div class="er-v">{{ riseNum(stg.gainM) }}<small>{{ riseUnit() }}</small></div><div class="er-l">Climb</div></div>
+            <div class="er-card er-tile"><div class="er-v">{{ riseNum(stg.lossM) }}<small>{{ riseUnit() }}</small></div><div class="er-l">Descent</div></div>
+          </div>
+          <!-- (ui revamp) the stage drawn: its route from above, raised by its height, and its height along the stage
+               with the surface under it (EarthRallyStageLine.vue, docs/mockups-ui-revamp/plan.html). The height half
+               only when the line has heights. -->
+          <div v-if="stg.shape" class="er-card er-route">
+            <div class="er-route-iso"><div class="er-route-h">Route</div>
+              <EarthRallyStageLine :shape="stg.shape" :surface="stg.surface" mode="iso" :width="stg.shape.z ? 340 : 900" :height="250" /></div>
+            <div v-if="stg.shape.z" class="er-route-prof"><div class="er-route-h">Height</div>
+              <EarthRallyStageLine :shape="stg.shape" :surface="stg.surface" mode="profile" :width="540" :height="250" /></div>
           </div>
           <!-- The organisers' four kinds of point, from the stage's map (menu.lua, events.stageMarks), on the tiles'
                own grid: each one From the map (n marked: the dressing puts them there), Random (none marked: the
                dressing places them, seeded per stage) or None (medical with none marked: never invented; a radio or
                spectator kind the rally marks on other stages only: none here, stg.marked). An icon
                and a word for each state, so nothing rests on colour (docs/mockups-1.6.0/stage-points.html). -->
-          <template v-if="stg.marks">
+          <!-- (ui revamp) the organisers' points are a detail, not something to decide on: behind one toggle -->
+          <div v-if="stg.marks" class="er-more-tog" tabindex="0" bng-nav-item @click="showPts = !showPts" @keydown.enter="showPts = !showPts">
+            {{ showPts ? "Hide" : "Show" }} points along the stage <span>{{ showPts ? "▴" : "▾" }}</span></div>
+          <template v-if="stg.marks && showPts">
             <div class="er-pts">
               <div v-for="p in pts" :key="p.key" class="er-card er-pt" :class="p.state">
                 <svg class="er-pi" viewBox="0 0 24 24">
@@ -280,7 +315,7 @@
               <template v-else>No map data is downloaded now. You can leave this page.</template>
             </div>
           </div>
-          <div v-else class="er-card er-line-note"><span class="er-pill" :class="pill(stg.status).cls">{{ pill(stg.status).label }}</span><span>{{ stg.note }}</span></div>
+          <div v-else-if="stg.status !== 'ready'" class="er-card er-line-note"><span class="er-pill" :class="pill(stg.status).cls">{{ pill(stg.status).label }}</span><span>{{ stg.note }}</span></div>
           <!-- Auto recce is the fourth button, before Recce, so the two recce buttons sit together and the cheap
                one comes first. While one runs it is replaced in place by its Stop, not joined by a fifth button. -->
           <!-- (plan G) Weather, one row the start screen's look, cycled with left / right or a click on the arrows:
@@ -295,21 +330,42 @@
               <span class="er-ar" @click="wxStep(1)">›</span>
             </span>
           </div>
+          <!-- (the owner, 2026-12-02) at the main menu, as on a rally's start screen: the car BeamNG.Earth loads with,
+               picked in the game's own vehicle picker (main.lua uiPickCar 'stage'), else your last car. In the
+               world it is the car you are in, so no row. -->
+          <div v-if="stg.canPick" class="er-wxrow">
+            <span class="er-wxl">Car</span>
+            <span class="er-carpick" tabindex="0" bng-nav-item @click="pickCar(stg.eventId, 'stage', stg.id)" @keydown.enter="pickCar(stg.eventId, 'stage', stg.id)">
+              <b>{{ stg.car ? stg.car.name : "Choose a car" }}</b>
+              <span v-if="stg.car && (stg.car.drivetrain || stg.car.last)" class="er-muted">{{ [stg.car.drivetrain, stg.car.last && "your last car"].filter(Boolean).join(" · ") }}</span>
+              <span class="er-carpick-go">{{ stg.car ? "Change" : "" }} ›</span>
+            </span>
+          </div>
           <div class="er-actions">
             <BngButton v-bng-ui-nav-focus="1" :accent="ACCENTS.main" :disabled="!stg.canDrive || busy" @click="action('drive', stg.eventId, stg.id)">Drive stage</BngButton>
-            <BngButton :accent="ACCENTS.secondary" :disabled="busy" @click="action('route', stg.eventId, stg.id)">Route to start</BngButton>
+            <!-- (ui revamp) one primary action, the rest under More. No Recce button (the owner, 2026-12-02: "lets drop
+                 the recce button entirely"): the live recce makes the line as the stage is driven -->
+            <BngButton :accent="ACCENTS.outlined" @click="showMore = !showMore">More {{ showMore ? "▴" : "▾" }}</BngButton>
+          </div>
+          <!-- (open by itself while an auto recce runs on this stage: its Download / Stop must never be hidden) -->
+          <div v-if="showMore || autoHere" class="er-actions er-actions-more">
+            <BngButton :accent="ACCENTS.outlined" :disabled="busy" @click="action('route', stg.eventId, stg.id)">Route to start</BngButton>
             <template v-if="autoHere && autoAsk">
               <BngButton :accent="ACCENTS.main" @click="action('autoRecceDownload')">Download {{ MB(autoAsk.bytes) }}</BngButton>
               <BngButton :accent="ACCENTS.outlined" @click="action('autoRecceSkip')">Not now</BngButton>
             </template>
-            <BngButton v-else-if="autoHere" :accent="ACCENTS.outlined" @click="action('autoRecceStop')">{{ auto.prepLeft > 1 ? autoStopLabel : "Stop the auto recce" }}</BngButton>
+            <template v-else-if="autoHere && stopAsk === 'page'">
+              <span class="er-fb-warn">{{ STOP_ASK }}</span>
+              <BngButton :accent="ACCENTS.main" @click="stopAuto('page')">{{ auto.prepLeft > 1 ? autoStopLabel : "Stop the auto recce" }}</BngButton>
+              <BngButton :accent="ACCENTS.outlined" @click="stopAsk = null">Cancel</BngButton>
+            </template>
+            <BngButton v-else-if="autoHere" :accent="ACCENTS.outlined" @click="stopAuto('page')">{{ auto.prepLeft > 1 ? autoStopLabel : "Stop the auto recce" }}</BngButton>
             <!-- menu.lua sets autoCan only on a stage with no line, so on a stage that has one the Auto recce
                  button is already absent and Reset is simply its v-else-if: the row keeps four buttons, never
                  five. A matched line goes at once (1.25 s to make again); a driven recce asks first, because it
                  cost the stage, driven, and cannot be got back. -->
             <BngButton v-else-if="stg.line === 'matched' && !stg.best" :accent="ACCENTS.outlined" :disabled="busy" @click="action('reset', stg.eventId, stg.id)">Reset</BngButton>
-            <BngButton v-else-if="stg.line && !confirmReset" :accent="ACCENTS.outlined" @click="confirmRecce = false; confirmReset = true">Reset</BngButton>
-            <BngButton :accent="ACCENTS.secondary" :disabled="busy" @click="recce">Recce</BngButton>
+            <BngButton v-else-if="stg.line && !confirmReset" :accent="ACCENTS.outlined" @click="confirmReset = true">Reset</BngButton>
           </div>
           <!-- The confirm: for a driven recce, and for a matched line with times on it (they stop being placed).
                A matched line with no times is not confirmed: confirming the cheap case would teach clicking
@@ -329,24 +385,12 @@
               <BngButton :accent="ACCENTS.main" :disabled="busy" @click="confirmReset = false; action('reset', stg.eventId, stg.id)">{{ stg.line === "matched" ? "Remove the line" : "Remove the recce" }}</BngButton>
             </div>
           </div>
-          <!-- A new recce over a line with times on it: said once before it starts (the new line replaces this one) -->
-          <div v-if="confirmRecce && stg.line && stg.best" class="er-card er-confirm">
-            <div><b>Drive a new recce?</b><br><span>{{ PLACED_WARN }}</span></div>
-            <div class="er-confirm-row">
-              <BngButton :accent="ACCENTS.outlined" @click="confirmRecce = false">Not now</BngButton>
-              <BngButton :accent="ACCENTS.main" :disabled="busy" @click="confirmRecce = false; action('recce', stg.eventId, stg.id)">Recce</BngButton>
-            </div>
-          </div>
           <!-- beside the row, never a tooltip: a disabled BngButton takes no pointer events and can never show one -->
           <div v-if="stg.autoWhy" class="er-msg">{{ stg.autoWhy }}</div>
           <div v-if="stg.autoLine" class="er-outcome" :class="outcomeCls(stg.autoLine.kind)">{{ stg.autoLine.text }}</div>
           <div v-if="busyMsg" class="er-msg">{{ busyMsg }}</div>
-          <div class="er-act-help">
-            <b>Drive stage</b>: takes you to the {{ stg.atc ? "time control before the start" : "start" }}, then through the stage as in a real rally.<br>
-            <b>Route to start</b>: the way there on the GPS, arrows on the road. No teleport.<br>
-            <template v-if="stg.line"><b>Reset</b>: removes this stage's line, so you can make it again. Your times are kept.<br></template>
-            <b>Recce</b>: drive the stage once at your own pace; the line you drive gives the notes.
-          </div>
+          <!-- (no help lines under the buttons: the page fits the screen, the owner 2026-12-02, and the UI says what to
+               do, not how it works, 2026-11-19) -->
         </div>
         <!-- the Leaderboard card above Your runs (the user, 2026-11-14), which then shows the last two -->
         <div class="er-rcol">
@@ -432,10 +476,13 @@ import EarthRallyOnline from "./EarthRallyOnline.vue"
 import EarthRallyResults from "./EarthRallyResults.vue"
 import EarthRallyFull from "./EarthRallyFull.vue"
 import EarthRallyLoading from "./EarthRallyLoading.vue"
+import EarthRallyStageLine from "./EarthRallyStageLine.vue"
 import {
   state, season, rally, stage, busyMsg, action as luaAction, refreshState, takeOpenAt, loadSeason, loadRally, loadStage,
-  closeMenu, pickCar, keep, lastPlace, setSetting, wxIcon, helperPromptClose, namePromptLater, loadRallyStart, loadRallyCard, rallyAction, loadDrive, pointTo,
+  closeMenu, gameMenu, mainMenu, pickCar, keep, lastPlace, setSetting, wxIcon, helperPromptClose, namePromptLater, loadRallyStart, loadRallyCard, rallyAction, loadDrive, pointTo,
   arr, mmss, units, len, lenNum, riseNum, riseUnit, time, longTime, when, ord, days, ssName, STATUS, AUTO_OUTCOME, RUN_WORDS,
+  surfaceText,
+  SURFACE_WORD,
 } from "./store.js"
 
 useUINavScope("earthRally")   // (the controller's events fire from inside bng-ui-scope="earthRally": the page)
@@ -450,6 +497,8 @@ const ssn = computed(() => (season.value && !season.value.missing && season.valu
 const rly = computed(() => (rally.value && !rally.value.missing && rally.value.id === sel.value.eventId) ? rally.value : null)
 // (the rally as well as the stage: a stage's id is its line's name, and two rallies can both have a "Wildcat")
 // the stage page's leaderboard: the rally pack's real results (offline) or players' times (online)
+// the pages that fit the screen, a long list scrolling in its own place (the owner, 2026-12-02)
+const FIT_VIEWS = ["rally", "stage"]
 const LB_TABS = [{ id: "offline", label: "Rally results" }, { id: "online", label: "Leaderboard" }]
 const lbTab = ref("offline")
 const onlineOn = computed(() => !!(state.value.settings && state.value.settings.settings && state.value.settings.settings.onlineBoard))
@@ -539,6 +588,16 @@ const autoFootR = computed(() => {
 })
 // (1.7.2) a full rally getting its stages ready: Stop stops them all, and says how many
 const autoStopLabel = computed(() => (auto.value && auto.value.prepLeft > 1 ? `Stop all ${auto.value.prepLeft}` : "Stop"))
+// (bug sweep 23) Stop while a full rally gets its stages ready holds out the stages with no line: asked first, where it
+// was pressed ('bar', 'row', 'page'). A single stage's Stop stops at once, as before.
+const STOP_ASK = "Stop? Stages not ready yet are left out of the rally."
+const stopAsk = ref(null)
+watch(auto, a => { if (!a || !a.prepLeft) stopAsk.value = null })
+function stopAuto(where) {
+  if (auto.value && auto.value.prepLeft && stopAsk.value !== where) { stopAsk.value = where; return }
+  stopAsk.value = null
+  action("autoRecceStop")
+}
 const autoRow = s => !!(auto.value && rly.value && auto.value.eventId === rly.value.id && auto.value.stageId === s.id)
 const autoHere = computed(() => !!(auto.value && stg.value &&
   auto.value.eventId === stg.value.eventId && auto.value.stageId === stg.value.id))
@@ -616,28 +675,37 @@ function stepTab(d) {
 // (the helper pop-up up, #77: the page under it does not move)
 const tabPrev = () => { if (!mp.value && !st.value.helperPrompt && !st.value.namePrompt) stepTab(-1) }
 const tabNext = () => { if (!mp.value && !st.value.helperPrompt && !st.value.namePrompt) stepTab(1) }
-const legend = computed(() => !!(rly.value && (rly.value.anyCancelled || rly.value.hasBoard)))
-const cancelledSs = computed(() => {
-  for (const s of arr(rly.value && rly.value.list)) {
-    const p = arr(s.passes).find(x => x.cancelled)
-    if (p) return p.ss
-  }
-  return ""
-})
 // a row's passes (menu.lua: the itinerary's, or SS1, SS2... in map order with none). A line the itinerary never
 // runs has none and says "Not run" (s.notRun): it is never given a made-up SS number.
 const passList = s => arr(s && s.passes)
 // The columns: the SS cell is as wide as the rally's longest label ("SS3 · SS7 · SS11"), and Place comes in with
-// real results. The seventh column (Auto recce / Reset) keeps its 210px whatever else changes (see .er-srow).
+// real results.
 // SS_CH_PX: one character of the cell's 18px Overpass Mono (0.6 em, rounded up); before, the cell was 100 or 170px,
 // and a stage run three times or more ran its label over the name (the user, 2026-11-14).
 const SS_CH_PX = 11
 const ssText = s => passList(s).map(p => p.ss).join(" · ")
+// (ui revamp) the Surface and Route columns only when some row has one to show: an empty column is noise
+const anySurf = computed(() => arr(rly.value && rly.value.list).some(s => s.surface && s.surface.main))
+const anyShape = computed(() => arr(rly.value && rly.value.list).some(s => s.shape))
+// the rally's biggest height range (m), so every thumbnail draws height to one scale: a valley run reads flatter
+// than a climb beside it. 60 m at least, so a flat rally is not drawn as a mountain range.
+const listZ = computed(() => {
+  let r = 60
+  for (const s of arr(rly.value && rly.value.list)) {
+    const z = s.shape && Array.isArray(s.shape.z) ? s.shape.z : null
+    if (z && z.length) r = Math.max(r, Math.max(...z) - Math.min(...z))
+  }
+  return r
+})
 const srowCols = computed(() => {
   const r = rly.value
   const chars = Math.max(0, ...arr(r && r.list).map(s => (s.notRun ? 0 : ssText(s).length)))
   const ss = Math.max(100, Math.ceil(chars * SS_CH_PX) + 20)
-  return { gridTemplateColumns: `${ss}px minmax(0, 1fr) 130px 260px 210px 150px ${r && r.hasBoard ? "130px " : ""}30px` }
+  // (ui revamp) Surface and Route in; Status only with a flag to show or a recce running, and the action column only
+  // while an auto recce runs on this rally (it holds Download / Not now / Stop on that row, nothing on the others)
+  const running = !!(auto.value && r && auto.value.eventId === r.id)
+  const status = anyFlag.value || running ? "260px" : "0px"
+  return { gridTemplateColumns: `${ss}px minmax(0, 1fr) ${anySurf.value ? "130px" : "0px"} ${anyShape.value ? "160px" : "0px"} 130px ${status} ${running ? "210px" : "0px"} 150px ${r && r.hasBoard ? "130px " : ""}30px` }
 })
 const rallySub = computed(() => {
   const r = rly.value
@@ -805,6 +873,8 @@ watch(stage, x => {
   }
 })
 const pill = status => STATUS[status] || STATUS.none
+// a stage in the list with a flag on it (a stage that is fine shows none: the Status heading and the help line go too)
+const anyFlag = computed(() => !!(rly.value && arr(rly.value.list).some(x => x.status !== 'ready')))
 const dash = v => (v === null || v === undefined ? "–" : v)
 function openSeason(id) {
   sel.value = { seasonId: id, eventId: null, stageId: null, pass: null }
@@ -829,19 +899,32 @@ function openRally(id, redirect = true) {
 // it must not survive leaving the page: a confirm still up when another stage is opened would sit over a line it
 // was never asked about.
 const confirmReset = ref(false)
-// A new recce over a line that has times on it asks first, as Reset does: those times stop being placed.
-const confirmRecce = ref(false)
-const PLACED_WARN = "If the new line runs differently, your times here stop counting on the leaderboards (they stay in Your runs)."
-function recce() {
-  const s = stg.value
-  if (s && s.line && s.best) { confirmReset.value = false; confirmRecce.value = true }
-  else if (s) action("recce", s.eventId, s.id)
+// Main menu: straight there with nothing under way, else asked once (leaveAsk)
+const leaveAsk = ref(false)
+function mainMenuPress() {
+  const r = st.value
+  const runOn = r.run && r.run.state !== "finished" && r.run.state !== "failed"
+  if (runOn || r.recce || (r.rallyActive && !r.rallyActive.done)) leaveAsk.value = true
+  else mainMenu()
 }
+// (ui revamp) the stage page's More row (Route to start, Reset) and its organisers' points, both closed to start with
+const showMore = ref(false)
+const showPts = ref(false)
+// the stage's surface line: its first sentence bold ("Gravel." + " Tarmac for the first 0.5 mi.")
+const surfLine = computed(() => {
+  const t = stg.value ? surfaceText(stg.value.surface, stg.value.shape ? stg.value.shape.lengthM : stg.value.lengthM) : ""
+  if (!t) return null
+  const i = t.search(/[.,]\s/)
+  return i < 0 ? { head: t, rest: "" } : { head: t.slice(0, i + 1), rest: t.slice(i + 1) }
+})
+// (Reset's confirm says this too: times on a line that is made again may stop counting)
+const PLACED_WARN = "If the new line runs differently, your times here stop counting on the leaderboards (they stay in Your runs)."
 
 function openStage(eventId, stageId) {
   sel.value = { ...sel.value, eventId, stageId, pass: null }
   confirmReset.value = false
-  confirmRecce.value = false
+  showMore.value = false
+  showPts.value = false
   loadStage(eventId, stageId)
   go("stage")
 }
@@ -851,12 +934,6 @@ function choosePass(ss) {
   loadStage(sel.value.eventId, sel.value.stageId, ss)
 }
 
-// Reset pressed on a list row whose line was driven, or that has times: open the stage and put the confirm up
-// there, rather than deleting from under the player in a row that has no room to say what is lost.
-function askReset(eventId, stageId) {
-  openStage(eventId, stageId)
-  confirmReset.value = true
-}
 // ---- the full rally (1.7.0)
 // Home and Drive rally (#39): each asks for the full rallies as it opens (menu.lua M.drive: it reads save files, so
 // it is not polled)
@@ -978,11 +1055,18 @@ function wxStep(d) {
 // (the D-pad / stick and the arrow keys, as BeamNG's UI nav sends them: only while the row has the focus)
 function wxNav(d) { if (wxVal.value && document.activeElement === wxVal.value) wxStep(d) }
 function action(what, eventId, stageId) {
-  luaAction(what, eventId, stageId, () => {
+  luaAction(what, eventId, stageId, r => {
+    // (E45) an auto recce's "checking what map data is missing" and the like say how it began: gone when it ends
+    autoStartMsg = what === "autoRecce" && r && r.ok ? r.message || "" : autoStartMsg
     if (view.value === "stage" && sel.value.stageId) loadStage(sel.value.eventId, sel.value.stageId, sel.value.pass)
     if (view.value === "rally" && sel.value.eventId) loadRally(sel.value.eventId)
   })
 }
+let autoStartMsg = ""
+watch(auto, (now, was) => {
+  if (was && !now && autoStartMsg && busyMsg.value === autoStartMsg) busyMsg.value = ""
+  if (!now) autoStartMsg = ""
+})
 
 // the poll: the state every second, the page's own data every two
 let timer = null
@@ -1018,12 +1102,30 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 
 <style lang="scss" scoped>
 .er-page {
+  /* Earth Rally design tokens ("road book", docs/mockups-ui-revamp): one copy per root, kept identical by
+     tests/test_ui_tokens.py */
+  --er-ink: #f4f1ea;
+  --er-ink-2: #d9d5cc;
+  --er-muted: #b9b5ac;
+  --er-dim: #86827a;
+  --er-faint: #5b5750;
   --er-orange: #f26b1d;
   --er-orange-500: #c75b1e;
-  --er-muted: #b8bcc6;
-  --er-dim: #8a909a;
-  --er-blue: #1f8fff;
-  position: absolute; inset: 0; display: flex; flex-direction: column; color: #f0f0f0;
+  --er-orange-ink: #ff8a45;
+  --er-faster: #4cc38a;
+  --er-faster-ink: #7fd8a9;
+  --er-slower: #f0544a;
+  --er-slower-ink: #ff7d74;
+  --er-flag: #f2b33d;
+  --er-flag-ink: #f6c766;
+  --er-on-light: #15130f;
+  --er-panel: #0e0f11;
+  --er-panel-2: #1c1d20;
+  --er-tarmac: #8c939d;
+  --er-gravel: #c9a26b;
+  --er-dirt: #8b5e3c;
+  --er-snow: #dde7f0;
+  position: absolute; inset: 0; display: flex; flex-direction: column; color: var(--er-ink);
   font-family: "Noto Sans", sans-serif; font-size: 16px;
   background: rgba(10, 12, 16, 0.72);
 }
@@ -1035,10 +1137,10 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .er-title { font-size: 30px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .er-accent { color: var(--er-orange); }
 .er-crumbs { font-size: 18px; color: var(--er-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
-  span + span::before { content: "›"; margin: 0 10px; color: #6f7480; }
-  span:last-child { color: #fff; }
+  span + span::before { content: "›"; margin: 0 10px; color: var(--er-dim); }
+  span:last-child { color: var(--er-ink); }
   .er-cgo { cursor: pointer; }
-  .er-cgo:hover { color: #fff; text-decoration: underline; } }
+  .er-cgo:hover { color: var(--er-ink); text-decoration: underline; } }
 .er-right { margin-left: auto; display: flex; gap: 12px; }
 .er-content { flex: 1; padding: 28px 64px 24px; overflow-y: auto; }
 /* Home: a column, its lines at their height and the tiles in what is left (notes-1.7.4 #3) */
@@ -1052,43 +1154,43 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .er-mp { min-height: 100%; display: flex; align-items: center; justify-content: center; }
 .er-mpcard { width: 940px; max-width: 100%; padding: 48px 56px 44px; border-left: 6px solid var(--er-orange); border-radius: 0 0.5rem 0.5rem 0;
   h2 { margin: 12px 0 18px; font-size: 48px; text-transform: uppercase; line-height: 1.1; }
-  p { margin: 0 0 34px; font-size: 22px; line-height: 1.5; color: #dfe2e8; max-width: 800px; }
+  p { margin: 0 0 34px; font-size: 22px; line-height: 1.5; color: var(--er-ink-2); max-width: 800px; }
   .er-mpbtn { --bng-button-margin: 0; font-size: 26px; line-height: 32px; padding: 14px 40px; letter-spacing: 0.04em; } }
 .er-mpkick { display: flex; align-items: center; gap: 12px; font-size: 15px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--er-orange); font-weight: 700;
   svg { width: 26px; height: 26px; } }
 .er-lbswitch { display: flex; gap: 4px; align-self: flex-start; margin-bottom: -10px; background: rgba(0, 0, 0, 0.6); border-radius: 0.25rem; padding: 4px;
   span { padding: 6px 18px; border-radius: 3px; font-size: 16px; font-weight: 600; color: var(--er-muted); cursor: pointer; }
-  span.on { background: var(--er-orange-500); color: #fff; } }
+  span.on { background: var(--er-orange-500); color: var(--er-ink); } }
 .er-muted { color: var(--er-muted); }
 .er-dim { color: var(--er-dim); font-size: 15px; }
 .er-small { font-size: 14px; margin-top: 12px; }
 .er-mono { font-family: "Overpass Mono", monospace; }
 .er-row { display: flex; gap: 12px; flex-wrap: wrap; }
-.er-banner { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; padding: 12px 18px; border-radius: 0.5rem; background: rgba(31, 143, 255, 0.25); border-left: 4px solid var(--er-blue); font-size: 18px; span { margin-right: auto; } }
-.er-warnline { margin-bottom: 14px; color: #ffd36b; }
+.er-banner { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; padding: 12px 18px; border-radius: 0.5rem; background: rgba(242, 107, 29, 0.25); border-left: 4px solid var(--er-orange); font-size: 18px; span { margin-right: auto; } }
+.er-warnline { margin-bottom: 14px; color: var(--er-flag-ink); }
 .er-noteline { margin-bottom: 14px; color: var(--er-muted); }
-.er-fb-warn { color: #ffd36b; align-self: center; }
-.er-msg { margin-top: 12px; color: #ffd36b; }
+.er-fb-warn { color: var(--er-flag-ink); align-self: center; }
+.er-msg { margin-top: 12px; color: var(--er-flag-ink); }
 .er-stat .er-v { font-family: "Overpass Mono", monospace; font-size: 32px; font-weight: 700; }
 .er-stat .er-l, .er-tile .er-l, .er-pt .er-l { font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--er-muted); }
 
 .er-pill { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; padding: 3px 12px; border-radius: 999px; white-space: nowrap;
   &::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-  &.ready { background: rgba(40, 140, 80, 0.55); color: #d9ffe6; }
-  &.recce { background: rgba(190, 140, 30, 0.45); color: #fff1cc; }
-  &.none { background: rgba(170, 60, 60, 0.45); color: #ffdede; }
+  &.ready { background: rgba(76, 195, 138, 0.55); color: var(--er-faster-ink); }
+  &.recce { background: rgba(242, 179, 61, 0.45); color: var(--er-flag-ink); }
+  &.none { background: rgba(240, 84, 74, 0.45); color: var(--er-slower-ink); }
   /* the auto recce running: the pill IS the progress bar. Its background is a two-stop gradient whose hard edge
      sits at --er-done, set per row from the window count, so it fills left to right as the windows come in. A 58px
      row has no second line for a bar of its own, and a bar across the row would read as a selection. */
   &.working {
-    color: #cfe8ff;
-    background: linear-gradient(to right, rgba(31, 143, 255, 0.62) var(--er-done, 0%), rgba(31, 143, 255, 0.22) var(--er-done, 0%));
+    color: var(--er-ink-2);
+    background: linear-gradient(to right, rgba(242, 107, 29, 0.62) var(--er-done, 0%), rgba(242, 107, 29, 0.22) var(--er-done, 0%));
     .er-wn { font-family: "Overpass Mono", monospace; font-weight: 700; margin-left: -2px; }
     &::before { animation: er-pulse 1.2s ease-in-out infinite; }
     /* (1.7.2) stripes along the unfilled part while it works, so a count that sits still never reads as stuck;
        the fill still only moves on a real number */
-    &.live { background: linear-gradient(to right, rgba(31, 143, 255, 0.62) var(--er-done, 0%), transparent var(--er-done, 0%)),
-        repeating-linear-gradient(-45deg, rgba(31, 143, 255, 0.3) 0 8px, rgba(31, 143, 255, 0.16) 8px 16px);
+    &.live { background: linear-gradient(to right, rgba(242, 107, 29, 0.62) var(--er-done, 0%), transparent var(--er-done, 0%)),
+        repeating-linear-gradient(-45deg, rgba(242, 107, 29, 0.3) 0 8px, rgba(242, 107, 29, 0.16) 8px 16px);
       background-size: 100% 100%, 22.6px 100%; animation: er-run 1s linear infinite; }
   }
 }
@@ -1111,22 +1213,21 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .er-rb-text { min-width: 0; }
 .er-rb-round { font-size: 14px; font-weight: 700; letter-spacing: 0.14em; color: var(--er-orange); text-transform: uppercase; }
 .er-rb-name { font-size: 46px; font-weight: 700; line-height: 1.1; }
-.er-rb-sub { font-size: 19px; color: #dfe3ea; margin-top: 4px; }
+.er-rb-sub { font-size: 19px; color: var(--er-ink-2); margin-top: 4px; }
 .er-rb-stats { margin-left: auto; display: flex; gap: 36px; flex-shrink: 0;
   .er-stat { text-align: right; }
   .er-v { font-size: 30px; }
   .er-l { font-size: 13px; } }
 .er-under-banner { display: flex; align-items: center; gap: 20px; margin-bottom: 14px; }
-.er-legend { margin-left: auto; font-size: 15px; color: var(--er-muted); s { color: #6f7480; } }
 /* in-page tabs: the game's segmented look */
 .er-tabs { display: flex; gap: 4px; background: rgba(0, 0, 0, 0.45); border-radius: 0.25rem; padding: 4px;
   span { padding: 8px 22px; border-radius: 3px; font-size: 18px; font-weight: 600; color: var(--er-muted); cursor: pointer; }
-  span.on { background: var(--er-orange-500); color: #fff; } }
+  span.on { background: var(--er-orange-500); color: var(--er-ink); } }
 .er-rules { max-width: 760px; padding: 12px 0; }
 .er-rule { display: grid; grid-template-columns: 1fr auto; padding: 18px 30px; font-size: 22px; align-items: center;
   & + .er-rule { border-top: 1px solid rgba(255, 255, 255, 0.06); }
   .er-rv { font-family: "Overpass Mono", monospace; font-weight: 700; }
-  .er-in { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; padding: 2px 8px; margin-left: 12px; border-radius: 3px; background: var(--er-blue); vertical-align: 3px; } }
+  .er-in { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; padding: 2px 8px; margin-left: 12px; border-radius: 3px; background: var(--er-orange); vertical-align: 3px; } }
 .er-stages { padding: 8px 0; }
 /* Seven tracks: the action column comes out of Name's 1fr, NOT out of Status -- Status already holds the longest
    pill ("Missing road segments", about 183px) with its 30px padding, and below about 215px that pill overruns the
@@ -1134,7 +1235,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
    answer: at the row's own button size (15px on a 20px line, no min-width, no margin) "Download" is about 92px
    and "Not now" about 83px, which with a 12px gap is 187px. Name goes from about 1066px to 856px at 1920, and the
    longest name in a real rally is about 460px. */
-.er-srow { display: grid; grid-template-columns: 100px 1fr 130px 260px 210px 150px 30px; align-items: center; height: 58px; padding: 0 28px; font-size: 20px; border-left: 4px solid transparent;
+.er-srow { display: grid; grid-template-columns: 100px 1fr 130px 160px 130px 260px 210px 150px 30px; align-items: center; height: 58px; padding: 0 28px; font-size: 20px; border-left: 4px solid transparent;
   & + .er-srow { border-top: 1px solid rgba(255, 255, 255, 0.06); }
   &.er-hdr { height: 40px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--er-muted); }
   &.er-click { cursor: pointer; }
@@ -1143,15 +1244,15 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
      This has to beat the focus rule above on SPECIFICITY, not on order -- it is three classes plus the
      pseudo-class against their two, so it holds wherever it sits in the file. Written the other way round (same
      specificity, later in the file) the mark would vanish the moment anyone moved this block, or the focus. */
-  &.er-running, &.er-running.er-click:focus { border-left-color: var(--er-blue); }
+  &.er-running, &.er-running.er-click:focus { border-left-color: var(--er-orange); }
   .er-ss { font-family: "Overpass Mono", monospace; font-weight: 700; color: var(--er-muted); white-space: nowrap; font-size: 18px;
-    s { color: #6f7480; text-decoration-thickness: 2px; } }
-  .er-notrun { font-family: "Noto Sans", sans-serif; font-weight: 600; font-size: 15px; color: #6f7480; }
+    s { color: var(--er-dim); text-decoration-thickness: 2px; } }
+  .er-notrun { font-family: "Noto Sans", sans-serif; font-weight: 600; font-size: 15px; color: var(--er-dim); }
   .er-plc { font-family: "Overpass Mono", monospace; font-weight: 700; text-align: right;
     small { font-weight: 400; color: var(--er-dim); font-size: 14px; margin-left: 4px; } }
   .er-r { text-align: right; }
   .er-st { padding-left: 30px; }
-  .er-none { color: #6f7480; }
+  .er-none { color: var(--er-dim); }
   .er-go { color: var(--er-dim); text-align: right; }
   /* The action column. The button is sized by the game's own hooks rather than by overriding its rules: it sets
      font-size / line-height itself ("default value to be overriden with the parent component's styles",
@@ -1165,13 +1266,26 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 /* how an auto recce ended, under the card, aligned with the rows above it */
 .er-under { padding: 0 28px; }
 .er-outcome { margin-top: 14px; font-size: 15px; line-height: 1.5;
-  &.warn { color: #ffd36b; }
+  &.warn { color: var(--er-flag-ink); }
   &.flat { color: var(--er-muted); }
-  &.err { color: #ff8a8a; }
+  &.err { color: var(--er-slower-ink); }
   .er-ssx { font-family: "Overpass Mono", monospace; font-weight: 700; margin-right: 6px; }
 }
 
 .er-stage-page { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+/* (the owner, 2026-12-02: "sub menus can scroll, but the whole screen shouldn't need to scroll") the rally's and the
+   stage's pages fit the screen: their headings stay put, and only a list or a column that runs long scrolls in its
+   own place -- the stage list under its header row, the stage page's two columns each on its own */
+.er-content-fit { display: flex; flex-direction: column; overflow-y: auto;
+  > section, > * > section { flex: 1 1 auto; min-height: 0; } }
+.er-fit { display: flex; flex-direction: column; > * { flex: none; } }
+.er-fit > .er-stages { flex: 0 1 auto; min-height: 120px; overflow-y: auto; padding-top: 0;
+  .er-hdr { position: sticky; top: 0; z-index: 1; background: var(--er-panel); padding-top: 8px; } }
+.er-fit > .er-results-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+/* (the Rules tab scrolls in its card; anything still taller, an opened report, scrolls the page as a last resort) */
+.er-fit > .er-rules { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.er-content-fit .er-stage-page { height: 100%; align-items: stretch;
+  > * { min-height: 0; overflow-y: auto; } }
 .er-rcol { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 /* (plan G) the Weather row (docs/mockups-rally-loop/weather.html, screen d) */
 .er-wxrow { display: flex; align-items: center; gap: 16px; margin-top: 22px;
@@ -1179,11 +1293,32 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .er-cyc { display: inline-flex; align-items: center; gap: 4px; background: rgba(0, 0, 0, 0.45); border-radius: 0.25rem; padding: 4px;
   .er-ar { padding: 8px 12px; font-size: 18px; font-weight: 700; color: var(--er-muted); cursor: pointer; }
   .er-val { display: inline-flex; align-items: center; gap: 8px; min-width: 250px; justify-content: center; padding: 8px 16px;
-    border-radius: 3px; background: #c75b1e; color: #fff; font-size: 18px; font-weight: 600; white-space: nowrap; cursor: pointer;
+    border-radius: 3px; background: var(--er-orange-500); color: var(--er-ink); font-size: 18px; font-weight: 600; white-space: nowrap; cursor: pointer;
     svg { width: 20px; height: 20px; flex: none; } }
-  &:focus-within { outline: 2px solid var(--er-orange); outline-offset: 2px; .er-ar { color: #fff; } } }
+  &:focus-within { outline: 2px solid var(--er-orange); outline-offset: 2px; .er-ar { color: var(--er-ink); } } }
+.er-carpick { display: inline-flex; align-items: center; gap: 12px; min-width: 330px; padding: 10px 16px; border-radius: 0.25rem;
+  background: rgba(0, 0, 0, 0.45); font-size: 18px; cursor: pointer;
+  b { font-weight: 600; color: var(--er-ink); }
+  .er-carpick-go { margin-left: auto; color: var(--er-orange); font-weight: 600; }
+  &:hover, &:focus { outline: 2px solid var(--er-orange); outline-offset: 2px; } }
 .er-stage-ss { font-family: "Overpass Mono", monospace; font-size: 20px; color: var(--er-orange); font-weight: 700; letter-spacing: 0.05em; }
 .er-stage-name { font-size: 52px; font-weight: 700; line-height: 1.1; }
+/* (ui revamp) the surface line under the name, and the four figures as one strip rather than four boxes */
+.er-surf { display: flex; align-items: center; gap: 10px; margin: 10px 0 2px; font-size: 22px; color: var(--er-ink-2);
+  b { color: var(--er-ink); font-weight: 600; } }
+.er-surf-sq { width: 14px; height: 14px; border-radius: 3px; flex: none; background: var(--er-ink-2);
+  &.k-tarmac { background: var(--er-tarmac); } &.k-gravel { background: var(--er-gravel); }
+  &.k-dirt { background: var(--er-dirt); } &.k-snow { background: var(--er-snow); } }
+.er-tiles.er-tiles { gap: 0 48px; display: flex; flex-wrap: wrap; .er-tile { background: none; padding: 0; } }
+.er-route { display: flex; gap: 32px; padding: 18px 22px 14px; margin: 0 0 18px; }
+.er-route-h { font-size: 15px; font-weight: 600; color: var(--er-dim); margin-bottom: 6px; }
+.er-route-prof { flex: 1; min-width: 0; }
+.er-more-tog { display: inline-flex; gap: 8px; margin: 0 0 14px; font-size: 16px; color: var(--er-muted); cursor: pointer;
+  border-radius: 0.25rem; padding: 4px 8px 4px 0; &:hover, &:focus { color: var(--er-ink); } span { color: var(--er-dim); } }
+.er-actions-more { margin-top: 12px; }
+/* (ui revamp) the stage list's surface and route cells */
+.er-ssurf { display: flex; align-items: center; gap: 8px; font-size: 17px; color: var(--er-ink-2); }
+.er-sroute { display: flex; align-items: center; height: 58px; overflow: hidden; }
 .er-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin: 26px 0; }
 .er-tile { padding: 18px 20px; .er-v { font-family: "Overpass Mono", monospace; font-size: 40px; font-weight: 700; line-height: 1.1; small { font-size: 18px; margin-left: 4px; color: var(--er-muted); } } }
 /* the stage's points: the tiles' own grid, so each cell sits under a tile. Its -10px top margin collapses with
@@ -1195,36 +1330,36 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .er-pv b { font: 700 22px "Overpass Mono", monospace; line-height: 1; }
 .er-pv .er-ps { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .er-pv .er-ps .f { fill: currentColor; stroke: none; }
-.er-pt.map { color: #fff; }
+.er-pt.map { color: var(--er-ink); }
 .er-pt.rnd { color: var(--er-muted); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22); border: 1px dashed rgba(255, 255, 255, 0.28); padding: 11px 15px; background: rgba(0, 0, 0, 0.45); }
-.er-pt.rnd .er-pv { color: #dfe3ea; }
-.er-pt.none { color: #6f7480; background: rgba(0, 0, 0, 0.35); }
-.er-pt.none .er-l { color: #6f7480; }
+.er-pt.rnd .er-pv { color: var(--er-ink-2); }
+.er-pt.none { color: var(--er-dim); background: rgba(0, 0, 0, 0.35); }
+.er-pt.none .er-l { color: var(--er-dim); }
 .er-pts-help { margin: 0 0 22px; font-size: 15px; line-height: 1.5; color: var(--er-muted); }
-.er-pts-help b { color: #fff; }
+.er-pts-help b { color: var(--er-ink); }
 /* (1.7.2) the auto recce's progress card on the stage page */
 .er-dl { padding: 16px 18px 14px; }
 .er-dl-steps { display: flex; margin-bottom: 14px; font-size: 14px;
   span { flex: 1; display: flex; align-items: center; gap: 8px; color: var(--er-muted); }
   span::before { content: attr(data-n); width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font: 700 12px "Overpass Mono", monospace; background: rgba(255, 255, 255, 0.08); }
-  .done { color: #9fd8b2; }
-  .done::before { content: "\2713"; background: rgba(40, 140, 80, 0.55); color: #d9ffe6; }
+  .done { color: var(--er-faster-ink); }
+  .done::before { content: "\2713"; background: rgba(76, 195, 138, 0.55); color: var(--er-faster-ink); }
   .skip { text-decoration: line-through; }
   .skip::before { content: "\2013"; }
-  .on { color: #fff; font-weight: 600; }
-  .on::before { background: #1f8fff; color: #fff; }
+  .on { color: var(--er-ink); font-weight: 600; }
+  .on::before { background: var(--er-orange); color: var(--er-ink); }
 }
 .er-dl-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 17px; margin-bottom: 8px;
-  b { font-weight: 600; } .er-mono { font-weight: 600; color: #cfe8ff; } }
+  b { font-weight: 600; } .er-mono { font-weight: 600; color: var(--er-ink-2); } }
 .er-dl-bar { position: relative; height: 14px; border-radius: 7px; overflow: hidden; background: rgba(255, 255, 255, 0.1);
-  &.live { background: repeating-linear-gradient(-45deg, rgba(31, 143, 255, 0.26) 0 10px, rgba(31, 143, 255, 0.12) 10px 20px);
+  &.live { background: repeating-linear-gradient(-45deg, rgba(242, 107, 29, 0.26) 0 10px, rgba(242, 107, 29, 0.12) 10px 20px);
     background-size: 28.3px 100%; animation: er-run2 1s linear infinite; }
-  i { position: absolute; left: 0; top: 0; bottom: 0; background: #1f8fff; border-radius: 7px; transition: width 0.6s ease; }
+  i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--er-orange); border-radius: 7px; transition: width 0.6s ease; }
 }
 @keyframes er-run2 { to { background-position: 28.3px 0; } }
 .er-dl-foot { display: flex; justify-content: space-between; font-size: 14px; color: var(--er-muted); margin-top: 8px; }
 .er-dl-note { font-size: 15px; line-height: 1.45; margin-top: 10px; }
-.er-dl-wait { color: #ffe08a; }
+.er-dl-wait { color: var(--er-flag-ink); }
 .er-line-note { display: flex; align-items: center; gap: 14px; padding: 14px 18px; font-size: 17px; }
 .er-actions { display: flex; gap: 14px; margin-top: 24px; flex-wrap: wrap; }
 .er-act-help { margin-top: 16px; font-size: 15px; line-height: 1.7; color: var(--er-muted); }
@@ -1239,20 +1374,20 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .er-confirm-row { display: flex; gap: 12px; flex-shrink: 0; }
 .er-runs { padding: 22px 26px; h3 { margin: 0 0 12px; font-size: 20px; } }
 .er-best-box { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; .er-t { font: 700 44px "Overpass Mono", monospace; } }
-.er-badge { background: rgb(0, 200, 0); color: #002a00; font-weight: 800; padding: 2px 10px; border-radius: 6px; }
+.er-badge { background: var(--er-faster); color: var(--er-on-light); font-weight: 800; padding: 2px 10px; border-radius: 6px; }
 .er-run { display: grid; grid-template-columns: 1fr auto 1fr; gap: 14px; padding: 9px 0; border-top: 1px solid rgba(255, 255, 255, 0.07); font-size: 17px;
-  .er-pen { color: #ffd36b; text-align: right; } .er-clean { color: #6fd39a; text-align: right; } }
+  .er-pen { color: var(--er-flag-ink); text-align: right; } .er-clean { color: var(--er-faster-ink); text-align: right; } }
 
 .er-fullbar { display: flex; align-items: center; gap: 16px; padding: 14px 20px; margin-bottom: 14px; border-left: 4px solid var(--er-orange);
   .er-fb-text { display: flex; flex-direction: column; gap: 2px; margin-right: auto; font-size: 17px; b { font-size: 19px; } } }
 .er-yourfull { padding: 14px 20px; margin-bottom: 14px; font-size: 18px; border-left: 4px solid var(--er-orange);
-  .er-rp { color: #ffd36b; font-family: "Overpass Mono", monospace; font-weight: 700; } .er-rp0 { color: #6fd39a; } }
+  .er-rp { color: var(--er-flag-ink); font-family: "Overpass Mono", monospace; font-weight: 700; } .er-rp0 { color: var(--er-faster-ink); } }
 .er-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.er-chip { font-size: 16px; padding: 5px 12px; border-radius: 999px; background: rgba(40, 140, 80, 0.4); color: #d9ffe6; white-space: nowrap;
+.er-chip { font-size: 16px; padding: 5px 12px; border-radius: 999px; background: rgba(76, 195, 138, 0.4); color: var(--er-faster-ink); white-space: nowrap;
   .er-mono { margin-left: 6px; }
-  i { font-style: normal; font-family: "Overpass Mono", monospace; font-weight: 700; color: #ffd36b; margin-left: 8px; }
-  &.stop { background: rgba(255, 211, 107, 0.14); color: #ffe7ad; i { margin-left: 6px; } }
-  &.sr { background: rgba(229, 83, 61, 0.25); color: #ffd0c8; } }
+  i { font-style: normal; font-family: "Overpass Mono", monospace; font-weight: 700; color: var(--er-flag-ink); margin-left: 8px; }
+  &.stop { background: rgba(242, 179, 61, 0.14); color: var(--er-flag-ink); i { margin-left: 6px; } }
+  &.sr { background: rgba(240, 84, 74, 0.25); color: var(--er-slower-ink); } }
 .er-bsplits { margin: 0 0 14px; padding: 10px 14px 12px; border-radius: 8px; background: rgba(255, 255, 255, 0.05);
   .er-sg4 { margin-top: 6px; div { font: 700 22px "Overpass Mono", monospace; } }
   small { display: block; font: 600 12px "Noto Sans", sans-serif; color: var(--er-dim); letter-spacing: 0.1em; } }
@@ -1261,7 +1396,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .er-sg4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .er-rsp { margin: 0 0 8px; font-size: 14px; color: var(--er-muted);
   div { font-family: "Overpass Mono", monospace; white-space: nowrap; }
-  .er-a { color: #6fd39a; margin-left: 6px; } .er-b { color: #ffd36b; margin-left: 6px; }
+  .er-a { color: var(--er-faster-ink); margin-left: 6px; } .er-b { color: var(--er-flag-ink); margin-left: 6px; }
   .er-z { color: var(--er-dim); margin-left: 6px; font-family: "Noto Sans", sans-serif; } }
 .er-settings-page { display: grid; grid-template-columns: 1.6fr 1fr; gap: 28px; align-items: start; }
 </style>

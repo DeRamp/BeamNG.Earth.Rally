@@ -45,7 +45,7 @@
           </div>
         </template>
         <div class="er-btns">
-          <BngButton :accent="ACCENTS.secondary" @click="emit('action', 'openFolder')">Open folder</BngButton>
+          <BngButton :accent="ACCENTS.outlined" @click="emit('action', 'openFolder')">Open folder</BngButton>
           <BngButton :accent="ACCENTS.outlined" @click="emit('action', 'rescan')">Re-scan</BngButton>
         </div>
       </div>
@@ -74,25 +74,25 @@ const rep = computed(() => {
 .er-muted { color: var(--er-muted); }
 .er-none { font-size: 18px; }
 .er-rep { display: grid; grid-template-columns: minmax(0, 1fr) 620px; gap: 28px; align-items: start; }
-.er-lbl { font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; color: #8a909a; font-weight: 600; margin: 22px 0 12px; }
+.er-lbl { font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--er-dim); font-weight: 600; margin: 22px 0 12px; }
 .er-rep-side .er-lbl:first-child { margin-top: 0; }
-.er-verdict { padding: 22px 28px; border-left: 6px solid #ffd36b;
-  &.ok { border-color: #6fd39a; } &.failed { border-color: #e5533d; }
+.er-verdict { padding: 22px 28px; border-left: 6px solid var(--er-flag-ink);
+  &.ok { border-color: var(--er-faster-ink); } &.failed { border-color: var(--er-slower); }
   .er-vh { font-size: 26px; font-weight: 700; }
   .er-vs { color: var(--er-muted); font-size: 18px; margin-top: 6px; } }
-.er-prob { padding: 16px 22px; border-bottom: 1px solid #2a2e35;
+.er-prob { padding: 16px 22px; border-bottom: 1px solid var(--er-panel-2);
   &:last-child { border-bottom: 0; } }
-.er-n { display: inline-block; width: 26px; height: 26px; border-radius: 50%; background: #ffd36b; color: #111; font-weight: 700;
+.er-n { display: inline-block; width: 26px; height: 26px; border-radius: 50%; background: var(--er-flag-ink); color: var(--er-on-light); font-weight: 700;
   text-align: center; line-height: 26px; margin-right: 10px; font-size: 14px;
-  &.bad { background: #e5533d; color: #fff; } }
-.er-where { font-size: 14px; color: #8a909a; letter-spacing: 0.04em; }
-.er-as { font-family: "Overpass Mono", monospace; font-size: 15px; color: #ddd; background: rgba(255, 255, 255, 0.06); padding: 3px 8px;
+  &.bad { background: var(--er-slower); color: var(--er-ink); } }
+.er-where { font-size: 14px; color: var(--er-dim); letter-spacing: 0.04em; }
+.er-as { font-family: "Overpass Mono", monospace; font-size: 15px; color: var(--er-ink-2); background: rgba(255, 255, 255, 0.06); padding: 3px 8px;
   border-radius: 3px; display: inline-block; margin: 6px 0; white-space: pre-wrap; word-break: break-word; }
 .er-what { font-size: 18px; margin-top: 4px; }
 .er-fix { color: var(--er-muted); font-size: 16px; margin-top: 4px; }
 .er-found { padding: 18px 24px; font-size: 16px; }
 .er-row { display: flex; gap: 16px; padding: 5px 0; }
-.er-k { width: 130px; flex-shrink: 0; color: #8a909a; }
+.er-k { width: 130px; flex-shrink: 0; color: var(--er-dim); }
 .er-v { white-space: pre-line; min-width: 0; word-break: break-word; }
 .er-btns { display: flex; gap: 12px; margin-top: 18px; }
 </style>

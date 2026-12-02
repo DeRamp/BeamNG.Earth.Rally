@@ -130,6 +130,98 @@ T.check(sub and sub.resets and sub.resets[1] == 2250 and sub.slowMs == 50, 'rese
 T.check(O.lastResult and O.lastResult.ok and O.lastResult.pos == 2 and O.lastResult.board == 'stock' and
   O.lastResult.stageKey == O.stageKey(d), 'the answer kept, with its stage')
 
+-- (Cathedral, 2026-12-02) a held rewind: the car moved back well after the reset was reported -- that reset's move,
+-- reported at its landing instead (not added: Stock counts them), so the board does not call it a jump; a jump with no reset near is left as it is
+do
+  local function run(jumpAt, resetAt)
+    local hh = { trace = {}, resets = {} }
+    if resetAt then O.runReset(hh, resetAt) end
+    local lat = 60.1
+    for i = 0, 80 do
+      local t = i * 0.5
+      if t == jumpAt then lat = lat - 0.002 else lat = lat + 0.0001 end    -- (~220 m back in one step; 11 m a step)
+      O.runSample(hh, t, lat, 25.2)
+    end
+    return hh.resets
+  end
+  local r = run(15, 10)
+  T.check(#r == 1 and r[1] == 15000, 'a rewind landing 5 s after its reset: the reset reported at its landing (' .. #r .. ')')
+  r = run(11, 10)
+  T.check(#r == 1 and r[1] == 10000, 'landing within 3 s of the reset: the server already takes it, left as it is')
+  T.check(#run(15, nil) == 0, 'a jump with no reset: nothing added (the board flags it)')
+  T.check(#run(35, 1) == 1, 'a jump long after the reset: nothing added')
+  -- a rewind moving the car back over several points in a row: one jump in the trace
+  local hh = { trace = {}, resets = {} }
+  local lat = 60.1
+  for i = 0, 60 do
+    local t = i * 0.5
+    if t == 20 then O.runReset(hh, t) end
+    if t > 20 and t <= 22 then lat = lat - 0.0006 else lat = lat + 0.0001 end   -- (~67 m back each half second)
+    O.runSample(hh, t, lat, 25.2)
+  end
+  local jumps = 0
+  for i = 2, #hh.trace do
+    local a, b = hh.trace[i - 1], hh.trace[i]
+    local d = require('earthRally/geo').metres(a[2], a[3], b[2], b[3])
+    if d > 60 and d / (b[1] - a[1]) * 1000 > 100 then jumps = jumps + 1 end
+  end
+  -- a jump at the reset, the car still, then another 5 s on: the reset stays on the first (the second is flagged)
+  local h2 = { trace = {}, resets = {} }
+  O.runSample(h2, 9.5, 60.1, 25.2); O.runReset(h2, 10)
+  O.runSample(h2, 10.5, 60.11, 25.2); O.runSample(h2, 11, 60.11, 25.2)
+  O.runSample(h2, 15, 60.12, 25.2)
+  T.check(h2.resets[1] == 10000, 'a reset that explained its own jump is not moved to a later one (' .. h2.resets[1] .. ')')
+  T.check(jumps == 1 and #hh.resets == 1, 'a rewind over four points: one jump, its reset enough (' .. jumps .. ', ' .. #hh.resets .. ')')
+  local function jumpsIn(tr)
+    local k = 0
+    for i = 2, #tr do
+      local a, b = tr[i - 1], tr[i]
+      local d = require('earthRally/geo').metres(a[2], a[3], b[2], b[3])
+      if d > 60 and d / (b[1] - a[1]) * 1000 > 100 then k = k + 1 end
+    end
+    return k
+  end
+  -- a rewind that stops a while (replaying the car standing still) then carries on back, landing late: one move
+  local h3 = { trace = {}, resets = {} }
+  lat = 60.1
+  for i = 0, 60 do
+    local t = i * 0.5
+    if t == 20 then O.runReset(h3, t) end
+    if t == 21 or t == 25 then lat = lat - 0.0015 elseif t > 21 and t < 25 then lat = lat + 0 else lat = lat + 0.0001 end
+    O.runSample(h3, t, lat, 25.2)
+  end
+  T.check(jumpsIn(h3.trace) <= 1 and #h3.resets == 1 and h3.resets[1] == 25000,
+    'a rewind in two parts with a stop between, landing late: one jump, the reset at its landing (' ..
+    jumpsIn(h3.trace) .. ', ' .. tostring(h3.resets[1]) .. ')')
+  -- a short recover (no jump), then a teleport forward along the stage 10 s on: not the reset's (the board flags it)
+  local h4 = { trace = {}, resets = {} }
+  lat = 60.1
+  for i = 0, 60 do
+    local t = i * 0.5
+    if t == 10 then O.runReset(h4, t) end
+    if t == 20 then lat = lat + 0.005 else lat = lat + 0.0001 end
+    O.runSample(h4, t, lat, 25.2)
+  end
+  T.check(h4.resets[1] == 10000 and jumpsIn(h4.trace) == 1, 'a jump ahead, onto road not driven: left for the board')
+  -- a stage coming back past itself: a jump 30 s after a reset onto road driven two minutes before is not the reset's
+  local h5 = { trace = {}, resets = {} }
+  lat = 60.1
+  for i = 0, 400 do
+    local t = i * 0.5
+    if t == 170 then O.runReset(h5, t) end
+    if t == 175 then lat = 60.1 + 0.0001 * 20 else lat = lat + 0.0001 end   -- (back onto where it was at 10 s)
+    O.runSample(h5, t, lat, 25.2)
+  end
+  T.check(h5.resets[1] == 170000, 'a jump onto road driven long before the reset: left for the board (' .. h5.resets[1] .. ')')
+  -- the client's copy of the board's limits matches checks.js
+  local f = io.open('online/worker/src/checks.js', 'r')
+  local js = f and f:read('*a') or ''
+  if f then f:close() end
+  local function lim(k) return tonumber(js:match(k .. ':%s*(%d+)')) end
+  T.check(lim('JUMP_M') == O.JUMP_M and lim('MAX_SPEED_MS') == O.JUMP_SPEED and lim('RESET_JUMP_MS') == O.RESET_JUMP_MS,
+    'JUMP_M, JUMP_SPEED and RESET_JUMP_MS as in checks.js')
+end
+
 -- the companion's state asked for again now and then (its queue)
 local hellos = 0
 for _, q in ipairs(sent) do if q.op == 'hello' then hellos = hellos + 1 end end
@@ -168,6 +260,25 @@ drain()
 n = 0
 for i = before + 1, #sent do if sent[i].op == 'submit' and sent[i].run.timeMs == 30000 then n = n + 1 end end
 T.check(n == 1 and O.lastResult.ok, 'sent once the companion is back')
+
+-- (H60) a submit with no answer in REQUEST_TIMEOUT_S: kept, and sent again while still connected
+before = #sent
+local h5 = O.runStart(d)
+drain()
+hold.submit = true
+O.runFinish(h5, { timeS = 40, penaltyS = 0, driveS = 40, board = 'stock', lat = 60.2, lon = 25.3 })
+frames(math.ceil(O.REQUEST_TIMEOUT_S * 10) + 2)
+T.check(O.lastResult.queued and not O.lastResult.ok, 'no answer in time: the run kept')
+held, hold.submit = {}, nil      -- (that answer is lost)
+frames(math.ceil(O.RESEND_EVERY_S * 10) + 2)
+drain()
+n = 0
+for i = before + 1, #sent do if sent[i].op == 'submit' and sent[i].run.timeMs == 40000 then n = n + 1 end end
+T.check(n == 2 and O.lastResult.ok, 'sent again, still connected')
+frames(math.ceil(O.RESEND_EVERY_S * 10) + 2)
+n = 0
+for i = before + 1, #sent do if sent[i].op == 'submit' and sent[i].run.timeMs == 40000 then n = n + 1 end end
+T.check(n == 2, 'and not again once taken')
 
 -- naming
 local named

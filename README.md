@@ -18,6 +18,7 @@ with BeamNG.drive's own co-driver calling pacenotes worked out from the road.
 * **Drive a whole rally** to the clock: timed transits, each stage's real time and weather, service and Super Rally, Realistic or Casual.
 * Results against the real crews, rally totals and season standings.
 * **Leaderboards**: your times against other players, per stage and class.
+* Plays with a controller: menus, time cards and on-screen buttons follow your pad.
 * Opt-in stats and error reports. See [privacy](PRIVACY.md).
 
 ## Install

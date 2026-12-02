@@ -45,7 +45,7 @@
       <div v-else-if="f.missedAtc"><div class="er-label">Time control</div><div class="er-mono er-warn">missed +60 s</div></div>
       <div v-else><div class="er-label">Start</div><div class="er-mono">on the line</div></div>
       <div><div class="er-label">Your start</div><div class="er-mono er-pink">{{ f.startAt ? fmt.clock(f.startAt) : "when you stop" }}</div></div>
-      <div v-if="f.state === 'toStart'" class="er-timecard-hint">On the line, stopped: <span class="er-kbd">Interact (Shift+E)</span> skips the wait</div>
+      <div v-if="f.state === 'toStart'" class="er-timecard-hint">On the line, stopped: <span v-if="padOn" class="er-gl" v-html="glyphs('rb+y')"></span><span v-else class="er-kbd">Shift+E</span> skips the wait</div>
       </div>
       <div v-if="show.where === 'timecard'" class="er-where">
         <span class="er-where-pin"></span>
@@ -62,7 +62,8 @@
     <!-- 3 the big numeral for the last seconds, GO, the jump start -->
     <div v-if="show.bigCount" class="er-bigcount">{{ f.countdown }}</div>
     <div v-else-if="show.go" class="er-bigcount er-go">GO</div>
-    <div v-if="show.jump" class="er-jump">JUMP START +10 s<small>You moved before GO. The clock runs from your start time.</small></div>
+    <!-- (ui revamp) the jump start as a red flag line, the in-drive flag's shape, not a red box -->
+    <div v-if="show.jump" class="er-jump"><b>Jump start</b><span class="er-jump-p">+10 s</span><small>You moved before GO. The clock runs from your start time.</small></div>
 
     <!-- 3b on stage there is no panel of ours: the same line is the thin sliver beside the stage time, under
          the progress bar (18 px, between the bar's art at 68 and the blue block's foot at ~86) -->
@@ -75,6 +76,13 @@
       <span v-if="f.where.warn" class="er-sliver-warn" :class="'er-lv-' + f.where.warn.level">
         <span class="er-where-dot"></span>{{ f.where.warn.label }}
       </span>
+    </div>
+
+    <!-- 3c a problem the recce found with the road ahead (hudFrame.recceFlag): a small flag under the progress bar,
+         beside the stage clock. Never over the road; nothing at all while the recce is fine. -->
+    <div v-if="show.recceFlag && f.recceFlag" class="er-recce-flag" :class="'er-lv-' + f.recceFlag.level">
+      <svg width="14" height="16" viewBox="0 0 14 16"><path d="M2 1 V15" stroke="currentColor" stroke-width="2" /><path d="M3 2 H12 L9.5 5.5 L12 9 H3 Z" fill="currentColor" /></svg>
+      <span>{{ f.recceFlag.text }}</span>
     </div>
 
     <!-- 4 km done beside the stock progress bar; off route in the bar's place -->
@@ -94,7 +102,7 @@
     <div v-if="show.offRoute" class="er-offroute">
       <div class="er-arrow">
         <svg width="44" height="44" viewBox="0 0 44 44" :style="{ transform: `rotate(${f.backBearing || 0}deg)` }">
-          <path d="M22 4 L36 24 L27 24 L27 40 L17 40 L17 24 L8 24 Z" fill="#ffb000" />
+          <path d="M22 4 L36 24 L27 24 L27 40 L17 40 L17 24 L8 24 Z" fill="currentColor" />
         </svg>
       </div>
       <span class="er-off-w">OFF ROUTE</span>
@@ -112,7 +120,7 @@
       </div>
       <div class="er-finish-row">
         <span class="er-finish-t">{{ fmt.time(fin.time) }}</span>
-        <span v-if="fin.newBest" class="er-delta er-best">{{ fin.first ? "FIRST TIME" : fmt.delta(fin.delta) + (show.finish === "big" ? " · NEW BEST" : " BEST") }}</span>
+        <span v-if="fin.newBest" class="er-delta er-best">{{ fin.first ? "First time" : fmt.delta(fin.delta) + (show.finish === "big" ? " · New best" : " best") }}</span>
         <!-- (labelled: an amber "+2.1 s" alone, beside the yellow penalty words, read as one more penalty) -->
         <span v-else class="er-delta er-slower">{{ fmt.delta(fin.delta) }}<small>vs best</small></span>
       </div>
@@ -130,8 +138,8 @@
     </div>
 
     <!-- 7 (1.7.0, #27) the controls for now, a quiet strip at the foot of the screen: keys, then what they do -->
-    <div v-if="show.hints && hints.length" class="er-hints">
-      <span v-for="(h, i) in hints" :key="i" class="er-hint"><span class="er-hint-k">{{ h.keys }}</span>{{ h.what }}</span>
+    <div v-if="show.hints && hintsNow.length" class="er-hints">
+      <span v-for="(h, i) in hintsNow" :key="i" class="er-hint"><span v-if="padOn" class="er-gl" v-html="glyphs(h.pad)"></span><span v-else class="er-hint-k">{{ h.keys }}</span>{{ h.what }}</span>
     </div>
 
     <div v-if="f.preview && f.previewLabel" class="er-preview">HUD preview: {{ f.previewLabel }}</div>
@@ -142,6 +150,13 @@
 import { ref, computed } from "vue"
 import { useStreams } from "@/services/events"
 import * as fmt from "./format.js"
+import useControls from "@/services/controls"
+import { glyphs } from "./padGlyph.js"
+// (a controller in use: no keyboard key in the hint; the game's own flag, as app.earthRallyResults.vue reads it)
+const controls = useControls()
+const padOn = computed(() => !!(controls && controls.focusIfController))
+// the strip's hints for the device in use: a pad's only where it has a button
+const hintsNow = computed(() => hints.value.filter(h => h && (padOn.value ? h.pad : h.keys)))
 
 const f = ref(null)
 useStreams(["earthRally"], streams => {
@@ -203,17 +218,34 @@ const penWords = computed(() => {
 
 <style lang="scss" scoped>
 .er-hud {
-  --er-theme: #1f8fff;
+  /* Earth Rally design tokens ("road book", docs/mockups-ui-revamp): one copy per root, kept identical by
+     tests/test_ui_tokens.py */
+  --er-ink: #f4f1ea;
+  --er-ink-2: #d9d5cc;
+  --er-muted: #b9b5ac;
+  --er-dim: #86827a;
+  --er-faint: #5b5750;
+  --er-orange: #f26b1d;
+  --er-orange-500: #c75b1e;
+  --er-orange-ink: #ff8a45;
+  --er-faster: #4cc38a;
+  --er-faster-ink: #7fd8a9;
+  --er-slower: #f0544a;
+  --er-slower-ink: #ff7d74;
+  --er-flag: #f2b33d;
+  --er-flag-ink: #f6c766;
+  --er-on-light: #15130f;
+  --er-panel: #0e0f11;
+  --er-panel-2: #1c1d20;
+  --er-tarmac: #8c939d;
+  --er-gravel: #c9a26b;
+  --er-dirt: #8b5e3c;
+  --er-snow: #dde7f0;
   --er-dash: rgba(66, 70, 81, 0.8);
-  --er-pink: rgb(225, 123, 225);
-  --er-tc: rgb(43, 136, 194);
-  --er-go: rgb(0, 255, 0);
-  --er-amber: #ffb000;
-  --er-muted: #b8bcc6;
   position: absolute;
   inset: 0;
   pointer-events: none;
-  color: #fff;
+  color: var(--er-ink);
   font-family: "Noto Sans", sans-serif;
   font-size: 16px;
   overflow: hidden;
@@ -221,12 +253,12 @@ const penWords = computed(() => {
 .er-panel { position: absolute; background: var(--er-dash); border-radius: 0.5rem; }
 .er-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.85; }
 .er-muted { color: var(--er-muted); font-weight: 600; }
-.er-pink { color: var(--er-pink); font-family: "Overpass Mono", monospace; font-weight: 700; }
+.er-pink { color: var(--er-ink); font-family: "Overpass Mono", monospace; font-weight: 700; }
 .er-mono { font-family: "Overpass Mono", monospace; font-weight: 700; font-size: 24px; }
-.er-warn { color: var(--er-amber); }
+.er-warn { color: var(--er-flag-ink); }
 .er-badge { display: inline-flex; align-items: center; border-radius: 10px; font-weight: 700; padding: 2px 12px; font-size: 26px; }
-.er-tc { background: var(--er-tc); box-shadow: 0 0 10px 0 rgba(43, 136, 194, 0.7); }
-.er-kbd { font-family: "Overpass Mono", monospace; font-weight: 700; padding: 1px 8px; border-radius: 4px; background: #fff; color: #111; }
+.er-tc { background: var(--er-orange); color: var(--er-on-light); }
+.er-kbd { font-family: "Overpass Mono", monospace; font-weight: 700; padding: 1px 8px; border-radius: 4px; background: var(--er-ink); color: var(--er-on-light); }
 
 
 /* the rally block lives in the top left corner, hard against the edge, as the stage clock and progress meter do
@@ -237,18 +269,18 @@ const penWords = computed(() => {
    widths in three styles was the thing the user objected to. */
 .er-where {
   border-top: 1px solid rgba(255, 255, 255, 0.12); padding: 7px 20px;
-  display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--er-muted-c, #aab);
+  display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--er-muted-c, var(--er-muted));
   .er-where-pin { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .7; flex: none; }
-  .er-where-road { color: #fff; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .er-where-road { color: var(--er-ink); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .er-where-rest { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .er-where-load { margin-left: auto; font: 600 15px "Overpass Mono", monospace; color: #ffb000; flex: none; }
+  .er-where-load { margin-left: auto; font: 600 15px "Overpass Mono", monospace; color: var(--er-flag); flex: none; }
 }
 .er-where-warn {
-  border-top: 1px solid rgba(255, 176, 0, 0.35); background: rgba(104, 72, 8, 0.55);
-  padding: 8px 20px; display: flex; gap: 10px; font-size: 15px; line-height: 1.3; color: #ffd98a;
-  .er-where-dot { width: 8px; height: 8px; border-radius: 50%; background: #ffb000; flex: none; margin-top: 5px; }
-  &.er-lv-error { border-top-color: rgba(255, 93, 93, 0.45); background: rgba(104, 20, 20, 0.6); color: #ffc2c2;
-    .er-where-dot { background: #ff5d5d; } }
+  border-top: 1px solid rgba(242, 179, 61, 0.35); background: rgba(104, 72, 8, 0.55);
+  padding: 8px 20px; display: flex; gap: 10px; font-size: 15px; line-height: 1.3; color: var(--er-flag-ink);
+  .er-where-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--er-flag); flex: none; margin-top: 5px; }
+  &.er-lv-error { border-top-color: rgba(240, 84, 74, 0.45); background: rgba(104, 20, 20, 0.6); color: var(--er-slower-ink);
+    .er-where-dot { background: var(--er-slower-ink); } }
 }
 
 /* On stage there is no panel of ours, so the same line is the sliver between the progress bar's art (ends at 68)
@@ -258,16 +290,30 @@ const penWords = computed(() => {
   position: absolute; left: 288px; top: 68px; width: 780px; height: 18px;
   background: rgba(0, 0, 0, 0.8); border-radius: 0 0 0.3rem 0.3rem;
   display: flex; align-items: center; gap: 8px; padding: 0 14px;
-  font: 500 13px/1 "Noto Sans", sans-serif; color: var(--er-muted-c, #aab);
+  font: 500 13px/1 "Noto Sans", sans-serif; color: var(--er-muted-c, var(--er-muted));
   .er-where-pin { width: 5px; height: 5px; }
   .er-where-road { white-space: nowrap; }
   .er-sliver-rest { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .er-sliver-gap { margin-left: auto; }
-  .er-where-load { font: 600 12px "Overpass Mono", monospace; color: #ffb000; flex: none; margin-left: 0; }
-  .er-sliver-warn { display: flex; align-items: center; gap: 6px; flex: none; font-weight: 600; color: #ffb000;
-    .er-where-dot { width: 7px; height: 7px; border-radius: 50%; background: #ffb000; flex: none; margin-top: 0; }
-    &.er-lv-error { color: #ff6b6b; .er-where-dot { background: #ff5d5d; } }
-    &.er-lv-info { color: var(--er-muted-c, #aab); .er-where-dot { background: currentColor; } } }
+  .er-where-load { font: 600 12px "Overpass Mono", monospace; color: var(--er-flag); flex: none; margin-left: 0; }
+  .er-sliver-warn { display: flex; align-items: center; gap: 6px; flex: none; font-weight: 600; color: var(--er-flag);
+    .er-where-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--er-flag); flex: none; margin-top: 0; }
+    &.er-lv-error { color: var(--er-slower-ink); .er-where-dot { background: var(--er-slower-ink); } }
+    &.er-lv-info { color: var(--er-muted-c, var(--er-muted)); .er-where-dot { background: currentColor; } } }
+}
+
+/* Under the sliver (or the off-route bar, 96 px), at the progress bar's left edge: as far from the road as the
+   stage apps are. */
+.er-recce-flag {
+  /* (overlap pass, 2026-12-02) ends at 728, short of the stock countdown's box (735) that is up with it on the line;
+     a long flag wraps rather than running under it */
+  position: absolute; left: 288px; top: 104px; max-width: 440px; box-sizing: border-box;
+  display: flex; align-items: center; gap: 8px; padding: 5px 14px; border-radius: 0.3rem;
+  background: rgba(0, 0, 0, 0.8); border-left: 4px solid var(--er-flag); color: var(--er-flag);
+  font: 600 15px/1.2 "Noto Sans", sans-serif;
+  svg { flex: none; }
+  span { color: var(--er-flag-ink); }
+  &.er-lv-error { border-left-color: var(--er-slower-ink); color: var(--er-slower-ink); span { color: var(--er-slower-ink); } }
 }
 
 .er-next {
@@ -279,13 +325,13 @@ const penWords = computed(() => {
   .er-next-clock {
     grid-row: span 2; display: flex; flex-direction: column; align-items: center; justify-content: center;
     border-right: 1px solid rgba(255, 255, 255, 0.15); padding-right: 18px;
-    .er-pink { font-size: 32px; text-shadow: 0 0 10px rgba(225, 123, 225, 0.5); }
+    .er-pink { font-size: 32px; }
   }
   .er-next-what { font-size: 30px; font-weight: 700; line-height: 1.2; }
   .er-sub { font-size: 22px; font-weight: 500; color: var(--er-muted); }
   .er-next-to { display: flex; align-items: center; gap: 16px; }
   .er-big-dist { font-family: "Overpass Mono", monospace; font-size: 40px; font-weight: 700; white-space: nowrap; }
-  .er-next-text { font-size: 18px; line-height: 1.3; color: #e8e8e8; }
+  .er-next-text { font-size: 18px; line-height: 1.3; color: var(--er-ink); }
 }
 
 .er-timecard {
@@ -294,20 +340,24 @@ const penWords = computed(() => {
 .er-timecard-main {
   padding: 10px 16px;
   display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
-  .er-timecard-hint { grid-column: span 2; font-size: 15px; color: #ddd; padding-top: 4px; }
+  .er-timecard-hint { grid-column: span 2; font-size: 15px; color: var(--er-ink-2); padding-top: 4px; }
 }
 
 .er-bigcount {
-  position: absolute; left: 0; right: 0; top: 380px; text-align: center;
+  /* (from 420: clear of the stock countdown's box, 92-392, and the pacenote cards, 189-405) */
+  position: absolute; left: 0; right: 0; top: 420px; text-align: center;
   font: 800 220px/1 "Noto Sans", sans-serif;
-  text-shadow: 0 0 30px rgba(0, 0, 0, 0.6), 0 0 12px rgba(255, 255, 255, 0.5);
-  &.er-go { color: var(--er-go); text-shadow: 0 0 30px rgba(0, 255, 0, 0.6); }
+  text-shadow: 0 4px 30px rgba(0, 0, 0, 0.7);
+  &.er-go { color: var(--er-faster); }
 }
 .er-jump {
-  position: absolute; left: 50%; transform: translateX(-50%); top: 640px; width: 600px; padding: 14px; text-align: center;
-  background: rgba(160, 0, 0, 0.88); border: 2px solid #ff6666; border-radius: 0.5rem;
-  font-size: 40px; font-weight: 800; letter-spacing: 0.04em; box-shadow: 0 0 24px rgba(255, 0, 0, 0.6);
-  small { display: block; font-size: 20px; font-weight: 500; letter-spacing: 0; opacity: 0.9; }
+  position: absolute; left: 50%; transform: translateX(-50%); top: 670px; max-width: 760px; box-sizing: border-box;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; padding: 12px 22px; border-radius: 0.3rem;
+  background: rgba(14, 15, 17, 0.88); border-left: 6px solid var(--er-slower);
+  font-size: 34px; color: var(--er-slower-ink);
+  b { font-weight: 800; }
+  .er-jump-p { font: 700 34px "Overpass Mono", monospace; color: var(--er-ink); }
+  small { flex-basis: 100%; font-size: 18px; color: var(--er-ink-2); }
 }
 
 /* beside the stock progress bar (our layout: left 288, top 0, 780 wide). Move the bar in
@@ -322,23 +372,23 @@ const penWords = computed(() => {
    then 20 px left and 26 px right, and centres the track in a 60 px row -- x 312 to 1038, y 34 on our layout */
 .er-ticks {
   position: absolute; left: 312px; top: 34px; width: 726px; height: 0;
-  .er-tick { position: absolute; top: 0; width: 3px; height: 16px; transform: translate(-50%, -50%); background: #fff; }
-  .er-tick-past { background: var(--er-theme); }
+  .er-tick { position: absolute; top: 0; width: 3px; height: 16px; transform: translate(-50%, -50%); background: var(--er-ink); }
+  .er-tick-past { background: var(--er-orange); }
 }
-/* a split just passed: under the stage clock (288 wide, its blue block's foot at ~86), clear of the visual
-   pacenotes at 17.5 % (189 px) */
+/* a split just passed: under the stage clock (288 wide), clear of the visual pacenotes at 17.5 % (189 px). The
+   clock's foot was taken for ~86 and the card covered it (the owner, 2026-12-02): now from 124, compact, to ~186 */
 .er-split {
-  position: absolute; left: 0; top: 104px; width: 288px; box-sizing: border-box; padding: 8px 14px 10px;
-  background: rgba(0, 0, 0, 0.8); border-bottom: 4px solid var(--er-theme); border-radius: 0 0 0.5rem 0;
+  position: absolute; left: 0; top: 124px; width: 288px; box-sizing: border-box; padding: 5px 14px 6px;
+  background: rgba(0, 0, 0, 0.8); border-bottom: 3px solid var(--er-orange); border-radius: 0 0 0.5rem 0;
   .er-split-l { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--er-muted); }
   .er-split-row { display: flex; align-items: center; gap: 12px; margin-top: 2px; white-space: nowrap; }
-  .er-split-t { font: 700 30px/1.1 "Overpass Mono", monospace; }
-  .er-split-gap { font-size: 18px; font-weight: 800; padding: 2px 9px; border-radius: 5px; }
+  .er-split-t { font: 700 26px/1.1 "Overpass Mono", monospace; }
+  .er-split-gap { font-size: 18px; font-weight: 700; padding: 2px 9px; border-radius: 4px; }
 }
 .er-offroute {
-  position: absolute; left: 288px; top: 0; width: 780px; height: 96px; background: rgba(255, 176, 0, 0.95); color: #111;
-  display: flex; align-items: center; gap: 22px; padding: 0 26px; box-shadow: 0 0 30px rgba(255, 176, 0, 0.6);
-  .er-arrow { width: 70px; height: 70px; border-radius: 50%; background: #111; display: flex; align-items: center; justify-content: center; }
+  position: absolute; left: 288px; top: 0; width: 780px; height: 96px; background: rgba(242, 179, 61, 0.95); color: var(--er-on-light);
+  display: flex; align-items: center; gap: 22px; padding: 0 26px;
+  .er-arrow { width: 70px; height: 70px; border-radius: 50%; background: var(--er-on-light); color: var(--er-flag); display: flex; align-items: center; justify-content: center; }
   .er-off-w { font-size: 40px; font-weight: 800; letter-spacing: 0.04em; }
   .er-off-d { font: 700 40px "Overpass Mono", monospace; }
   .er-off-s { font-size: 26px; font-weight: 600; }
@@ -351,14 +401,14 @@ const penWords = computed(() => {
 .er-finish {
   position: absolute; left: 1068px; top: 0; width: 399px; box-sizing: border-box; overflow: hidden;
   background: rgba(0, 0, 0, 0.8); border-left: 1px solid rgba(255, 255, 255, 0.1);
-  border-bottom: 4px solid var(--er-theme); border-radius: 0 0 0.5rem 0;
+  border-bottom: 3px solid var(--er-orange); border-radius: 0 0 0.5rem 0;
   transition: height 0.4s ease, padding 0.4s ease;
   .er-finish-head { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
   .er-finish-l { letter-spacing: 0.12em; text-transform: uppercase; color: var(--er-muted); white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .er-finish-row { display: flex; align-items: center; gap: 14px; white-space: nowrap; }
   .er-finish-t { font-family: "Overpass Mono", monospace; font-weight: 700; line-height: 1; transition: font-size 0.4s ease; }
-  .er-finish-pen { margin-left: auto; font-size: 14px; color: #ffd36b; white-space: nowrap; flex: none; }
+  .er-finish-pen { margin-left: auto; font-size: 14px; color: var(--er-flag-ink); white-space: nowrap; flex: none; }
   .er-delta { margin-top: 0; }
 }
 .er-fin-big {
@@ -376,25 +426,27 @@ const penWords = computed(() => {
   .er-delta { font-size: 16px; padding: 2px 8px; border-radius: 5px; }
   .er-finish-row { gap: 10px; }
 }
-.er-slower small { font-size: 0.7em; font-weight: 700; margin-left: 0.4em; opacity: 0.8; text-transform: uppercase;
-  letter-spacing: 0.04em; }
+.er-slower small { font-size: 0.7em; font-weight: 600; margin-left: 0.4em; opacity: 0.8; }
 .er-approach {
   left: 0; top: 0; max-width: 750px; padding: 10px 20px; display: flex; align-items: baseline; gap: 12px;
   white-space: nowrap; overflow: hidden;
   .er-approach-l { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--er-muted); }
   .er-approach-n { font-size: 20px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .er-approach-d { font: 700 20px "Overpass Mono", monospace; color: var(--er-pink); flex: none; }
-  .er-approach-s { font-size: 15px; color: #e8e8e8; flex: none; }
-  &.er-tr-amb { box-shadow: inset 0 -3px 0 var(--er-amber); .er-approach-s { color: var(--er-amber); font-weight: 700; } }
-  &.er-tr-red { box-shadow: inset 0 -3px 0 #ff4d4d; .er-approach-s { color: #ff4d4d; font-weight: 700; } }
+  .er-approach-d { font: 700 20px "Overpass Mono", monospace; color: var(--er-ink); flex: none; }
+  .er-approach-s { font-size: 15px; color: var(--er-ink); flex: none; }
+  &.er-tr-amb { box-shadow: inset 0 -3px 0 var(--er-flag-ink); .er-approach-s { color: var(--er-flag-ink); font-weight: 700; } }
+  &.er-tr-red { box-shadow: inset 0 -3px 0 var(--er-slower); .er-approach-s { color: var(--er-slower); font-weight: 700; } }
 }
-.er-delta { display: inline-block; margin-top: 8px; font-size: 34px; font-weight: 800; padding: 4px 18px; border-radius: 8px; }
-.er-best { background: var(--er-go); color: #002a00; }
-.er-slower { background: rgba(255, 176, 0, 0.95); color: #1a1000; }
+/* (ui revamp) gained on your best green, lost red: a tint and the colour, as on the finish card and the menu */
+.er-delta { display: inline-block; margin-top: 8px; font-size: 34px; font-weight: 700; padding: 4px 18px; border-radius: 4px; }
+.er-best { background: rgba(76, 195, 138, 0.16); color: var(--er-faster-ink); }
+.er-slower { background: rgba(240, 84, 74, 0.16); color: var(--er-slower-ink); }
 
+.er-gl { display: inline-flex; align-items: center; margin-right: 6px; font-size: 16px; vertical-align: middle; }
 .er-hints {
-  position: absolute; left: 20px; bottom: 20px; display: flex; gap: 18px; padding: 6px 12px; border-radius: 4px;
-  background: rgba(0, 0, 0, 0.45); color: #e8e8e8; font-size: 14px; white-space: nowrap;
+  /* (from 76: above BeamNG.Earth's status strip, 64 high in the bottom left corner, when it is up) */
+  position: absolute; left: 20px; bottom: 76px; display: flex; gap: 18px; padding: 6px 12px; border-radius: 4px;
+  background: rgba(0, 0, 0, 0.45); color: var(--er-ink); font-size: 14px; white-space: nowrap;
   .er-hint-k { font: 700 13px "Overpass Mono", monospace; padding: 1px 6px; margin-right: 6px; border-radius: 3px;
     background: rgba(255, 255, 255, 0.14); }
 }

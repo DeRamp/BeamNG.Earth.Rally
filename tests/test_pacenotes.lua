@@ -775,6 +775,13 @@ do
           first.cleared == 1 and second.before == '', 'rallyAdapter: the first note opens with its distance, compiled again')
   ra.resync()
   T.check(first.compiled == 1, 'rallyAdapter: a resync with the distance still there leaves it')
+  -- (J65: set and still there, at GO: the compositor is not asked again)
+  local asked = 0
+  local gtc = rm.notebook.getTextCompositor
+  rm.notebook.getTextCompositor = function(...) asked = asked + 1 return gtc(...) end
+  ra.notesOn(true)
+  T.check(asked == 0 and first.before == '600', 'rallyAdapter: at GO with the distance there, nothing worked out again')
+  rm.notebook.getTextCompositor = gtc
   first.before = ''   -- (the engine's autofill ran again: a voice pack change)
   ra.resync()
   T.check(first.before == '600' and first.compiled == 2, 'rallyAdapter: set again on a resync after an autofill')
@@ -818,6 +825,28 @@ do
   T.check(gc and gc.checked == 0 and not gc.mismatch, 'gradeCheck: nothing measured, nothing said')
   _G.gameplay_rally = savedRally
   _G.log = savedLog
+end
+
+-- (C26) A stepped descent: two steep pieces with a short flat step between them are one hill, so one "down"; a long
+-- flat between them leaves two.
+do
+  local function stepped(flat)
+    local segs = { { 200, 0 }, { 150, -0.12 }, { flat, 0 }, { 150, -0.12 }, { 300, 0 } }
+    local pts, vv, z, s = {}, {}, 0, 0
+    for _, sg in ipairs(segs) do
+      for _ = 1, sg[1] / 5 do
+        pts[#pts + 1] = { x = 0, y = s, z = z }
+        vv[#vv + 1] = 20
+        s, z = s + 5, z + sg[2] * 5
+      end
+    end
+    local _, hills = pn.heights(pts, 5, vv)
+    local downs = 0
+    for _, h in ipairs(hills) do if h.kind == 'down' then downs = downs + 1 end end
+    return downs
+  end
+  T.check(stepped(60) == 1, 'a stepped descent (60 m step): one hill (' .. stepped(60) .. ')')
+  T.check(stepped(300) == 2, 'two descents 300 m apart: two hills (' .. stepped(300) .. ')')
 end
 
 T.done('test_pacenotes')

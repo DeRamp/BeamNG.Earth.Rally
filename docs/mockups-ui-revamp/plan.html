@@ -1,0 +1,390 @@
+<title>Earth Rally UI revamp</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;500;600;700;800&family=Overpass+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design plan for a game mod, shown to its owner
+   IDEA a rally road book: the stage's own line (map + height) is the signature on every screen
+   PICTURE the proposed stage page, at 1920x1080 scale, with now/proposed toggle
+   COLOUR night asphalt ground, warm white ink, Earth Rally orange as the one accent
+   TYPE Noto Sans (the game's own) + Overpass Mono for times
+   LAYOUT title + finding, then the big mock-up, then system, surfaces, data, phases */
+:root{color-scheme:dark;--bg:#0d0e10;--bg2:#15171a;--bg3:#1d2024;--line:rgba(255,255,255,.09);--ink:#f4f1ea;--ink2:#b9b5ac;--ink3:#86827a;--or:#f26b1d;--or2:#ff8a45;--go:#4cc38a;--no:#f0544a;--warn:#f2b33d;--tar:#8c939d;--grv:#c9a26b;--dirt:#8b5e3c;--snow:#dde7f0}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans",system-ui,sans-serif;overflow-x:clip;margin:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(34px,4.4vw,52px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;font-weight:800}
+h2{font-size:clamp(24px,2.6vw,32px);line-height:1.1;letter-spacing:-.015em;margin:0 0 10px;font-weight:800}
+h3{font-size:18px;margin:0 0 6px;font-weight:700}
+p{margin:0 0 12px;max-width:70ch}
+.lead{font-size:18px;color:var(--ink2);max-width:62ch}
+.lead b{color:var(--ink)}
+.mono{font-family:"Overpass Mono",monospace}
+.muted{color:var(--ink3)}
+a{color:var(--or2)}
+.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px;align-items:end;margin-bottom:24px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.figs div{background:var(--bg2);padding:12px 14px}
+.figs b{display:block;font:700 30px/1.1 "Overpass Mono",monospace;color:var(--ink)}
+.figs span{font-size:13px;color:var(--ink2)}
+.mockhead{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin:28px 0 10px}
+.mockhead h3{margin:0}
+.tog{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.tog button{font:600 14px "Noto Sans",sans-serif;background:transparent;color:var(--ink2);border:0;padding:8px 16px;cursor:pointer;min-height:36px}
+.tog button.on{background:var(--or);color:#fff}
+.frame{position:relative;width:100%;aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#000;border:1px solid var(--line)}
+.frame>img.now{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.scr{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;color:#f4f1ea;font-family:"Noto Sans",sans-serif;overflow:hidden}
+.zoom{position:relative;width:100%;aspect-ratio:1380/200;overflow:hidden;border-radius:8px;border:1px solid var(--line);background:#000}
+.cap{font-size:14px;color:var(--ink2);margin-top:8px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:18px 20px}
+.card p{font-size:15px;color:var(--ink2)}
+.card p b{color:var(--ink)}
+.sw{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.sw div{border-radius:6px;padding:52px 10px 8px;font-size:13px;color:#fff;border:1px solid var(--line)}
+.sw div b{display:block;font-size:14px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--ink3);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--ink2)}
+td:first-child{color:var(--ink);font-weight:600;white-space:nowrap}
+.alt{background:var(--bg2)}
+.btnrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.b1,.b2,.b3{font:600 15px "Noto Sans",sans-serif;border-radius:4px;padding:9px 18px}
+.b1{background:var(--or);color:#fff}
+.b2{border:1px solid rgba(255,255,255,.35);color:var(--ink)}
+.b3{color:var(--ink2)}
+.flag{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:600;padding:5px 11px;border-radius:4px;background:rgba(242,179,61,.14);color:#f6c766;border:1px solid rgba(242,179,61,.35)}
+.flag.red{background:rgba(240,84,74,.14);color:#ff7d74;border-color:rgba(240,84,74,.4)}
+.flag i{width:8px;height:8px;border-radius:2px;background:currentColor}
+.chip{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:600;color:var(--ink)}
+.chip i{width:12px;height:12px;border-radius:3px}
+.ph{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.ph .card{border-top:3px solid var(--or)}
+.ph .card:nth-child(n+2){border-top-color:#5b5650}
+.ph small{display:block;color:var(--or2);font-weight:700;font-size:13px;margin-bottom:4px}
+.ph ul{margin:8px 0 0;padding-left:18px;font-size:14px;color:var(--ink2)}
+.ph code,td code,.card code{font-size:13px;color:#e8d2c2;overflow-wrap:anywhere}
+.q{border-left:3px solid var(--or);padding:4px 0 4px 16px;margin:14px 0}
+.q b{display:block}
+.src{font-size:13px;color:var(--ink3)}
+.src a{color:var(--ink2)}
+@media(max-width:900px){.top,.grid2{grid-template-columns:minmax(0,1fr)}.grid3,.ph{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.grid3,.ph{grid-template-columns:minmax(0,1fr)}table{font-size:13px}th,td{padding:6px 4px}}
+
+/* ===== in-game mock-up styles (1920x1080 space) ===== */
+.g-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.g-dim{position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,9,10,.9) 0%,rgba(8,9,10,.72) 55%,rgba(8,9,10,.6) 100%)}
+.g-top{position:absolute;left:96px;right:96px;top:36px;height:56px;display:flex;align-items:center;gap:28px;font-size:20px;color:#b9b5ac}
+.g-word{font-weight:800;font-size:26px;letter-spacing:.06em;color:#f4f1ea}
+.g-word span{color:#f26b1d}
+.g-crumb b{color:#f4f1ea;font-weight:600}
+.g-set{margin-left:auto;color:#b9b5ac}
+.g-panel{position:absolute;background:rgba(14,15,17,.78);border:1px solid rgba(255,255,255,.08);border-radius:8px}
+.g-kick{font-size:22px;font-weight:600;color:#f26b1d}
+.g-name{font-size:84px;font-weight:800;letter-spacing:-.02em;line-height:1}
+.g-surf{display:flex;gap:18px;align-items:center;font-size:24px;color:#d9d5cc;margin-top:18px}
+.g-surf b{color:#f4f1ea}
+.g-sq{width:16px;height:16px;border-radius:3px;display:inline-block}
+.g-stats{display:flex;gap:56px;margin-top:30px}
+.g-stats b{display:block;font:700 48px/1 "Overpass Mono",monospace;color:#f4f1ea}
+.g-stats b small{font-size:22px;color:#b9b5ac;margin-left:4px}
+.g-stats span{font-size:18px;color:#a29e95}
+.g-btn{display:inline-block;font-size:22px;font-weight:600;border-radius:4px;padding:12px 28px;margin-right:14px}
+.g-b1{background:#f26b1d;color:#fff}
+.g-b2{border:1.5px solid rgba(255,255,255,.4)}
+.g-b3{color:#b9b5ac;padding-left:8px}
+.g-foc{box-shadow:0 0 0 3px #0d0e10,0 0 0 5px #f4f1ea}
+.g-lb td,.g-lb th{font-size:20px;padding:9px 12px;border-bottom:1px solid rgba(255,255,255,.06);color:#d9d5cc}
+.g-lb th{font-size:15px;color:#86827a;font-weight:600}
+.g-lb td.t{font-family:"Overpass Mono",monospace;text-align:right;color:#f4f1ea}
+.g-lb td.d{font-family:"Overpass Mono",monospace;text-align:right;color:#a29e95}
+.g-lb tr.me td{background:rgba(242,107,29,.16);color:#fff}
+.g-help{position:absolute;left:96px;bottom:44px;font-size:19px;color:#a29e95}
+.g-help b{color:#f4f1ea;font-weight:600}
+.g-row{display:grid;grid-template-columns:230px 1fr 170px 250px 140px 150px 110px;align-items:center;height:86px;border-bottom:1px solid rgba(255,255,255,.06);padding:0 28px;font-size:23px;color:#d9d5cc}
+.g-row .ss{font:600 20px "Overpass Mono",monospace;color:#a29e95}
+.g-row .n{color:#f4f1ea;font-weight:600}
+.g-row .r{font-family:"Overpass Mono",monospace;text-align:right}
+.g-row.h{height:54px;font-size:15px;color:#86827a;font-weight:600}
+.g-row.sel{background:rgba(255,255,255,.05);box-shadow:inset 4px 0 0 #f26b1d}
+</style>
+
+<header class="band" style="padding-bottom:12px">
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Earth Rally UI revamp</h1>
+      <p class="lead">Today the mod speaks three visual languages: an <b>orange menu</b>, the game's <b>blue italic rally apps</b> on the HUD, and a <b>blue results card</b> with neon green. This plan folds every screen into one calm style built around the stage itself: its <b>map, its height and its surface</b> run from the stage list to the finish card.</p>
+    </div>
+    <div class="figs">
+      <div><b>170</b><span>distinct colours in the UI code</span></div>
+      <div><b>31</b><span>font sizes</span></div>
+      <div><b>10</b><span>corner radii</span></div>
+      <div><b>4</b><span>button styles on one stage page</span></div>
+    </div>
+  </div>
+  <p class="muted" style="font-size:14px">Approved with your changes on 1 Dec 2026; being built now as alpha polish. Mock-ups use real screenshots from the repo for "Now"; stage figures in the "Proposed" views are sample data. This page is the mock-up; it goes into the repo as <code>docs/mockups-ui-revamp/</code>.</p>
+</div>
+</header>
+
+<section class="band" style="padding-top:8px">
+<div class="wrap">
+  <div class="mockhead"><h3>1 · Stage page, with map, elevation and surface</h3><div class="tog" data-m="m1"><button data-v="now">Now</button><button data-v="pro" class="on">Proposed</button></div></div>
+  <div class="frame" id="m1">
+    <img class="now" src="img/now-stage.jpg" alt="Current stage page" hidden>
+    <div class="scr pro">
+      <img class="g-bg" src="img/bg-menu.jpg" alt=""><div class="g-dim"></div>
+      <div class="g-top"><span>‹ Back</span><span class="g-word">EARTH <span>RALLY</span></span><span class="g-crumb">Rallies › ARA Nationals 2026 › Overmountain Rally 2026 › <b>Weaver Bend</b></span><span class="g-set">Settings</span></div>
+      <div style="position:absolute;left:96px;top:140px;width:900px">
+        <div class="g-kick">SS6 · SS9 · SS11 &nbsp;Overmountain Rally 2026</div>
+        <div class="g-name" style="margin-top:10px">Weaver Bend</div>
+        <div class="g-surf"><span class="g-sq" style="background:#c9a26b"></span><b>Gravel.</b> Tarmac for the first half mile.</div>
+        <div class="g-stats">
+          <div><b>4.2<small>mi</small></b><span>Length</span></div>
+          <div><b>46</b><span>Corners</span></div>
+          <div><b>650<small>ft</small></b><span>Climb</span></div>
+          <div><b>350<small>ft</small></b><span>Descent</span></div>
+        </div>
+      </div>
+      <div class="g-panel" style="left:96px;top:470px;width:900px;height:380px">
+        <svg id="stageMap" width="900" height="380" style="position:absolute;inset:0"></svg>
+      </div>
+      <div style="position:absolute;left:96px;top:884px">
+        <span class="g-btn g-b1 g-foc">Drive stage</span><span class="g-btn g-b2">Recce</span><span class="g-btn g-b3">More ▾</span>
+      </div>
+      <div class="g-panel" style="left:1060px;top:140px;width:764px;height:780px;padding:28px 30px">
+        <div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:26px;font-weight:700">Leaderboard</span><span style="font-size:19px;color:#a29e95"><b style="color:#f4f1ea;border-bottom:3px solid #f26b1d;padding-bottom:4px">SS6</b> &nbsp; SS9 &nbsp; SS11</span></div>
+        <div style="margin-top:22px;display:flex;gap:16px;align-items:baseline"><span class="mono" style="font-size:52px;font-weight:700">8:10.7</span><span style="font-size:20px;color:#a29e95">your best · not placed</span></div>
+        <div style="margin-top:10px"><span class="flag" style="font-size:17px"><i></i>Your line is 3.9 mi; the official stage is 4.2 mi</span></div>
+        <table class="g-lb" style="width:100%;margin-top:18px;border-collapse:collapse"><tr><th style="text-align:left">Pos</th><th style="text-align:left">Driver</th><th style="text-align:left">Class</th><th style="text-align:right">Time</th><th style="text-align:right">Gap</th></tr>
+        <tbody id="lb"></tbody></table>
+      </div>
+      <div class="g-help">‹A› Drive stage: the time control, then the stage, as in a real rally &nbsp;&nbsp; <b>‹Y›</b> More</div>
+    </div>
+  </div>
+  <p class="cap">What changes: the surface sentence and the map + elevation panel are new. Four stat tiles become one strip. The four equal buttons become one primary, one secondary and a More menu (Route to start, Reset line). The explanation paragraphs go; the focused button explains itself in one line at the foot. Stage dressing (radio, marshals, spectators) moves into More, since it never changes how you drive. The Ready badge is gone, as in PR 85: a flag shows only when something is wrong.</p>
+
+  <div class="mockhead"><h3>2 · A rally's stage list</h3><div class="tog" data-m="m2"><button data-v="now">Now</button><button data-v="pro" class="on">Proposed</button></div></div>
+  <div class="frame" id="m2">
+    <img class="now" src="img/now-rally.jpg" alt="Current rally stage list" hidden>
+    <div class="scr pro">
+      <img class="g-bg" src="img/bg-menu.jpg" alt=""><div class="g-dim"></div>
+      <div class="g-top"><span>‹ Back</span><span class="g-word">EARTH <span>RALLY</span></span><span class="g-crumb">Rallies › ARA Nationals 2026 › <b>Rally Colorado 2026</b></span><span class="g-set">Settings</span></div>
+      <div style="position:absolute;left:96px;top:140px;right:96px;display:flex;align-items:end;gap:40px">
+        <div style="flex:1"><div class="g-kick">Round 5 · ARA Nationals 2026</div><div class="g-name" style="font-size:72px;margin-top:8px">Rally Colorado 2026</div><div style="font-size:24px;color:#b9b5ac;margin-top:10px">18–19 Jul 2026 · Rangely, CO</div></div>
+        <div class="g-stats" style="margin:0"><div><b>63.9<small>mi</small></b><span>6 stages</span></div><div><b>1/6</b><span>Driven</span></div></div>
+      </div>
+      <div style="position:absolute;left:96px;top:345px;font-size:22px;display:flex;gap:36px;color:#a29e95"><b style="color:#f4f1ea;border-bottom:3px solid #f26b1d;padding-bottom:8px">Stages</b><span>Results</span><span>Rules</span></div>
+      <div class="g-panel" style="left:96px;top:400px;right:96px;height:572px;overflow:hidden" id="rows"></div>
+      <div class="g-help">‹A› Open stage &nbsp;&nbsp; <b>‹X›</b> Drive it now &nbsp;&nbsp; <span style="text-decoration:line-through">SS8</span> pass cancelled on the day</div>
+    </div>
+  </div>
+  <p class="cap">Each row gets the stage's surface and a small isometric view of its route: the shape from above, raised by its height, like Dirt Rally's stage maps. You can tell a twisty climb from a fast valley run before opening it. The status column shows only problems (PR 85's flags). The per-row Reset and Auto recce buttons and the legend under the table go: Reset lives in the stage's More menu, and auto recce already runs as you drive.</p>
+
+  <div class="mockhead"><h3>3 · On stage</h3><div class="tog" data-m="m3a"><button data-v="now">Now</button><button data-v="pro" class="on">Proposed</button></div></div>
+  <div class="frame" id="m3a">
+    <img class="now" src="img/now-hud.jpg" alt="Current in-drive HUD" hidden>
+    <div class="scr pro">
+      <img class="g-bg" src="img/pro-hud.jpg" alt="">
+      <div style="position:absolute;left:334px;top:122px"><span class="flag" style="font-size:18px;background:rgba(30,24,10,.85)"><i></i>No road on the map ahead: no notes for 400 m</span></div>
+    </div>
+  </div>
+  <div class="zoom" data-z="m3a" style="margin-top:14px"></div>
+  <p class="cap">Your pick: the game's own rally apps stay, recoloured from blue to Earth Rally orange through the theme colour the mod already sends them (<code>hudFrame.THEME</code>). PR 85's in-drive flag sits under the progress bar in the same style as the menu's flags. Our own panels (transit, time card line, countdown numeral, jump start, splits) move to the shared colours and type. Pacenote cards and the dashboard are untouched.</p>
+
+  <div class="mockhead"><h3>4 · Stage finished</h3><div class="tog" data-m="m4"><button data-v="now">Now</button><button data-v="pro" class="on">Proposed</button></div></div>
+  <div class="frame" id="m4">
+    <img class="now" src="img/now-results.jpg" alt="Current results card" hidden>
+    <div class="scr pro">
+      <img class="g-bg" src="img/bg-results.jpg" alt=""><div style="position:absolute;inset:0;background:rgba(8,9,10,.45)"></div>
+      <div class="g-panel" style="left:560px;top:200px;width:800px;height:650px;padding:44px 52px;background:rgba(14,15,17,.88)">
+        <div class="g-kick" style="font-size:20px">SS6 · Stage complete</div>
+        <div style="font-size:44px;font-weight:800;letter-spacing:-.01em">Weaver Bend</div>
+        <div style="display:flex;align-items:center;gap:24px;margin-top:14px"><span class="mono" style="font-size:112px;font-weight:700;line-height:1">6:33.1</span><span style="font-size:24px;font-weight:700;color:#4cc38a;background:rgba(76,195,138,.13);padding:6px 14px;border-radius:4px">−1:37.6 &nbsp;New best</span></div>
+        <svg id="resProf" width="696" height="90" style="margin-top:26px;display:block"></svg>
+        <div style="margin-top:18px;font-size:22px;color:#d9d5cc">
+          <div style="display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07)"><span>Penalties</span><span>None</span></div>
+          <div style="display:flex;justify-content:space-between;padding:12px 0;border-bottom:1px solid rgba(255,255,255,.07)"><span>Best before this run</span><span class="mono">8:10.7</span></div>
+        </div>
+        <div style="margin-top:34px"><span class="g-btn g-b1 g-foc">Next stage · SS7 Big Clifty</span><span class="g-btn g-b2">Retry</span><span class="g-btn g-b3">Rally menu</span></div>
+      </div>
+    </div>
+  </div>
+  <p class="cap">Same panel, type and buttons as the menu. The time and its change lead. Splits show as a strip, green where you gained on your best and red where you lost. Penalties fold to one line when there are none, and list each one only when there is something to see.</p>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+  <h2>The design language: "road book"</h2>
+  <p class="lead">Real crews read a road book and a stage timing board: black, white, one signal colour, every figure in its place. The mod already owns the orange; the rest gets quieter around it.</p>
+  <div class="grid3" style="margin-top:22px">
+    <div class="card"><h3>One accent, one meaning</h3><p>Orange means <b>the thing to press</b> or <b>you</b> (your row, your progress). Green and red only ever mean faster and slower, or penalty. Amber is the flag colour for problems. Nothing else is coloured.</p></div>
+    <div class="card"><h3>Two typefaces, six sizes</h3><p><b>Noto Sans</b>, the game's own, for every word. <b>Overpass Mono</b> (already shipped) only for times, gaps and distances, so digits never jitter. Six sizes replace thirty-one.</p></div>
+    <div class="card"><h3>Say less</h3><p>Your standing rule, applied everywhere: no paragraphs that explain buttons. The focused control gets one line at the foot of the screen. Flags appear only when you must act.</p></div>
+    <div class="card"><h3>The stage line is the signature</h3><p>Stage selection carries it: an isometric route on every row of the stage list, and route plus height profile on the stage page. In the car the screen stays clear.</p></div>
+    <div class="card"><h3>One button hierarchy</h3><p>One <b>primary</b> per screen, a <b>secondary</b> outline, and <b>quiet</b> text actions. A controller's focus is a white ring, the same on every page.</p></div>
+    <div class="card"><h3>Fast, not big</h3><p>Rally players' top complaint about EA WRC is menus that are "just huge" and take too many clicks. Dense rows, no animations on Back, and focus kept when you return.</p></div>
+  </div>
+
+  <h3 style="margin-top:34px">Tokens</h3>
+  <div class="sw">
+    <div style="background:#0e0f11"><b>Panel</b>#0E0F11 · 78–88%</div>
+    <div style="background:#f4f1ea;color:#111"><b>Ink</b>#F4F1EA</div>
+    <div style="background:#86827a"><b>Ink, quiet</b>#86827A</div>
+    <div style="background:#f26b1d"><b>Accent</b>#F26B1D</div>
+    <div style="background:#4cc38a;color:#05170d"><b>Faster</b>#4CC38A</div>
+    <div style="background:#f0544a"><b>Slower, penalty</b>#F0544A</div>
+    <div style="background:#f2b33d;color:#1d1300"><b>Flag</b>#F2B33D</div>
+  </div>
+  <div class="sw" style="margin-top:10px">
+    <div style="background:#8c939d;color:#111"><b>Tarmac</b>#8C939D</div>
+    <div style="background:#c9a26b;color:#1d1300"><b>Gravel</b>#C9A26B</div>
+    <div style="background:#8b5e3c"><b>Dirt</b>#8B5E3C</div>
+    <div style="background:#dde7f0;color:#111"><b>Snow</b>#DDE7F0</div>
+  </div>
+  <div class="grid2" style="margin-top:22px">
+    <div class="card"><h3>Type scale (at 1080p)</h3><p class="mono" style="color:var(--ink);font-size:14px;line-height:1.9">15 label · 19 body small · 22 body · 28 heading · 44 title · 84 stage name<br>HUD: 72 stage time · 112 finish time</p><p>Radius: 4 px controls, 8 px panels. Spacing on an 8 px grid.</p></div>
+    <div class="card"><h3>Components</h3>
+      <div class="btnrow" style="margin-bottom:14px"><span class="b1">Drive stage</span><span class="b2">Recce</span><span class="b3">More ▾</span></div>
+      <div class="btnrow" style="margin-bottom:14px"><span class="flag"><i></i>Recce stops short</span><span class="flag red"><i></i>Recce needed</span></div>
+      <div class="btnrow"><span class="chip"><i style="background:var(--grv)"></i>Gravel</span><span class="chip"><i style="background:var(--tar)"></i>Tarmac</span><span class="chip"><i style="background:var(--dirt)"></i>Dirt</span><span class="chip"><i style="background:var(--snow)"></i>Snow</span></div>
+    </div>
+  </div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+  <h2>Map, elevation and surface: where the data comes from</h2>
+  <div class="grid2" style="margin-top:16px">
+    <div class="card"><h3>Route, isometric view and height profile</h3>
+      <p>Every matched line already stores each point's position and height; <code>lineStats.lua</code> reads them once, when the line is saved, for the Gain and Loss tiles. It would also keep a <b>200-point profile</b> and a <b>simplified route</b> (about 150 points) with those figures. Bumping <code>lineStats.VERSION</code> to 7 makes every existing line work them out on its first look, as it does today.</p>
+      <p>A stage with no line yet still shows its route from the map file. Its profile fills in once live recce or a drive has made the line. The isometric view is one SVG drawing from the same points: the route seen from above at 30°, each point raised by its height, with a faint wall down to the ground so climbs read at a glance.</p></div>
+    <div class="card"><h3>Surface</h3>
+      <p>Three sources, best first. No source means no surface line: it is never guessed.</p>
+      <p><b>1. The organiser.</b> A new optional <code>Surface:</code> line in <code>stage.txt</code> and <code>rally.txt</code>, such as <code>gravel, tarmac 0–0.8 km</code>.<br>
+      <b>2. Your drives.</b> The game knows which ground each tyre is on. Recce, live recce and timed runs sample it about every 25 m into the line. The line format already has an empty <code>surfacePercentages</code> slot (<code>stageWriter.lua</code>).<br>
+      <b>3. The map, before anyone drives.</b> Only if BeamNG.Earth's road data marks paved and unpaved roads. I still need to check that.</p>
+      <p>The description is written from the shares: the main surface, plus any other above 10% and where it is. For example: <i>"Gravel. Tarmac for the first half mile."</i></p></div>
+  </div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+  <h2>Every screen, and what it gets</h2>
+  <div class="scroll"><table>
+    <tr><th>Screen</th><th>Today</th><th>Proposed</th></tr>
+    <tr><td>Play › Rally tile</td><td>Game tile with a long description</td><td>New key art from the stage-line motif; one-line description</td></tr>
+    <tr><td>Home</td><td>Drive rally / Drive stage tiles, feature bullet list</td><td>Same two tiles in the new panel style; bullets cut to the Continue strip</td></tr>
+    <tr><td>Drive rally (pick)</td><td>Own card style</td><td>Rally cards with total distance and surface mix bar</td></tr>
+    <tr><td>Rallies, season, standings</td><td>Orange, mixed weights, notes under tables</td><td>Shared table and tab component; notes only where a score can't count</td></tr>
+    <tr><td>Rally stage list</td><td>Ready / Recce needed badges, per-row buttons, legend</td><td>Mock-up 2: surface, isometric route, problem flags only</td></tr>
+    <tr><td>Stage page</td><td>4 tiles, 4 dressing tiles, 4 buttons, 2 explanation blocks</td><td>Mock-up 1: surface, isometric route + height profile, one primary action</td></tr>
+    <tr><td>Time card, rally start</td><td>Own layout</td><td>Panel style; each stage row with its surface chip</td></tr>
+    <tr><td>Loading / time control card</td><td>Own card, step list, world bar</td><td>The stage's route drawn large while it loads; same buttons</td></tr>
+    <tr><td>Transit HUD (to the ATC)</td><td>Pink clock, sentence about the red board, server warnings</td><td>Clock in ink, "ATC · 130 ft", server warnings only if they affect driving</td></tr>
+    <tr><td>On-stage HUD</td><td>Game's blue rally apps + road-name strip</td><td>Mock-up 3: game's apps recoloured orange, PR 85's flag</td></tr>
+    <tr><td>Countdown, GO, jump start</td><td>Game's squares + our numeral</td><td>One numeral style; jump start as a red flag line</td></tr>
+    <tr><td>Results card</td><td>Blue accent, neon green, 4 empty penalty rows</td><td>Mock-up 4</td></tr>
+    <tr><td>Settings</td><td>Segmented toggles, explanation block</td><td>Same controls in the new style; one-line hints on focus</td></tr>
+    <tr><td>Pause menu tab</td><td>Title, one button, Ctrl+Alt+K hint</td><td>What you're driving now (stage or rally) and the Rally menu button</td></tr>
+    <tr><td>Prompts: name, consent, privacy, helper, online, import report</td><td>Each styled on its own</td><td>One dialog component</td></tr>
+  </table></div>
+</div>
+</section>
+
+<section class="band">
+<div class="wrap">
+  <h2>How it would be built</h2>
+  <p class="lead">Four phases, each with a mock-up you approve first, on <code>feature/ui-revamp</code>.</p>
+  <div class="ph" style="margin-top:18px">
+    <div class="card"><small>Phase 1 · S</small><h3>Foundation</h3><p>The look changes; no layout moves.</p><ul><li>One shared tokens file for the menu (<code>ui-vue/mods/earthRally/</code>) and one for the HUD apps</li><li>170 colours down to about 14</li><li>Button hierarchy and the flag component</li><li>HUD theme colour orange (<code>hudFrame.THEME</code>)</li></ul></div>
+    <div class="card"><small>Phase 2 · M</small><h3>Stages</h3><p>Your three asks.</p><ul><li><code>lineStats</code> v7: profile and route</li><li><code>Surface:</code> field, tyre sampling</li><li>A shared <code>EarthRallyStageLine.vue</code>: isometric route and profile</li><li>Stage page and stage list</li></ul></div>
+    <div class="card"><small>Phase 3 · M</small><h3>In the car</h3><ul><li>Game's rally apps recoloured orange</li><li>Our panels (transit, countdown, splits, jump start) restyled</li><li>Transit panel and time control card</li><li>Results card</li><li>Merged with PR 85's flag</li></ul></div>
+    <div class="card"><small>Phase 4 · M</small><h3>Everything else</h3><ul><li>Home, Drive rally, season, standings, time card</li><li>Settings, prompts, import report</li><li>Pause tab and the Play › Rally tile</li></ul></div>
+  </div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="wrap">
+  <h2>Decided</h2>
+  <div class="q"><b>HUD: the game's rally apps, recoloured orange.</b>Aidan, 1 Dec 2026.</div>
+  <div class="q"><b>Height profile only in stage selection; isometric route view in the stage list.</b>Aidan, 1 Dec 2026.</div>
+  <div class="q"><b>Built now, as polish for the alpha.</b>The graphics overhaul is scrapped, so nothing to merge with.</div>
+  <p class="src" style="margin-top:24px">Research sources: <a href="https://forums.ea.com/discussions/wrc-general-discussion-en/rally-itinerary-ui-improvements/8380971">EA WRC forum: itinerary UI</a> (list view; per-stage surface breakdown "as in the Dirt Rally games") · <a href="https://forums.ea.com/discussions/wrc-general-discussion-en/menu-construction/8334251">EA WRC forum: menu construction</a> (fewer clicks, PB and field after each stage, no Back animations) · <a href="https://forums.ea.com/discussions/wrc-general-discussion-en/uiux-suggestions/8393334">EA WRC forum: UI/UX suggestions</a> ("UI is just huge", keep scroll position on Back) · <a href="https://www.fontsinuse.com/uses/63120/ea-sport-wrc">Fonts In Use: EA Sports WRC</a>.</p>
+</div>
+</section>
+
+<script>
+{
+const rnd=(()=>{let s=48271;return()=>(s=s*16807%2147483647)/2147483647})();
+const N=200;
+const prof=[];let h=0;
+for(let i=0;i<N;i++){const t=i/(N-1);h=1180+230*Math.sin(t*3.1-0.4)+70*Math.sin(t*11+1)+25*Math.sin(t*29)+t*90;prof.push(h)}
+const route=[];let x=0,y=0,a=-0.6;
+for(let i=0;i<N;i++){a+=(rnd()-.5)*0.55+Math.sin(i/14)*0.09;x+=Math.cos(a);y+=Math.sin(a);route.push([x,y])}
+const surf=i=>i<N*0.12?'#8c939d':'#c9a26b';
+const splits=[0.25,0.5,0.75];
+const NS='http://www.w3.org/2000/svg';
+function profPath(W,H,top,bot,upto){const mn=Math.min(...prof),mx=Math.max(...prof);const n=Math.max(2,Math.round((upto??1)*(N-1))+1);let d='';for(let i=0;i<n;i++){const px=i/(N-1)*W,py=top+(1-(prof[i]-mn)/(mx-mn))*(H-top-bot);d+=(i?'L':'M')+px.toFixed(1)+' '+py.toFixed(1)}return{line:d,area:d+`L${((n-1)/(N-1)*W).toFixed(1)} ${H-bot}L0 ${H-bot}Z`}}
+
+function genStage(seed,n){let q=seed;const r=()=>(q=q*16807%2147483647)/2147483647;const rt=[],pf=[];let x=0,y=0,a=r()*6.28,h=0,dh=0;for(let i=0;i<n;i++){a+=(r()-.5)*0.7+Math.sin(i/9+seed)*0.12;x+=Math.cos(a);y+=Math.sin(a);dh=dh*0.9+(r()-.5)*0.6;h+=dh;rt.push([x,y]);pf.push(h)}return{rt,pf}}
+function isoSvg(rt,pf,W,H,col,opt){opt=opt||{};const n=rt.length;const xs=rt.map(p=>p[0]),ys=rt.map(p=>p[1]);const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;const span=Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys));const mn=Math.min(...pf),mx=Math.max(...pf);
+ const c=Math.cos(Math.PI/6),sn=Math.sin(Math.PI/6),hz=opt.hz||0.32;
+ const pr=(i,z)=>{const u=(rt[i][0]-cx)/span,v=(rt[i][1]-cy)/span;return[(u-v)*c,(u+v)*sn-(z?((pf[i]-mn)/(mx-mn||1))*hz:0),u+v]};
+ const G=[],E=[];for(let i=0;i<n;i++){G.push(pr(i,0));E.push(pr(i,1))}
+ const all=G.concat(E);const bx0=Math.min(...all.map(p=>p[0])),bx1=Math.max(...all.map(p=>p[0])),by0=Math.min(...all.map(p=>p[1])),by1=Math.max(...all.map(p=>p[1]));
+ const pad=opt.pad??6;const k=Math.min((W-2*pad)/(bx1-bx0),(H-2*pad)/(by1-by0));const ox=(W-(bx1-bx0)*k)/2-bx0*k,oy=(H-(by1-by0)*k)/2-by0*k;
+ const T=p=>[(ox+p[0]*k).toFixed(1),(oy+p[1]*k).toFixed(1)];
+ const segs=[];for(let i=0;i<n-1;i++)segs.push(i);segs.sort((a,b)=>(G[a][2]+G[a+1][2])-(G[b][2]+G[b+1][2]));
+ let g='';let gd='';G.forEach((p,i)=>{const t=T(p);gd+=(i?'L':'M')+t[0]+' '+t[1]});g+=`<path d="${gd}" fill="none" stroke="rgba(0,0,0,.55)" stroke-width="${opt.gw||3}" stroke-linejoin="round"/>`;
+ segs.forEach(i=>{const a=T(G[i]),b=T(G[i+1]),d=T(E[i+1]),e=T(E[i]);g+=`<path d="M${a[0]} ${a[1]}L${b[0]} ${b[1]}L${d[0]} ${d[1]}L${e[0]} ${e[1]}Z" fill="rgba(244,241,234,${opt.cf||.09})" stroke="rgba(244,241,234,${opt.cf||.09})" stroke-width=".6"/>`});
+ const ew=opt.ew||3;for(let i=0;i<n-1;i++){const a=T(E[i]),b=T(E[i+1]);g+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${col(i)}" stroke-width="${ew}" stroke-linecap="round"/>`}
+ const s0=T(E[0]),f0=T(E[n-1]),r0=opt.mr||ew+2;g+=`<circle cx="${s0[0]}" cy="${s0[1]}" r="${r0}" fill="#4cc38a"/><rect x="${f0[0]-r0}" y="${f0[1]-r0}" width="${2*r0}" height="${2*r0}" fill="#f4f1ea"/>`;
+ return{svg:g,E:E.map(T),G:G.map(T)}}
+// stage page map + profile
+{const s=document.getElementById('stageMap');const W=900,H=380;
+ const iv=isoSvg(route,prof,340,300,surf,{ew:5,gw:4,mr:8,hz:.3,cf:.1});let g=`<g transform="translate(20,50)">${iv.svg}`;
+ splits.forEach((t,k)=>{const q=iv.E[Math.round(t*(N-1))];g+=`<circle cx="${q[0]}" cy="${q[1]}" r="9" fill="#0e0f11" stroke="#f4f1ea" stroke-width="2"/><text x="${q[0]}" y="${+q[1]+5}" fill="#f4f1ea" font-size="12" font-weight="700" text-anchor="middle">${k+1}</text>`});
+ g+=`<text x="${+iv.E[0][0]+14}" y="${+iv.E[0][1]+20}" fill="#d9d5cc" font-size="17">Start</text><text x="${+iv.E[N-1][0]+14}" y="${+iv.E[N-1][1]-8}" fill="#d9d5cc" font-size="17">Finish</text></g>`;
+ g+=`<text x="30" y="34" fill="#86827a" font-size="16" font-weight="600">Route and height</text>`;
+ const L=380,PW=W-L-30,PH=300,top=60,bot=40;const pr=profPath(PW,PH,top,bot);
+ g+=`<g transform="translate(${L},20)"><text x="0" y="14" fill="#86827a" font-size="16" font-weight="600">Height</text><text x="${PW}" y="14" fill="#86827a" font-size="16" text-anchor="end">max 1,510 ft · min 940 ft</text>`;
+ g+=`<path d="${pr.area}" fill="rgba(244,241,234,.08)"/><path d="${pr.line}" fill="none" stroke="#f4f1ea" stroke-width="2.5"/>`;
+ for(let i=0;i<N-1;i++)g+=`<rect x="${(i/(N-1)*PW).toFixed(1)}" y="${PH-bot+8}" width="${(PW/(N-1)+.6).toFixed(1)}" height="8" fill="${surf(i)}"/>`;
+ splits.forEach((t,k)=>{g+=`<line x1="${t*PW}" x2="${t*PW}" y1="${top-6}" y2="${PH-bot}" stroke="rgba(255,255,255,.18)" stroke-dasharray="3 4"/><text x="${t*PW}" y="${top-12}" fill="#a29e95" font-size="14" text-anchor="middle">Split ${k+1}</text>`});
+ ['0','1','2','3','4.2 mi'].forEach((l,k)=>{const xx=k<4?k/4.2*PW:PW;g+=`<text x="${xx}" y="${PH-bot+38}" fill="#86827a" font-size="14" text-anchor="${k===0?'start':k===4?'end':'middle'}">${l}</text>`});
+ g+=`<text x="0" y="${PH-bot+62}" fill="#a29e95" font-size="15"><tspan fill="#8c939d">■</tspan> Tarmac  <tspan fill="#c9a26b" dx="10">■</tspan> Gravel</text></g>`;
+ s.innerHTML=g}
+// Results profile with split deltas
+{const s=document.getElementById('resProf');const W=696,H=90;const pr=profPath(W,H,10,34);
+ const ds=[['−21.4',1],['−38.0',1],['+4.2',0],['−42.4',1]];
+ let g=`<text x="0" y="${H-44}" fill="#86827a" font-size="17">Splits against your best</text>`;
+ [0,...splits].forEach((t,k)=>{const t2=k<3?splits[k]:1;g+=`<rect x="${t*W+2}" y="${H-26}" width="${(t2-t)*W-4}" height="6" rx="2" fill="${ds[k][1]?'#4cc38a':'#f0544a'}"/><text x="${(t+t2)/2*W}" y="${H-2}" fill="${ds[k][1]?'#4cc38a':'#f0544a'}" font-size="17" font-family="Overpass Mono" text-anchor="middle">${ds[k][0]}</text>`});
+ s.innerHTML=g}
+// leaderboard
+{const r=[['1','Brandon Semenuk','RC2','4:24.2',''],['2','Ott Tänak','RC2','4:24.9','+0.7'],['3','Conner Martell','O4WD','4:26.9','+2.7'],['4','Seth Quintero','RC2','4:30.4','+6.2'],['5','Lia Block','RC2','4:33.2','+9.0'],['6','Ricardo Cordero','RC2','4:37.2','+13.0'],['7','Patrick Gruszka','RC2','4:46.6','+22.4'],['8','Sean Donnelly','RC2','4:51.0','+26.8'],['9','M. Pyskylvets','L4WD','5:02.3','+38.1'],['10','Michael Hooper','O2WD','5:04.1','+39.9'],['–','You','','8:10.7','']];
+ document.getElementById('lb').innerHTML=r.map(x=>`<tr${x[1]==='You'?' class="me"':''}><td>${x[0]}</td><td>${x[1]}</td><td style="color:#86827a">${x[2]}</td><td class="t">${x[3]}</td><td class="d">${x[4]}</td></tr>`).join('')}
+// stage rows
+{const rows=[['SS1 · SS4','Dragon Trail Westbound','g','12.3','–','–',''],['SS2 · SS5','Cathedral Westbound','t','4.0','5:22.0','31st',''],['SS3 · SS6','Valley of the Gods Eastbound','d','13.0','–','–','Recce needed'],['SS7 · SS10 · SS13',"Earl's Bad Day",'g','10.5','–','–',''],['<s>SS8</s> · SS11','Quest for Darwin','g','11.1','–','–','Recce stops short'],['SS9 · SS12','Valley of the Gods Westbound','d','13.0','–','–','Recce needed']];
+ const sn={g:['Gravel','#c9a26b'],t:['Tarmac','#8c939d'],d:['Dirt','#8b5e3c']};
+ const thumb=(seed,sf)=>{const st=genStage(seed,90);return`<svg width="230" height="78">${isoSvg(st.rt,st.pf,230,78,()=>sn[sf][1],{ew:2.5,gw:2,mr:4,hz:.38,cf:.12,pad:4}).svg}</svg>`};
+ const spark=(seed)=>{let s=seed;const r=()=>(s=s*16807%2147483647)/2147483647;let v=.5,d='';for(let i=0;i<40;i++){v=Math.max(.05,Math.min(.95,v+(r()-.5)*.25));d+=(i?'L':'M')+(i*5.5).toFixed(1)+' '+(40-v*36).toFixed(1)}return`<svg width="216" height="44"><path d="${d}L214.5 44L0 44Z" fill="rgba(244,241,234,.08)"/><path d="${d}" fill="none" stroke="#d9d5cc" stroke-width="2"/></svg>`};
+ let h=`<div class="g-row h"><span>Stage</span><span>Name</span><span>Surface</span><span>Route</span><span class="r">Length</span><span class="r">Best</span><span class="r">Place</span></div>`;
+ rows.forEach((x,i)=>{h+=`<div class="g-row${i===1?' sel':''}"><span class="ss">${x[0]}</span><span><span class="n">${x[1]}</span>${x[6]?`<span class="flag${x[6]==='Recce needed'?' red':''}" style="font-size:16px;margin-left:16px"><i></i>${x[6]}</span>`:''}</span><span style="display:flex;align-items:center;gap:10px;font-size:20px"><i class="g-sq" style="background:${sn[x[2]][1]}"></i>${sn[x[2]][0]}</span><span>${thumb(1000+i*7919,x[2])}</span><span class="r">${x[3]} mi</span><span class="r">${x[4]}</span><span class="r">${x[5]}</span></div>`});
+ document.getElementById('rows').innerHTML=h}
+// close-ups
+document.querySelectorAll('.zoom').forEach(z=>{const c=document.getElementById(z.dataset.z).querySelector('.scr').cloneNode(true);c.removeAttribute('id');c.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));c.classList.add('zc');z.appendChild(c)});
+// scaling + toggles
+const fit=()=>{document.querySelectorAll('.frame').forEach(f=>{const sc=f.querySelector('.scr');if(sc)sc.style.transform=`scale(${f.clientWidth/1920})`});document.querySelectorAll('.zoom').forEach(z=>{const sc=z.querySelector('.scr');if(sc)sc.style.transform=`scale(${z.clientWidth/1380})`})};
+const ro=new ResizeObserver(fit);document.querySelectorAll('.frame,.zoom').forEach(f=>ro.observe(f));fit();
+document.querySelectorAll('.tog').forEach(t=>t.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const f=document.getElementById(t.dataset.m);const now=b.dataset.v==='now';f.querySelector('img.now').hidden=!now;f.querySelector('.scr').hidden=now;t.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))}));
+}
+</script>

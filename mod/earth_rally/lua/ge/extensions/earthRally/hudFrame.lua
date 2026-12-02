@@ -20,7 +20,8 @@
 --               and a `show` table saying which piece is up, so the Vue side only draws (units and words are its)
 local M = {}
 
-M.THEME = '#1f8fff'           -- the game's stage colour (gameplay/rally/loop/uiColors.lua: stage)
+M.THEME = '#f26b1d'           -- Earth Rally orange, sent as the game's stage colour (gameplay/rally/loop/uiColors.lua:
+                              -- stage): the game's own rally apps (stage time, countdown, progress bar) draw in it
 M.FINISH_CARD_S = 4           -- the flying-finish time up this long before the results card (no stop control)
 M.FINISH_BIG_S = 3            -- ... and at its larger size this long, then tucked into the top bar (#17, 1.6.2)
 M.JUMP_CARD_S = 3             -- the jump-start card
@@ -143,6 +144,27 @@ M.WARN_WORDS = { noserver = 'no server', lost = 'reconnecting', edge = 'world ed
                  drophold = 'loading ground', starting = 'starting', offline = 'offline data',
                  degraded = 'data missing' }
 
+-- (E47) BeamNG.Earth's banner sentence cut to one line for the rally block: up to its first ':' or '.' (what follows
+-- is detail: host names, lists of sources), at most WARN_TEXT_MAX characters. nil for no text.
+M.WARN_TEXT_MAX = 60
+function M.shortWarn(text)
+  if type(text) ~= 'string' then return nil end
+  local t = text:gsub('%s+', ' '):gsub('^ ', '')
+  local cut = t:find('[:.] ') or t:find('[:.]$')
+  if cut then t = t:sub(1, cut - 1) end
+  t = t:gsub(' $', '')
+  if t == '' then return nil end
+  if #t > M.WARN_TEXT_MAX then
+    local s = t:sub(1, M.WARN_TEXT_MAX)
+    s = s:match('^(.*%S)%s+%S*$') or s     -- (at a word)
+    -- (not inside a UTF-8 character)
+    while #s > 0 and s:byte(#s) >= 0x80 and s:byte(#s) < 0xC0 do s = s:sub(1, -2) end
+    if #s > 0 and s:byte(#s) >= 0xC0 then s = s:sub(1, -2) end
+    t = s .. '\226\128\166'
+  end
+  return t
+end
+
 -- Where the car is and what BeamNG.Earth has to say about it, for the HUD's own row (its strips are off screen
 -- during a stage). nil when there is nothing to say.
 function M.whereOf(ctx)
@@ -157,7 +179,7 @@ function M.whereOf(ctx)
   local b = ctx.earthBanner
   local warn = nil
   if type(b) == 'table' and b.visible and M.WARN_WORDS[b.id] then
-    warn = { label = M.WARN_WORDS[b.id], level = b.level or 'info', text = b.text }
+    warn = { label = M.WARN_WORDS[b.id], level = b.level or 'info', text = M.shortWarn(b.text) }
   end
   local load = nil
   if type(ctx.loading) == 'table' and tonumber(ctx.loading.done) and tonumber(ctx.loading.total) then
@@ -165,6 +187,63 @@ function M.whereOf(ctx)
   end
   if not (road or #rest > 0 or warn or load) then return nil end
   return { road = road, rest = #rest > 0 and table.concat(rest, ', ') or nil, warn = warn, loading = load }
+end
+
+-- A problem the recce has with the road ahead, as one small flag under the progress bar: never over the road, never
+-- stopping the car, and nothing at all while the recce is fine. Read from the run (runner.lua sets these):
+--   run.noRoads      no road graph round the car a while into a live run: no notes will come (until one does)
+--   run.unreadM      a live line's first point not read yet (along run.line): flagged from UNREAD_WARN_M before it
+--   run.gaps         the stretches of run.line with no road on the map ({ { fromM, toM }... }, along run.line):
+--                    flagged from GAP_WARN_M before one until the car is past it, and for RECCE_FLAG_S once a new
+--                    one is found ahead (run.gapFound, at run.gapFoundAt). A live line's unread tail is not one.
+--                    g[3]: 'short' (a recce that ends before the finish), 'open' (runs into the part not read yet).
+-- now: the rally clock (the start line's timecard is up until TIMECARD_UNTIL_S before the start; no flag under it).
+-- Returns { level = 'warn' | 'error', text, gapM } or nil.
+M.RECCE_FLAG_S = 8
+M.GAP_WARN_M = 500
+M.UNREAD_WARN_M = 300      -- a live line's part not read yet flagged from this far before it
+M.GAP_MIN_M = 30           -- a shorter stretch with no road is not flagged (its notes are muted all the same)
+function M.recceFlag(run, units, now)
+  if not run then return nil end
+  local s = run.state
+  -- (on stage, and on the start line once the stage apps are up: under the progress bar, beside the stage clock)
+  if not (s == 'running' or (s == 'waitStart' and (run.startAt or now or 0) - (now or 0) <= M.TIMECARD_UNTIL_S)) then
+    return nil
+  end
+  if run.noRoads then return { level = 'error', text = "No pacenotes: BeamNG.Earth's roads and traffic are off" } end
+  local t = run.realT or 0
+  local along = run.along or run.startM or 0
+  local function ahead(g)
+    local what = g[3] == 'short' and 'Your recce ends' or 'No road on the map'
+    if g[1] <= along then return { level = 'warn', text = what .. ': no notes here' } end
+    if g[3] == 'open' then return { level = 'warn', text = what .. ' ahead: no notes there' } end
+    local len = g[2] - g[1]
+    -- (short ones in m / ft, rounded first so 990 m reads 1.0 km, not 1000 m)
+    local m50 = math.max(50, math.floor(len / 50 + 0.5) * 50)
+    local amount = m50 < 1000 and string.format('%d m', m50) or (M.lengthText(len, units) .. ' km')
+    if units == 'mi' then
+      local ft = math.max(100, math.floor(len / 0.3048 / 100 + 0.5) * 100)
+      amount = ft < 1000 and string.format('%d ft', ft) or (M.lengthText(len, units) .. ' mi')
+    end
+    return { level = 'warn', text = what .. ' ahead: no notes for ' .. amount, gapM = len }
+  end
+  -- (one just found ahead, named at once however far off; then each from GAP_WARN_M before it until past it)
+  local nf = run.gapFound
+  if nf and run.gapFoundAt and t - run.gapFoundAt < M.RECCE_FLAG_S and nf[2] > along and nf[2] - nf[1] >= M.GAP_MIN_M then
+    return ahead(nf)
+  end
+  for _, g in ipairs(run.gaps or {}) do
+    -- (a recce that stops short is flagged at any length: the menu flags it from events.RECCE_SHORT_OF_FF_M)
+    if g[2] > along and g[1] - along <= M.GAP_WARN_M and (g[3] == 'short' or g[2] - g[1] >= M.GAP_MIN_M) then
+      return ahead(g)
+    end
+  end
+  -- (the car catching up with what the live recce has read: the notes stop there until more is read)
+  if run.unreadM and run.unreadM - along <= M.UNREAD_WARN_M then
+    if along >= run.unreadM then return { level = 'warn', text = 'Road here not read yet: no notes' } end
+    return { level = 'warn', text = 'Road ahead not read yet: notes may stop' }
+  end
+  return nil
 end
 
 local INACTIVE = { activeState = 'inactive', showStageApps = false }
@@ -238,23 +317,27 @@ function M.approachText(a, units, tr)
   if a.stop then return tostring(a.name or 'the stage') .. d .. ' · ' .. a.stop end
   if a.rally then
     return 'Transit to ' .. tostring(a.name or 'the stage') .. d ..
-      ' · follow the arrows · Recover: Backspace / D-pad → · Time card: Ctrl+Alt+K'
+      ' · follow the arrows'   -- (its keys in the strip below, by the device in use)
   end
   return 'Route to ' .. tostring(a.name or 'the stage') .. d .. ' · gets ready as you arrive'
 end
 
--- (1.7.0, #27) The controls for what the player can do now, a short strip at the foot of the screen: { { keys,
--- what }... } or nil. ctx.rally: a full rally is under way (its recovery has a pad button, D-pad right).
+-- (1.7.0, #27) The controls for what the player can do now, a short strip at the foot of the screen: { { keys, pad,
+-- what }... } or nil. keys: the keyboard's; pad: a controller's buttons, drawn as icons (padGlyph.js: 'dright', 'view',
+-- 'rb+y', 'menu'), nil where it has none (the HUD shows one or the
+-- other by the device in use, the owner 2026-12-02). ctx.rally: a full rally is under way (its time card is View on a
+-- pad: main.lua rallySelect; elsewhere Start opens our menu, main.lua's pause redirect). D-pad right recovers on a
+-- rally and a single stage alike (main.lua rallyRecover).
 function M.hintsFor(state, ctx)
   local rallyOn = ctx and ctx.rally
-  local recover = { keys = rallyOn and 'Backspace · D-pad →' or 'Backspace', what = 'Recover' }
-  local menuKey = { keys = 'Ctrl+Alt+K', what = rallyOn and 'Time card' or 'Menu' }
+  local recover = { keys = 'Backspace', pad = 'dright', what = 'Recover' }
+  local menuKey = { keys = 'Ctrl+Alt+K', pad = rallyOn and 'view' or 'menu', what = rallyOn and 'Time card' or 'Menu' }
   if state == 'transit' then
     return { recover, menuKey }
   elseif state == 'toAtc' or state == 'toStart' or state == 'running' or state == 'toStop' then
     return { recover, { keys = 'Shift+Backspace', what = 'Flip upright' }, menuKey }
   elseif state == 'waitStart' then
-    return { { keys = 'Shift+E · RB+Y', what = 'Skip the wait' }, menuKey }
+    return { { keys = 'Shift+E', pad = 'rb+y', what = 'Skip the wait' }, menuKey }
   end
   return nil
 end
@@ -305,7 +388,7 @@ function M.build(run, ctx)
   ctx = ctx or {}
   local c = ctx.c or {}
   c.stoppedMs, c.startZoneBeforeM, c.stopRadiusM = c.stoppedMs or 1.0, c.startZoneBeforeM or 12, c.stopRadiusM or 25
-  c.jumpStartS, c.resetS, c.missedAtcS = c.jumpStartS or 10, c.resetS or 10, c.missedAtcS or 60
+  c.jumpStartS, c.resetS, c.missedAtcS = c.jumpStartS or 10, c.resetS or 5, c.missedAtcS or 60
   local units = ctx.units == 'mi' and 'mi' or 'km'
   local ours = { v = 1, state = run and run.state or 'idle', units = units, preview = ctx.preview or nil, show = {} }
   if not run then
@@ -450,12 +533,16 @@ function M.build(run, ctx)
     show.jump = true
   end
 
+  -- a problem the recce found with the road ahead (M.recceFlag), under the progress bar
+  ours.recceFlag = M.recceFlag(run, units, now)
+  show.recceFlag = ours.recceFlag and true or nil
+
   -- where the car is: a row of whichever panel is up, or the thin sliver beside the stage time once the stock
   -- stage apps are on (there is no panel of ours then)
   ours.where = M.whereOf(ctx)
   if ours.where then
     show.where = (show.next and 'next') or (show.timecard and 'timecard')
-      or ((s == 'running' or s == 'toStop' or s == 'waitStart') and 'sliver') or nil
+      or ((s == 'running' or s == 'toStop' or s == 'waitStart') and not show.offRoute and 'sliver') or nil
   end
 
   if s == 'finished' or s == 'failed' then M.approachLine(ours, ctx) end
@@ -463,8 +550,12 @@ function M.build(run, ctx)
   ours.hints = M.hintsFor(s, { rally = run.inRally })
   show.hints = ours.hints and not ctx.preview and true or nil
 
-  -- a menu is up: ours draws nothing (the stock apps are the game's own business)
-  if ctx.uiHidden then ours.show = {} end
+  -- a menu is up: ours draws nothing, and the stock stage apps step aside with it (E48: they drew over the menu where
+  -- ours had gone). Its state is kept, so they come back as they were when the menu closes.
+  if ctx.uiHidden then
+    ours.show = {}
+    rl.showStageApps = false
+  end
   if ctx.noRallyLoop then return nil, ours end
   if rl.activeState == 'inactive' then
     return { activeState = 'inactive', showStageApps = false }, ours
@@ -492,6 +583,8 @@ end
 local streamKeys
 function M.streamKeys(run, k)
   local kr, ko = streamKeys(run, k)
+  local fl = M.recceFlag(run, k.units, k.now)
+  ko = ko .. '|' .. (fl and fl.text or '')
   if run and (run.state == 'finished' or run.state == 'failed') then
     ko = ko .. '|' .. M.approachKey(not k.uiHidden and k.approach or nil, k.units)
   end

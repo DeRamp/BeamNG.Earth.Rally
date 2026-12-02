@@ -86,7 +86,9 @@ function mapButtonEl() {
   el.innerHTML = '<span style="display:inline-block;min-width:1.6em;padding:0 0.35em;margin-right:0.55em;border:1px solid ' +
     'rgba(255,255,255,0.6);border-radius:0.3em;font-size:0.8em;line-height:1.5em">Select</span>Rally menu'
   Object.assign(el.style, {
-    position: "fixed", left: "50%", top: "4.6em", transform: "translateX(-50%)", zIndex: "10000", display: "none",
+    // (E49) bottom left, over the game's bar and the map's place / cursor line: the top centre is where BeamNG.Earth puts
+    // its pad hint and notices
+    position: "fixed", left: "12px", bottom: "calc(6.5vh + 64px)", zIndex: "10000", display: "none",
     alignItems: "center", padding: "0.45em 1.1em", border: "0", borderRadius: "0.35em", cursor: "pointer",
     background: "rgba(14, 18, 24, 0.88)", color: "#fff", font: "600 15px/1.3 sans-serif",
     boxShadow: "0 2px 10px rgba(0, 0, 0, 0.45)",

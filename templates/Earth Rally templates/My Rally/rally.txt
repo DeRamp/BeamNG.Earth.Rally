@@ -77,6 +77,7 @@ Running order:
 # --- Stages --------------------------------------------------------------------------------
 #   One block per stage, named as in the map. Everything in a block is optional.
 #     Length:     the official length
+#     Surface:    tarmac, gravel, dirt or snow. A stretch of another: gravel, tarmac 0-1.2 km
 #     SS1:        one of the stage's runs. Under it:
 #       Weather:    the sky (clear, cloudy, overcast, fog, drizzle, rain, heavy rain, snow,
 #                   thunder...), then any of: 90% cloud, wind 4 m/s from SW, 12 C, fog, night
@@ -89,6 +90,7 @@ Running order:
 
 Stage: Meaford Mills
 	Length:  10.46 km
+#	Surface: gravel
 #	SS1:
 #		Weather:  overcast, 90% cloud, wind 4 m/s from 250, 13.6 C
 #		Results:

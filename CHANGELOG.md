@@ -3,6 +3,26 @@
 Format: [`docs/writing-standard.md`](https://github.com/DeRamp/BeamNG.Earth.Rally/blob/main/docs/writing-standard.md). Downloads:
 [Releases](https://github.com/DeRamp/BeamNG.Earth.Rally/releases).
 
+## 1.11.1-alpha: new menus (2026-12-02)
+
+Works with BeamNG.drive 0.40.6 · [BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases) 1.10+.
+
+A new look for the menus, and fixes across stages, rallies and the leaderboard.
+
+### Changed
+* **New menus**: pages fit the screen, and stage drawings run left to right.
+* Pick your car on the stage page.
+* **Escape** while driving opens the rally menu, with **Main menu** to leave.
+* Controller players see button icons.
+* **Penalties**: stage recovery +5 s; road section recovery +60 s, flip +10 s.
+* The **Recce** button is gone: drive a stage to recce it.
+
+### Fixed
+* The game's own reset on a stage puts you back on the stage road.
+* A rewind is no longer flagged as a jump on the leaderboard.
+* The way to the start no longer says **back** on some stages.
+* The co-driver keeps calling after the world moves mid-stage.
+
 ## 1.11.0-alpha: live recce (2026-12-01)
 
 Works with BeamNG.drive 0.40.6 · [BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases) 1.10+.

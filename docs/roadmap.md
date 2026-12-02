@@ -138,10 +138,10 @@ stages: road sections skipped, saved only at service. Plan in docs/plan-1.7.0.md
 | ✔ | Service: full repair at each service and overnight; damage carried between them; saved only there (24) | built |
 | ✔ | Rally-mode recovery: the game's resets and teleports off for the whole rally, Backspace is the rally's (17) | built |
 | ✔ | Your finished rallies on the rally's Results tab, overall and in class, the mode marked | built |
-| | Itineraries driven: road sections with target times, early / late penalties (10) | M |
+| ✔ | Itineraries driven: road sections with target times, early / late penalties (10) | built (1.10.0) |
 | | Shakedown and recce in the loop; a pad default for the rally's recovery | M |
-| | Weather and time of day per stage (25) | M |
-| | Split times (15) | S |
+| ✔ | Weather and time of day per stage (25) | built (1.10.0) |
+| ✔ | Split times (15) | built (1.10.0) |
 
 ## 1.8.0: leaderboards
 
@@ -153,6 +153,7 @@ Add-ons page with the ARA 2026 season included. Design in docs/online-board.md a
 | ✔ | Leaderboards per stage and class (Stock / Open) through the helper beside the game (20; #72-#75) | built |
 | ✔ | Opt-in stats and error reports through the same helper (#76) | built |
 | ✔ | Install and update both from BeamNG.Earth's Add-ons page; ARA 2026 in the mod (22) | built |
+| ✔ | A pop-up on menu open when the Leaderboards helper does not answer, "Don't show this again" (#77) | built (1.8.1) |
 
 ## 1.9.1-alpha: play from the main menu
 
@@ -162,6 +163,16 @@ The owner asked for it, 2026-11-18. Released 2026-11-19.
 |---|---|---|
 | ✔ | An Earth Rally tile on the game's Play > Rally page that opens the menu with no level loaded | built |
 | ✔ | BeamNG.Earth loads only when a stage is driven or a rally started, then the button runs | built |
+
+## 1.10.0-1.10.4: the rally loop and after (released 2026-11-19 to 2026-11-26)
+
+| | Item | Size |
+|---|---|---|
+| ✔ | 1.10.0: the rally loop: timed road sections, each stage's real time and weather, split times | built |
+| ✔ | 1.10.1: pacenotes rebuilt from the road's real shape | built |
+| ✔ | 1.10.2: hand-made rally files (below) | built |
+| ✔ | 1.10.3: Skip transit on the time card | built |
+| ✔ | 1.10.4: D-pad right back on the stage road with repair, Select opens the rally menu, Map / Rally menu buttons | built |
 
 ## 1.10.2: hand-made rally files (released 2026-11-26)
 
@@ -175,7 +186,7 @@ themselves, on top of the JSON packs (which keep working). Plan in docs/plan-han
 | ✔ | Downloadable templates (`templates/Earth Rally templates.zip`); `tools/pack_weather.py` fills `weather.csv` | built |
 | | Service areas as a box or polygon (`Area:` is read and not used yet) | S |
 
-## 1.9.0: make and share stages
+## Later: make and share stages
 
 Players build their own stages and pass them around.
 
@@ -185,7 +196,6 @@ Players build their own stages and pass them around.
 | Rally setup mode: recce-drive any roads to make a stage, place your own ATC, start, finish and stop (18) | M |
 | In-game editor, top-down on the map: draw or reroute stages, drag controls, edit existing stages (11) | L |
 | Friends' times through shared files (20; local leaderboards against real results came in 1.4.0) | S |
-| A pop-up on menu open when the Leaderboards helper does not answer: how to install it, "Don't show this again" until a new version (#77; built on `feature/helper-prompt`) | S |
 
 ## 2.0.0: public release
 
@@ -245,6 +255,6 @@ Decided against, with the reason, so they are not proposed again.
 - The full rally (now 1.7.0) ahead of make and share stages (the owner, 2026-11-15): 1.4.0's rally pack already
   reads the itineraries and service areas it needs, so it no longer waits on the writing half.
 - Leaderboards (1.8.0) ahead of make and share stages (the owner, 2026-11-18).
-- 1.9.0's rally file is the base for the editor, setup mode and the starter pack, so it comes before them.
+- The make-and-share rally file is the base for the editor, setup mode and the starter pack, so it comes before them.
 - On the stage before the full rally (the user, 2026-11-13), and now before everything after 1.3 (2026-11-14).
 - 2.0.0 gathers what a newcomer needs, once the content and tools exist to fill a starter pack.

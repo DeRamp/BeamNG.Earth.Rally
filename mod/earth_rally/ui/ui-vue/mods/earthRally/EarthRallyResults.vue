@@ -78,10 +78,10 @@ const leftOut = computed(() => {
 .er-res-wrap { display: grid; grid-template-columns: 440px minmax(0, 1fr); gap: 28px; align-items: start; }
 .er-todo { padding: 30px 32px;
   h3 { margin: 0 0 10px; font-size: 14px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--er-muted); font-weight: 600; } }
-.er-of { font-size: 18px; .er-w { color: #fff; } }
+.er-of { font-size: 18px; .er-w { color: var(--er-ink); } }
 .er-chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 .er-chip { font-size: 16px; padding: 5px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); color: var(--er-muted);
-  &.done { background: rgba(40, 140, 80, 0.4); color: #d9ffe6; } }
+  &.done { background: rgba(76, 195, 138, 0.16); color: var(--er-faster-ink); } }
 .er-big { font: 700 52px "Overpass Mono", monospace; line-height: 1.05;
   small { font-size: 22px; color: var(--er-muted); margin-left: 6px; font-weight: 600; } }
 .er-total { font: 700 30px "Overpass Mono", monospace; margin-top: 14px; }
@@ -89,7 +89,7 @@ const leftOut = computed(() => {
 .er-tnone { margin-top: 0; }
 .er-pts { margin-top: 22px; font-size: 20px; b { color: var(--er-orange); } }
 .er-foot-note { margin-top: 14px; font-size: 15px; color: var(--er-muted); }
-.er-mis { grid-column: 1 / -1; font-size: 17px; color: #ffd36b; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+.er-mis { grid-column: 1 / -1; font-size: 17px; color: var(--er-flag-ink); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   .er-mis-names { color: var(--er-muted); } }
 .er-nr { font-size: 40px; color: var(--er-muted); }
 .er-table { position: relative; padding: 6px 0; }
@@ -97,8 +97,8 @@ const leftOut = computed(() => {
 .er-trow { display: grid; grid-template-columns: 76px minmax(0, 1fr) 110px 170px 140px; align-items: center; height: 48px; padding: 0 26px; font-size: 19px; border-left: 4px solid transparent;
   & + .er-trow { border-top: 1px solid rgba(255, 255, 255, 0.06); }
   &.er-hdr { height: 38px; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--er-muted); }
-  &.me { background: rgba(199, 91, 30, 0.26); border-left-color: var(--er-orange); font-weight: 700; .er-pos { color: #fff; } }
-  &.er-gap { height: 26px; color: #6f7480; font-size: 18px; line-height: 1; }
+  &.me { background: rgba(199, 91, 30, 0.26); border-left-color: var(--er-orange); font-weight: 700; .er-pos { color: var(--er-ink); } }
+  &.er-gap { height: 26px; color: var(--er-dim); font-size: 18px; line-height: 1; }
   .er-r { text-align: right; }
   .er-pos { font-family: "Overpass Mono", monospace; font-weight: 700; color: var(--er-muted); }
   .er-cls { font-size: 14px; font-weight: 600; color: var(--er-muted); }

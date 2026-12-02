@@ -131,37 +131,37 @@ const pointsLine = computed(() => {
   .er-l { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--er-muted); } }
 .er-tabs { margin-left: auto; margin-bottom: 4px; display: flex; gap: 4px; background: rgba(0, 0, 0, 0.45); border-radius: 0.25rem; padding: 4px; flex-shrink: 0;
   span { padding: 8px 22px; border-radius: 3px; font-size: 18px; font-weight: 600; color: var(--er-muted); cursor: pointer; }
-  span.on { background: var(--er-orange-500); color: #fff; } }
+  span.on { background: var(--er-orange-500); color: var(--er-ink); } }
 
 .er-rounds { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px; }
 .er-rcard { overflow: hidden; cursor: pointer; display: flex; flex-direction: column;
   outline: none;
   &:focus { box-shadow: 0 0 0 3px var(--er-orange); }   /* (#51: the focus only; the mouse moves it, store.js pointTo) */
-  &.done .er-bar i { background: #6fd39a; } }
+  &.done .er-bar i { background: var(--er-faster-ink); } }
 .er-rpic { position: relative; height: 214px; }
 .er-rpic-in { position: absolute; inset: 0; }
 .er-rn { position: absolute; top: 12px; left: 12px; z-index: 2; font: 700 15px "Overpass Mono", monospace; background: rgba(0, 0, 0, 0.72); padding: 3px 10px; border-radius: 0.25rem; }
 .er-res { position: absolute; top: 12px; right: 12px; z-index: 2; font-size: 15px; font-weight: 700; padding: 3px 10px; border-radius: 0.25rem; background: var(--er-orange-500);
-  &.er-nr { background: rgba(0, 0, 0, 0.72); color: #ffd36b; } }
+  &.er-nr { background: rgba(0, 0, 0, 0.72); color: var(--er-flag-ink); } }
 .er-body { padding: 14px 18px 16px; min-width: 0; }
 .er-nm { font-size: 21px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .er-dt { font-size: 15px; color: var(--er-muted); margin-top: 2px; }
 .er-pr { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: 15px; color: var(--er-muted);
-  .er-bar { flex: 1; } .er-w { color: #fff; } }
-.er-bar { height: 8px; border-radius: 4px; background: #2a2e38; overflow: hidden; i { display: block; height: 100%; background: var(--er-blue); } }
+  .er-bar { flex: 1; } .er-w { color: var(--er-ink); } }
+.er-bar { height: 8px; border-radius: 4px; background: var(--er-panel-2); overflow: hidden; i { display: block; height: 100%; background: var(--er-orange); } }
 
 .er-stand-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 28px; align-items: start; }
 .er-table { padding: 6px 0; }
 .er-trow { display: grid; align-items: center; height: 48px; padding: 0 26px; font-size: 19px; border-left: 4px solid transparent;
   & + .er-trow { border-top: 1px solid rgba(255, 255, 255, 0.06); }
   &.er-hdr { height: 38px; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--er-muted); }
-  &.me { background: rgba(199, 91, 30, 0.26); border-left-color: var(--er-orange); font-weight: 700; .er-pos { color: #fff; } }
-  &.er-gap { height: 26px; color: #6f7480; font-size: 18px; line-height: 1; }
-  .er-r { text-align: right; } .er-c { text-align: center; } .er-cnr { color: #6f7480; }
+  &.me { background: rgba(199, 91, 30, 0.26); border-left-color: var(--er-orange); font-weight: 700; .er-pos { color: var(--er-ink); } }
+  &.er-gap { height: 26px; color: var(--er-dim); font-size: 18px; line-height: 1; }
+  .er-r { text-align: right; } .er-c { text-align: center; } .er-cnr { color: var(--er-dim); }
   .er-pos { font-family: "Overpass Mono", monospace; font-weight: 700; color: var(--er-muted); }
   .er-pts { font-family: "Overpass Mono", monospace; font-weight: 700; font-size: 21px; text-align: right; }
   .er-rp { font-family: "Overpass Mono", monospace; font-size: 15px; text-align: center; color: var(--er-muted);
-    &.w { color: #ffcf4a; font-weight: 700; } &.x { color: #4a505c; } }
+    &.w { color: var(--er-flag-ink); font-weight: 700; } &.x { color: var(--er-faint); } }
 }
 .er-none { padding: 16px 26px; }
 .er-side { padding: 24px 26px;

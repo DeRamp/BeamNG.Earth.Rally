@@ -61,9 +61,9 @@ the folder has one map uses that map.
 `Name: position` lines (or `Name  position`, or a name alone), each with its own `At:` or `Area:` under it if
 wanted; `Place:` + `At:` blocks work too.
 
-**Stage blocks** (rally.txt; stage.txt has one, for its own stage, from its first `Weather`, `Results`, `Length` or `Cancelled` line): a
+**Stage blocks** (rally.txt; stage.txt has one, for its own stage, from its first `Weather`, `Results`, `Length`, `Surface` or `Cancelled` line): a
 `Stage: <name>` line starts one, and it runs until a line with one of the rally's own settings (`Running order:`,
-`Town:`...). In it: `Length` (`ss_km` of every pass that has none), a pass line (`SS3:`, or `Pass 2:` / `Run 2:`,
+`Town:`...). In it: `Length` (`ss_km` of every pass that has none), `Surface` (what the stage is driven on: `gravel`, or `gravel, tarmac 0-1.2 km` for a stretch of another; tarmac, gravel, dirt or snow, and the common words for them; shown on the stage list and stage page, and without it the surface your tyres read on your last drive), a pass line (`SS3:`, or `Pass 2:` / `Run 2:`,
 its stage's second run; `SS3: Cancelled` on one line too), and under a pass `Weather`, `Results` and `Cancelled`.
 Weather before the first pass line goes on every pass of the stage; Results or Cancelled there are for the stage's
 only pass (a stage that runs more than once: asked which). A block for a stage not in the running order is said and

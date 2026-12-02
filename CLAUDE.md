@@ -1,6 +1,6 @@
 # Earth Rally
 
-BeamNG.drive 0.40.5 mod (Lua, `mod/earth_rally/`) that runs real rally stages on BeamNG.Earth, with Python tools in
+BeamNG.drive 0.40.6 mod (Lua, `mod/earth_rally/`) that runs real rally stages on BeamNG.Earth, with Python tools in
 `tools/`. `docs/roadmap.md` is the source of truth for what each version holds.
 
 ## How the owner works
@@ -51,8 +51,9 @@ BeamNG.drive 0.40.5 mod (Lua, `mod/earth_rally/`) that runs real rally stages on
 - Offline tests (no game needed, LuaJIT via `lupa`): `python tests/run_tests.py test_geo` runs one test.
 - **Run only the tests the change touches**, not the whole suite by habit.
 - Skip `test_arearoute_e2e` and `test_roadgraph_e2e` unless the work touches BeamNG.Earth downloads or the road
-  graph: they can hang for an hour.
-- `tools/selftest.py` exits 1 on every run (it cannot hear the co-driver). Read its checks, not its exit code.
+  graph: they are slow, and fail after 300 s (`E2E_TIMEOUT_S`) if stuck.
+- `tools/selftest.py` reports the co-driver check as skipped (it cannot hear the co-driver offline); its exit code
+  reflects the other checks.
 - `tools/playtest.py` installs, launches and drives a stage: it touches the live game, so ask first.
 - The real check is the owner driving it.
 - **Auto recce changes bump `autoRecce.VERSION`.** Matched lines carry the version that made them; an older one is

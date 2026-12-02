@@ -30,7 +30,7 @@
       </div>
       <div v-if="cd">
         <div class="er-set-grp">Co-driver</div>
-        <div v-if="arr(cd.voices).length" class="er-set">
+        <div v-if="arr(cd.voices).length" class="er-set" :class="{ open: voiceOpen }">
           <div class="er-set-text">
             <div class="er-set-n">Voice</div>
             <div class="er-set-d">{{ cd.locked ? "Change it between runs" : "Who reads your notes" }}</div>
@@ -139,14 +139,27 @@ const voiceLabel = computed(() => {
   const v = arr(cd.value && cd.value.voices).find(o => o.value === cd.value.voice)
   return v ? v.label : "Choose"
 })
-function toggleVoices() { if (cd.value && !cd.value.locked) voiceOpen.value = !voiceOpen.value }
+// (C29: a controller's A, or Enter, on a focused item can reach us as a keydown and as the click the UI's navigation
+//  makes of it: one press, two calls. Taken once: a second open/shut/pick within ONE_PRESS_MS is the same press,
+//  or the list opened and shut again at once)
+const ONE_PRESS_MS = 300
+let lastPress = 0
+function onePress() {
+  const now = Date.now()
+  if (now - lastPress < ONE_PRESS_MS) return false
+  lastPress = now
+  return true
+}
+function toggleVoices() {
+  if (cd.value && !cd.value.locked && onePress()) voiceOpen.value = !voiceOpen.value
+}
 const voiceBtn = ref(null)
 // (focus back on the button, or a controller is left with nothing focused once the list goes)
 function closeVoices() {
   voiceOpen.value = false
   nextTick(() => { if (voiceBtn.value && voiceBtn.value.focus) voiceBtn.value.focus({ preventScroll: true }) })
 }
-function pickVoice(v) { closeVoices(); setCodriver("voice", v) }
+function pickVoice(v) { if (!onePress()) return; closeVoices(); setCodriver("voice", v) }
 function outside(e) { if (voiceOpen.value && !(e.target.closest && e.target.closest(".er-drop"))) voiceOpen.value = false }
 watch(() => cd.value && cd.value.locked, l => { if (l) voiceOpen.value = false })
 onMounted(() => document.addEventListener("mousedown", outside))
@@ -161,44 +174,50 @@ onUnmounted(stopPolling)
 </script>
 
 <style lang="scss" scoped>
-.er-settings { display: flex; flex-direction: column; gap: 2px; padding: 0.5em 0.75em; color: #f0f0f0; }
+.er-settings { display: flex; flex-direction: column; gap: 2px; padding: 0.5em 0.75em; color: var(--er-ink); }
 .er-set-title { font-size: 1.4em; font-weight: 700; padding-bottom: 0.4em; }
+/* (ui revamp) the row you are on is marked as the stage list's is, and its one-line hint comes up; the others'
+   hints stay quiet */
 .er-set {
   display: flex; align-items: center; justify-content: space-between; gap: 1.5em; padding: 0.7em 0.5em;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07); border-left: 3px solid transparent;
+  &:focus-within { border-left-color: var(--er-orange); background: rgba(255, 255, 255, 0.03);
+    .er-set-d { color: var(--er-ink-2); } }
 }
+.er-set.open { align-items: flex-start; }    /* (the voice list open in its row: the name stays by the button) */
 .er-set-n { font-size: 1.15em; font-weight: 600; }
-.er-set-d { font-size: 0.9em; color: #b8bcc6; margin-top: 2px; }
+.er-set-d { font-size: 0.9em; color: var(--er-dim); margin-top: 2px; }
 .er-seg {
-  display: flex; flex-shrink: 0; border-radius: 0.25rem; overflow: hidden; box-shadow: inset 0 0 0 1px #5a6070;
-  span { padding: 0.45em 0.9em; cursor: pointer; color: #b8bcc6; white-space: nowrap; }
+  display: flex; flex-shrink: 0; border-radius: 0.25rem; overflow: hidden; box-shadow: inset 0 0 0 1px var(--er-faint);
+  span { padding: 0.45em 0.9em; cursor: pointer; color: var(--er-muted); white-space: nowrap; }
   span:focus { background: rgba(255, 255, 255, 0.08); }   /* (#51: the focus only; the mouse moves it, pointTo) */
-  span.on { background: #c75b1e; color: #fff; font-weight: 600; }
+  span.on { background: var(--er-orange-500); color: var(--er-ink); font-weight: 600; }
 }
 .er-set-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(32em, 1fr)); gap: 0 3em; align-items: start; }
-.er-set-grp { font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.08em; color: #9aa3ad; padding: 0.3em 0.5em; }
-.er-seg span.off { color: #5d626c; cursor: default; }
+.er-set-grp { font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.14em; font-weight: 700; color: var(--er-orange); padding: 0.3em 0.5em; }
+.er-seg span.off { color: var(--er-dim); cursor: default; }
 .er-drop {
   position: relative; flex-shrink: 0; min-width: 14em;
   &.locked { opacity: 0.45; .er-drop-btn { cursor: default; } }
 }
 .er-drop-btn {
-  display: flex; justify-content: space-between; gap: 1em; padding: 0.45em 0.9em; cursor: pointer; color: #fff;
-  border-radius: 0.25rem; box-shadow: inset 0 0 0 1px #5a6070;
-  i { font-style: normal; font-size: 0.7em; color: #b8bcc6; align-self: center; }
+  display: flex; justify-content: space-between; gap: 1em; padding: 0.45em 0.9em; cursor: pointer; color: var(--er-ink);
+  border-radius: 0.25rem; box-shadow: inset 0 0 0 1px var(--er-faint);
+  i { font-style: normal; font-size: 0.7em; color: var(--er-muted); align-self: center; }
   &:focus { background: rgba(255, 255, 255, 0.08); }
 }
+/* (C29: in the row, not over it: open, it pushes the rows below down instead of covering them) */
 .er-drop-list {
-  position: absolute; top: 100%; left: 0; right: 0; z-index: 20; margin-top: 2px; max-height: 15em; overflow-y: auto;
-  background: #23272e; border-radius: 0.25rem; box-shadow: inset 0 0 0 1px #5a6070, 0 6px 18px rgba(0, 0, 0, 0.5);
-  span { display: block; padding: 0.45em 0.9em; cursor: pointer; color: #b8bcc6; white-space: nowrap; }
-  span:focus { background: rgba(255, 255, 255, 0.08); color: #fff; }
-  span.on { color: #fff; font-weight: 600; box-shadow: inset 3px 0 0 #c75b1e; }
+  margin-top: 2px; max-height: 15em; overflow-y: auto;
+  background: var(--er-panel-2); border-radius: 0.25rem; box-shadow: inset 0 0 0 1px var(--er-faint), 0 6px 18px rgba(0, 0, 0, 0.5);
+  span { display: block; padding: 0.45em 0.9em; cursor: pointer; color: var(--er-muted); white-space: nowrap; }
+  span:focus { background: rgba(255, 255, 255, 0.08); color: var(--er-ink); }
+  span.on { color: var(--er-ink); font-weight: 600; box-shadow: inset 3px 0 0 var(--er-orange-500); }
 }
 .er-seg.locked { opacity: 0.45; span { cursor: default; } }
 .er-slide {
   display: flex; align-items: center; gap: 0.8em; flex-shrink: 0;
-  input { width: 12em; accent-color: #c75b1e; cursor: pointer; }
+  input { width: 12em; accent-color: var(--er-orange-500); cursor: pointer; }
   input:focus { outline: 1px solid rgba(255, 255, 255, 0.4); }
   b { min-width: 3.6em; text-align: right; font-weight: 700; }
 }

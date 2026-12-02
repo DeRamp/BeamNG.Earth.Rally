@@ -124,4 +124,92 @@ do
   core_environment = nil
 end
 
+-- (bug sweep 18-20, I64) the rally's clock: the player's Manual respected, a Lua reload's, the date, fresh real weather
+do
+  local ea = require('earthRally/earthAdapter')
+  local skyMode, wxMode, todSet = 'manual', 'real', nil
+  local todNow = { time = 0.25, play = false }
+  beamngEarth_sky.getMode = function() return skyMode end
+  beamngEarth_sky.setMode = function(m) skyMode = m end
+  beamngEarth_weather.getMode = function() return wxMode end
+  beamngEarth_weather.setMode = function(m) wxMode = m end
+  core_environment = { getTimeOfDay = function() return todNow end, setTimeOfDay = function(t) todSet = t end }
+  -- 18b: set from Manual, then a full Lua reload (BeamNG.Earth's clock table gone, its saved Manual back, the sky
+  -- showing the rally's hour): the player's own time still the one given back
+  ea.forgetScene()
+  T.check(ea.setScene({ hours = 17 }, nil) and skyMode == 'real', 'from Manual: Real while ours')
+  clock, skyMode, todNow = nil, 'manual', { time = 0.71, play = false }
+  T.check(ea.setScene({ hours = 18 }, nil) and clock.earthRallyTod and clock.earthRallyTod.time == 0.25,
+    'after a Lua reload: the time from before the rally kept, not the rally hour on the sky')
+  T.check(ea.clearScene() and skyMode == 'manual' and todSet and todSet.time == 0.25, 'given back: the player\'s time')
+  T.check(require('earthRally/settings').get('sceneKept') == false, 'given back: nothing kept any more')
+  -- 18a: the player puts BeamNG.Earth's time in Manual mid-rally: left there, now and at the end
+  skyMode, todSet = 'real', nil
+  ea.setScene({ hours = 9 }, nil)
+  local c1 = clock
+  skyMode = 'manual'
+  T.check(ea.setScene({ hours = 10 }, nil) and skyMode == 'manual' and clock == c1,
+    'the player took the time: not put back in Real, the clock not set again')
+  T.check(ea.clearScene() and skyMode == 'manual' and todSet == nil, 'given back: their Manual time left as it is')
+  -- ... and put back in Real: ours again, Real at the end
+  skyMode = 'real'
+  ea.setScene({ hours = 9 }, nil)
+  skyMode = 'manual'
+  ea.setScene({ hours = 10 }, nil)
+  skyMode = 'real'
+  T.check(ea.setScene({ hours = 11 }, nil) and clock ~= c1 and clock.hours == 11, 'back in Real: the rally clock again')
+  ea.clearScene()
+  T.check(skyMode == 'real', 'given back: Real, as the player last had it')
+  -- 19: the rally's date written after each of BeamNG.Earth's syncs
+  local tod = { year = 2026, month = 11, day = 26, utcOffset = 8 }
+  local syncs = 0
+  scenetree = { findClassObjects = function() return { 'tod' } end, findObject = function() return tod end }
+  beamngEarth_sky.sync = function() syncs = syncs + 1 tod.year, tod.month, tod.day, tod.utcOffset = 2026, 11, 26, 8 end
+  local origSync = beamngEarth_sky.sync
+  ea.setScene({ hours = 18, date = { year = 2026, month = 2, day = 6, utcOffset = -5 } }, nil)
+  beamngEarth_sky.sync()
+  T.check(syncs == 1 and tod.year == 2026 and tod.month == 2 and tod.day == 6 and tod.utcOffset == -5,
+    'the sky synced: the rally\'s date and offset on it')
+  ea.setScene({ hours = 19, date = { year = 2026, month = 2, day = 7, utcOffset = -5 } }, nil)
+  beamngEarth_sky.sync()
+  T.check(syncs == 2 and tod.day == 7, 'set again: wrapped once, the new day')
+  ea.clearScene()
+  T.check(beamngEarth_sky.sync == origSync, 'given back: the sky\'s own sync again')
+  beamngEarth_sky.sync()
+  T.check(tod.month == 11, 'given back: today\'s date')
+  scenetree, beamngEarth_sky.sync = nil, nil
+  -- 20: a real report while ours is on is the one handed back
+  preset, lastMsg = nil, { code = 1, real = true }
+  ea.setScene(nil, { code = 63 })
+  beamngEarth_weather.onWeather({ code = 3, real = true, fresh = true })
+  ea.clearScene()
+  T.check(preset == nil and lastMsg.fresh == true, 'given back: the latest real report, not the one from the start')
+  T.check(beamngEarth_weather.onWeather ~= nil and beamngEarth_weather.earthRallyOnWeather == nil, 'onWeather unwrapped')
+  core_environment = nil
+end
+
+-- (I64) a hook renamed or broken by an update: no error, false and why
+do
+  local ea = require('earthRally/earthAdapter')
+  local keepSet = beamngEarth_weather.setPreset
+  beamngEarth_weather.setPreset = function() error('renamed inside') end
+  local ok, set, why = pcall(ea.setScene, nil, { code = 63 })
+  T.check(ok and set == false and tostring(why):find('setPreset'), 'setPreset erroring: false, no error')
+  beamngEarth_weather.setPreset = keepSet
+  local keepClock = beamngEarth_sky.setServerClock
+  beamngEarth_sky.setServerClock = nil
+  ok, set = pcall(ea.setScene, { hours = 10 }, nil)
+  T.check(ok and set == false, 'setServerClock missing: false, no error')
+  beamngEarth_sky.setServerClock = keepClock
+  local keepP = beamngEarth_weather.PRESETS
+  beamngEarth_weather.PRESETS = nil
+  ok = pcall(ea.clearScene)
+  T.check(ok, 'PRESETS missing: clearScene does not error')
+  beamngEarth_weather.PRESETS = keepP
+  beamngEarth_weather.preset = function() error('broken') end
+  ok = pcall(ea.clearScene)
+  T.check(ok, 'preset() erroring: clearScene does not error')
+  beamngEarth_weather.preset = function() return preset end
+end
+
 T.done('test_stage_weather')

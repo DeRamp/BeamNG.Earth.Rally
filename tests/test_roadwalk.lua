@@ -150,6 +150,30 @@ do
   C.forget()
 end
 
+-- (D38) a node that moves across a tile line keeps no stale copy; an edge filed under a node outside read's reach
+-- is still read
+do
+  local C = walk._cache
+  C.forget()
+  local K = 111320
+  local function at(n, e) return { lat = 10.1 + n / K, lon = 20.05 + e / (K * math.cos(math.rad(10))) } end
+  T.check(C.store({ m = at(-5, 0), z = at(0, 30) }, {}, 10.1, 20.05, 1000), 'kept')
+  T.check(C.store({ m = at(5, 0), z = at(0, 30) }, {}, 10.1, 20.05, 1000), 'read again, m moved north over the line')
+  local copies = 0
+  for _, t in ipairs(C._tilesOver(10.1, 20.05, 1000, C.stamp())) do if t.nodes.m then copies = copies + 1 end end
+  T.check(copies == 1, 'D38: the moved node kept once (' .. copies .. ' copies)')
+  -- far (south of the line, 900 m off) - near (north): the edge lives in far's tile; a read north of the line with
+  -- a reach that leaves far out still has it, once
+  T.check(C.store({ far = at(-900, 0), near = at(300, 0), z = at(0, 30) }, { { 'far', 'near' } }, 10.1, 20.05, 1000),
+    'kept')
+  local c = at(500, 0)
+  local r = C.read(c.lat, c.lon, 300, 0)
+  local n = 0
+  for _, e in ipairs(r.edges) do if e[1] == 'far' and e[2] == 'near' then n = n + 1 end end
+  T.check(r.geoNodes.near and not r.geoNodes.far and n == 1, 'D38: an edge filed under an out-of-reach node is read, once')
+  C.forget()
+end
+
 -- a level teardown: forgotten, the car not moved
 earth.roadGraph(-34.7, 117.0, {}, function() end)
 walk.reset()

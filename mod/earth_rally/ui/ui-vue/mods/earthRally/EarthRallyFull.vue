@@ -42,7 +42,7 @@
           </div>
           <div class="er-muted er-small">
             <template v-if="mode === 'realistic'">No restarts. Recovering ends your stage: Super Rally penalty, back in at the next service.</template>
-            <template v-else>Recover as often as you like and restart any stage.</template>
+            <template v-else>Recover as often as you like (+5 s on a stage, +60 s on a road section) and restart any stage.</template>
           </div>
           <template v-if="arr(s.cancelled).length">
             <div class="er-lbl">Cancelled stages</div>
@@ -160,7 +160,15 @@
               </div>
               <!-- (1.7.2) one Stop for all of them: the owner pressed Stop once a stage before. The stages left are held out,
                    as a Stop on each did; Save and quit stays the way to leave the rally -->
-              <div class="er-prstop"><BngButton :accent="ACCENTS.outlined" @click="stopPrep">{{ prepStopLabel() }}</BngButton></div>
+              <!-- (bug sweep 23) asked first, as Save and quit and Retire are -->
+              <div v-if="prepAsk" class="er-prstop">
+                <div>Stop? Stages not ready yet are left out of the rally.</div>
+                <div class="er-btns">
+                  <BngButton v-bng-ui-nav-focus="1" :accent="ACCENTS.main" @click="stopPrep">{{ prepStopLabel() }}</BngButton>
+                  <BngButton :accent="ACCENTS.outlined" @click="prepAsk = false">Cancel</BngButton>
+                </div>
+              </div>
+              <div v-else class="er-prstop"><BngButton :accent="ACCENTS.outlined" @click="prepAsk = true">{{ prepStopLabel() }}</BngButton></div>
             </template>
             <template v-else-if="c.phase === 'moving'">
               <h3>ON THE WAY TO {{ (c.at && c.at.label || "").toUpperCase() }}</h3>
@@ -392,6 +400,12 @@ function prepBar() {
 function prepPct(p) { const b = prepBar(); return b == null ? "Working" : `${b}%` }
 function prepDetail(p) {
   if (p.state === "failed") return "Not matched: held out if it has no line"
+  if (p.state === "wait" && p.ahead) {
+    // (D35) its download started ahead of its turn
+    let t = AUTO_WORDS.downloading
+    if (p.ahead.total) t += ` · ${p.ahead.done || 0} of ${p.ahead.total}`
+    return p.km ? `${p.km} km · ${t}` : t
+  }
   if (p.state !== "now") return p.km ? `${p.km} km` : ""
   const a = prepAuto()
   if (!a) return "Starting"
@@ -407,10 +421,14 @@ function prepDetail(p) {
 }
 // the stripes: working with no count moving to show for it
 function prepLive() { const a = prepAuto(); return !a || (a.phase !== "matching" && a.phase !== "asking") }
+// (bug sweep 23) Stop asked first (prepAsk)
+const prepAsk = ref(false)
+watch(() => c.value && c.value.phase, () => { prepAsk.value = false })
 // (1.7.2) Stop: no more auto recces. The prep ends as after the last one -- a stage with no line held out -- and the
 // rally goes on (main.lua autoRecceStop), so the card stays; with no stage left to drive the rally ended, so its page
 function stopPrep() {
   const id = c.value && c.value.id
+  prepAsk.value = false
   action("autoRecceStop", null, null, r => { if (r && r.rallyEnded) emit("view", "rally", id) })
 }
 function prepStopLabel() {
@@ -433,7 +451,7 @@ const dayHead = i => {
 
 <style lang="scss" scoped>
 /* (room at the bottom so the page scrolls clear of the big button in the corner) */
-.er-full { color: #f0f0f0; padding-bottom: 150px; }
+.er-full { color: var(--er-ink); padding-bottom: 260px; }   /* (overlap pass: room for the corner button and up to three warnings over it) */
 /* The main button at the lower right (#56, #57, #71; the mock-up's .cornerbtn): fixed above the prompt bar (56px),
    so a long time card scrolls under it, never takes it away. The game's button made big as Home's is: its margin
    and min-width through the hooks it reads, its own size rules beaten on specificity (.er-full first). */
@@ -441,12 +459,15 @@ const dayHead = i => {
   .er-warn { margin: 0; font-size: 17px; text-shadow: 0 1px 3px #000; } }
 .er-corner-row { flex-direction: row; align-items: flex-end; gap: 20px; }
 .er-full .er-huge { --bng-button-margin: 0; --bng-button-min-width: 520px; font-size: 30px; line-height: 36px; font-weight: 800; letter-spacing: 0.04em;
-  text-transform: uppercase; padding: 20px 56px; }
+  text-transform: uppercase; padding: 20px 56px; height: auto; max-width: 900px; }
+/* (the owner, 2026-12-02: the text ran out past the button) its two lines inside it: grown to fit, never wider than
+   900, a long stage name cut with an ellipsis */
 .er-full .er-huge-2 { --bng-button-min-width: 420px; }
-.er-hb { display: flex; flex-direction: column; align-items: center;
-  small { font-size: 17px; line-height: 22px; font-weight: 500; text-transform: none; letter-spacing: 0; opacity: 0.85; margin-top: 2px; } }
-.er-sec { margin: 0 0 4px; font-size: 18px; letter-spacing: 0.16em; text-transform: uppercase; color: #f26b1d; font-weight: 700; }
-.er-kick { font-size: 17px; letter-spacing: 0.18em; text-transform: uppercase; color: #f26b1d; font-weight: 700; }
+.er-hb { display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: 100%;
+  > * { max-width: 100%; }
+  small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 17px; line-height: 22px; font-weight: 500; text-transform: none; letter-spacing: 0; opacity: 0.85; margin-top: 2px; } }
+.er-sec { margin: 0 0 4px; font-size: 18px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--er-orange); font-weight: 700; }
+.er-kick { font-size: 17px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--er-orange); font-weight: 700; }
 .er-fin { width: 900px; max-width: 100%; margin: 40px auto 0; padding: 48px; text-align: center;
   h2 { font-size: 60px; margin: 10px 0 0; text-transform: uppercase; line-height: 1.1; } }
 .er-fin-t { font: 700 56px "Overpass Mono", monospace; margin: 18px 0 6px; }
@@ -460,85 +481,85 @@ const dayHead = i => {
 .er-gap { gap: 20px; }
 h2 { margin: 0 0 6px; font-size: 30px; }
 h3 { margin: 0 0 10px; font-size: 20px; letter-spacing: 0.04em; }
-.er-muted { color: #b8bcc6; }
+.er-muted { color: var(--er-muted); }
 .er-small { font-size: 15px; margin-top: 8px; line-height: 1.5; }
-.er-lbl { margin: 18px 0 6px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; color: #b8bcc6; }
+.er-lbl { margin: 18px 0 6px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--er-muted); }
 .er-pickcar { margin-top: 8px; cursor: pointer; }
-.er-box { display: flex; justify-content: space-between; padding: 10px 14px; border: 1px solid #555; border-radius: 0.25rem; background: rgba(255, 255, 255, 0.04); font-size: 18px; }
+.er-box { display: flex; justify-content: space-between; padding: 10px 14px; border: 1px solid var(--er-faint); border-radius: 0.25rem; background: rgba(255, 255, 255, 0.04); font-size: 18px; }
 .er-seg { display: flex; gap: 4px; background: rgba(0, 0, 0, 0.45); border-radius: 0.25rem; padding: 4px;
-  span { flex: 1; text-align: center; padding: 8px 14px; border-radius: 3px; font-size: 18px; font-weight: 600; color: #b8bcc6; cursor: pointer; }
-  span.on { background: #c75b1e; color: #fff; }
-  span:focus { outline: 2px solid #f26b1d; outline-offset: 2px; } }
+  span { flex: 1; text-align: center; padding: 8px 14px; border-radius: 3px; font-size: 18px; font-weight: 600; color: var(--er-muted); cursor: pointer; }
+  span.on { background: var(--er-orange-500); color: var(--er-ink); }
+  span:focus { outline: 2px solid var(--er-orange); outline-offset: 2px; } }
 .er-wrap { flex-wrap: wrap; span { flex: 0 0 auto; } }
 .er-foot { margin-top: 24px; }
 .er-btns { display: flex; gap: 12px; margin-top: 14px; }
-.er-warn { color: #ffd36b; margin-bottom: 8px; }
-.er-msg { margin-top: 12px; color: #ffd36b; }
+.er-warn { color: var(--er-flag-ink); margin-bottom: 8px; }
+.er-msg { margin-top: 12px; color: var(--er-flag-ink); }
 .er-mono { font-family: "Overpass Mono", monospace; }
 .er-r { text-align: right; }
 .er-clip { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.er-tc-head { display: flex; align-items: baseline; gap: 16px; .er-mode { margin-left: auto; color: #b8bcc6; } }
+.er-tc-head { display: flex; align-items: baseline; gap: 16px; .er-mode { margin-left: auto; color: var(--er-muted); } }
 .er-tc-rows { margin-top: 8px; }
-.er-day { margin: 14px 0 4px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.1em; color: #f26b1d; font-weight: 700; }
+.er-day { margin: 14px 0 4px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--er-orange); font-weight: 700; }
 .er-tr { display: grid; grid-template-columns: 110px minmax(0, 1fr) 120px 100px; gap: 10px; padding: 7px 10px; font-size: 18px; border-bottom: 1px solid rgba(255, 255, 255, 0.06); align-items: center;
-  &.next { background: #2a6df4; color: #fff; font-weight: 600; border-radius: 3px; }
+  &.next { background: var(--er-orange); color: var(--er-ink); font-weight: 600; border-radius: 3px; }
   &.svc { background: rgba(120, 50, 40, 0.35); }
-  &.here { outline: 2px solid #2a6df4; outline-offset: -2px; font-weight: 600; }
-  &.sr { color: #ffb38a; }
-  &.dim { color: #8a909a; } }
-.er-hd { color: #b8bcc6; font-size: 14px; grid-template-columns: 80px minmax(0, 1fr) 110px 70px 110px; }
-.er-sr { grid-template-columns: 80px minmax(0, 1fr) 110px 70px 110px; color: #ffb38a; }
+  &.here { outline: 2px solid var(--er-orange); outline-offset: -2px; font-weight: 600; }
+  &.sr { color: var(--er-orange-ink); }
+  &.dim { color: var(--er-dim); } }
+.er-hd { color: var(--er-muted); font-size: 14px; grid-template-columns: 80px minmax(0, 1fr) 110px 70px 110px; }
+.er-sr { grid-template-columns: 80px minmax(0, 1fr) 110px 70px 110px; color: var(--er-orange-ink); }
 .er-pr { display: grid; grid-template-columns: 70px minmax(0, 1fr) 110px; gap: 12px; align-items: center; padding: 10px 12px; margin-top: 6px; border-radius: 4px; font-size: 18px;
-  small { display: block; color: #8a909a; font-size: 14px; }
-  &.done { background: rgba(60, 207, 126, 0.08); .er-r { color: #3ccf7e; } }
+  small { display: block; color: var(--er-dim); font-size: 14px; }
+  &.done { background: rgba(76, 195, 138, 0.08); .er-r { color: var(--er-faster); } }
   &.now { background: rgba(242, 107, 29, 0.14); outline: 2px solid rgba(242, 107, 29, 0.6); }
-  &.wait { color: #8a909a; }
-  &.failed { background: rgba(255, 211, 107, 0.07); .er-r { color: #ffd36b; } } }
+  &.wait { color: var(--er-dim); }
+  &.failed { background: rgba(242, 179, 61, 0.07); .er-r { color: var(--er-flag-ink); } } }
 .er-pbar { grid-column: 1 / -1; height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.12); overflow: hidden;
-  i { display: block; height: 100%; background: #f26b1d; transition: width 0.6s ease; }
+  i { display: block; height: 100%; background: var(--er-orange); transition: width 0.6s ease; }
   /* (1.7.2) stripes while it works, so a count that sits still never reads as stuck */
   &.live { background: repeating-linear-gradient(-45deg, rgba(242, 107, 29, 0.28) 0 8px, rgba(242, 107, 29, 0.1) 8px 16px);
     background-size: 22.6px 100%; animation: er-prun 1s linear infinite; } }
 @keyframes er-prun { to { background-position: 22.6px 0; } }
 .er-prstop { margin-top: 14px; }
 /* (rally loop) the timed time card: the clock, Due / In / Road, the transit's due banner, the penalties */
-.er-clock { font: 700 22px "Overpass Mono", monospace; color: rgb(225, 123, 225); text-shadow: 0 0 10px rgba(225, 123, 225, 0.4); }
+.er-clock { font: 700 22px "Overpass Mono", monospace; color: var(--er-ink); text-shadow: 0 0 10px rgba(244, 241, 234, 0.4); }
 .er-t2 .er-tr { grid-template-columns: 96px minmax(0, 1fr) 112px 74px 130px 100px 84px; }
 /* (additions B) a road section's target where the due isn't known; the stop card's check-in */
-.er-tgt { font-size: 15px; color: #8a909a; white-space: nowrap; }
-.er-tr.next .er-tgt { color: #dfe6ff; }
-.er-ok { color: #3ccf7e; }
+.er-tgt { font-size: 15px; color: var(--er-dim); white-space: nowrap; }
+.er-tr.next .er-tgt { color: var(--er-ink-2); }
+.er-ok { color: var(--er-faster); }
 .er-cibox { margin-top: 10px; padding: 6px 16px 4px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); }
-.er-cikind { font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; color: #f26b1d; font-weight: 700; margin: 4px 0 6px;
-  span { color: #b8bcc6; letter-spacing: 0.04em; text-transform: none; font-weight: 500; margin-left: 8px; } }
+.er-cikind { font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--er-orange); font-weight: 700; margin: 4px 0 6px;
+  span { color: var(--er-muted); letter-spacing: 0.04em; text-transform: none; font-weight: 500; margin-left: 8px; } }
 .er-tcrow { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 9px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font-size: 18px;
-  span { color: #b8bcc6; white-space: nowrap; } b { font-family: "Overpass Mono", monospace; font-size: 22px; text-align: right; }
+  span { color: var(--er-muted); white-space: nowrap; } b { font-family: "Overpass Mono", monospace; font-size: 22px; text-align: right; }
   &:last-child { border-bottom: 0; } }
 .er-cinext { margin-top: 14px; font-size: 18px; }
-.er-thd { color: #b8bcc6; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; border-bottom-color: rgba(255, 255, 255, 0.14); padding-top: 4px; padding-bottom: 4px; }
-.er-nm small { display: block; font-size: 14px; font-weight: 600; color: #8a909a; }
-.er-dimc { color: #8a909a; }
-.er-late { color: #ffd36b; }
-.er-tr.next .er-late, .er-tr.next .er-dimc, .er-tr.next .er-nm small { color: #fff; }
-.er-tsum { display: flex; gap: 28px; margin-top: 12px; padding: 0 10px; font-size: 16px; color: #b8bcc6;
-  b { font-family: "Overpass Mono", monospace; color: #fff; font-weight: 700; } b.er-late { color: #ffd36b; } }
-.er-banner { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 12px 16px; border-radius: 6px; background: rgba(42, 109, 244, 0.18);
-  box-shadow: inset 4px 0 0 #2a6df4; font-size: 21px; font-weight: 600;
-  .er-mono { font-weight: 700; } i { font-style: normal; color: #6f7480; }
-  &.late { background: rgba(229, 83, 61, 0.16); box-shadow: inset 4px 0 0 #e5533d; color: #ff8a78; } }
-.er-when { display: flex; align-items: center; gap: 14px; margin-top: 18px; padding: 14px 18px; border-radius: 6px; background: rgba(40, 50, 90, 0.45); box-shadow: inset 4px 0 0 #7c8cff; font-size: 21px; font-weight: 600; }
+.er-thd { color: var(--er-muted); font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; border-bottom-color: rgba(255, 255, 255, 0.14); padding-top: 4px; padding-bottom: 4px; }
+.er-nm small { display: block; font-size: 14px; font-weight: 600; color: var(--er-dim); }
+.er-dimc { color: var(--er-dim); }
+.er-late { color: var(--er-flag-ink); }
+.er-tr.next .er-late, .er-tr.next .er-dimc, .er-tr.next .er-nm small { color: var(--er-ink); }
+.er-tsum { display: flex; gap: 28px; margin-top: 12px; padding: 0 10px; font-size: 16px; color: var(--er-muted);
+  b { font-family: "Overpass Mono", monospace; color: var(--er-ink); font-weight: 700; } b.er-late { color: var(--er-flag-ink); } }
+.er-banner { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 12px 16px; border-radius: 6px; background: rgba(242, 107, 29, 0.18);
+  box-shadow: inset 4px 0 0 var(--er-orange); font-size: 21px; font-weight: 600;
+  .er-mono { font-weight: 700; } i { font-style: normal; color: var(--er-dim); }
+  &.late { background: rgba(240, 84, 74, 0.16); box-shadow: inset 4px 0 0 var(--er-slower); color: var(--er-slower-ink); } }
+.er-when { display: flex; align-items: center; gap: 14px; margin-top: 18px; padding: 14px 18px; border-radius: 6px; background: rgba(40, 50, 90, 0.45); box-shadow: inset 4px 0 0 var(--er-orange-ink); font-size: 21px; font-weight: 600; }
 .er-sky { width: 26px; height: 26px; border-radius: 50%; flex: none;
-  &.night { box-shadow: inset -8px -3px 0 0 #e8e4c8; transform: rotate(-20deg); }
-  &.dusk, &.dawn { background: linear-gradient(180deg, #ffb46b 50%, transparent 50%); }
-  &.day { background: #ffd36b; } }
+  &.night { box-shadow: inset -8px -3px 0 0 var(--er-ink-2); transform: rotate(-20deg); }
+  &.dusk, &.dawn { background: linear-gradient(180deg, var(--er-orange-ink) 50%, transparent 50%); }
+  &.day { background: var(--er-flag-ink); } }
 .er-corner .er-nofork { max-width: 620px; text-align: right; line-height: 1.45; }
 /* (plan E) a stage's weather beside its name, and the transit banner's line for the next stage */
 .er-sn { display: flex; align-items: center; gap: 14px; min-width: 0; }
-.er-wx { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 15px; font-weight: 500; color: #b8bcc6; white-space: nowrap;
+.er-wx { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 15px; font-weight: 500; color: var(--er-muted); white-space: nowrap;
   svg { width: 19px; height: 19px; flex: none; }
-  &.done { color: #8a909a; } }
-.er-tr.next .er-wx { color: #fff; }
-.er-bwx { display: flex; align-items: center; gap: 8px; flex-basis: 100%; font-weight: 500; color: #dfe6ff;
+  &.done { color: var(--er-dim); } }
+.er-tr.next .er-wx { color: var(--er-ink); }
+.er-bwx { display: flex; align-items: center; gap: 8px; flex-basis: 100%; font-weight: 500; color: var(--er-ink-2);
   svg { width: 22px; height: 22px; flex: none; } }
 .er-row2 { display: flex; justify-content: space-between; padding: 5px 0; font-size: 18px; }
 </style>

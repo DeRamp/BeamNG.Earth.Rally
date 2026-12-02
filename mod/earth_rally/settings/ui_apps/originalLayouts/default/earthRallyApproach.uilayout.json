@@ -1,0 +1,212 @@
+{
+  "apps": [
+    {
+      "appName": "forcedInduction",
+      "placement": {
+        "bottom": "285px",
+        "height": "150px",
+        "left": "",
+        "position": "absolute",
+        "right": "0px",
+        "top": "",
+        "width": "150px"
+      },
+      "settings": {
+        "noCockpit": true
+      }
+    },
+    {
+      "appName": "simplePowertrainControl",
+      "placement": {
+        "bottom": "0px",
+        "height": "170px",
+        "position": "absolute",
+        "right": "260px",
+        "width": "230px"
+      }
+    },
+    {
+      "appName": "damageApp",
+      "placement": {
+        "bottom": "444px",
+        "height": "280px",
+        "left": "5px",
+        "position": "absolute",
+        "right": "",
+        "top": "",
+        "width": "158px"
+      },
+      "appVersion": 2
+    },
+    {
+      "appName": "navigation",
+      "appVersion": 5,
+      "placement": {
+        "bottom": "90px",
+        "height": "350px",
+        "left": "5px",
+        "width": "300px"
+      }
+    },
+    {
+      "appName": "tacho2",
+      "appVersion": 1,
+      "placement": {
+        "bottom": "5px",
+        "height": "300px",
+        "right": "5px",
+        "width": "300px"
+      },
+      "settings": {
+        "noCockpit": true
+      }
+    },
+    {
+      "appName": "inputHints",
+      "appVersion": 8,
+      "placement": {
+        "bottom": "",
+        "height": "600px",
+        "left": "",
+        "position": "absolute",
+        "right": "0px",
+        "top": "0px",
+        "width": "450px"
+      }
+    },
+    {
+      "appName": "topLeftApps",
+      "appVersion": 2,
+      "placement": {
+        "bottom": "",
+        "height": "501px",
+        "left": "1467px",
+        "position": "absolute",
+        "right": "",
+        "top": "42px",
+        "width": "380px"
+      }
+    },
+    {
+      "appName": "topCenterApps",
+      "appVersion": 1,
+      "placement": {
+        "bottom": "",
+        "height": "350px",
+        "left": 0,
+        "margin": "auto",
+        "position": "absolute",
+        "right": 0,
+        "top": "100px",
+        "width": "610px"
+      }
+    },
+    {
+      "appName": "dragRace",
+      "appVersion": 2,
+      "placement": {
+        "height": "800px",
+        "right": "0px",
+        "top": "30px",
+        "width": "260px"
+      }
+    },
+    {
+      "appName": "beamngEarthCredits",
+      "appVersion": 2,
+      "placement": {
+        "bottom": "0px",
+        "left": "0px",
+        "position": "absolute",
+        "width": "560px",
+        "height": "64px"
+      }
+    },
+    {
+      "appName": "rallyVisualPacenotes",
+      "appVersion": 1,
+      "placement": {
+        "bottom": "",
+        "height": "20%",
+        "left": "0px",
+        "margin": "auto",
+        "position": "absolute",
+        "right": "0px",
+        "top": "17.5%",
+        "width": "75%"
+      }
+    },
+    {
+      "appName": "rallyCountdown",
+      "placement": {
+        "bottom": "",
+        "height": "300px",
+        "left": 0,
+        "margin": "auto",
+        "position": "absolute",
+        "right": 0,
+        "top": "92px",
+        "width": "450px"
+      }
+    },
+    {
+      "appName": "rallyStageTiming",
+      "placement": {
+        "bottom": "",
+        "height": "427px",
+        "left": "0px",
+        "position": "absolute",
+        "right": "",
+        "top": "0px",
+        "width": "288px"
+      }
+    },
+    {
+      "appName": "rallyStageProgress",
+      "placement": {
+        "bottom": "",
+        "height": "114px",
+        "left": "288px",
+        "position": "absolute",
+        "right": "",
+        "top": "0px",
+        "width": "780px"
+      }
+    },
+    {
+      "appName": "earthRallyResults",
+      "placement": {
+        "bottom": "",
+        "height": "800px",
+        "left": 0,
+        "margin": "auto",
+        "position": "absolute",
+        "right": 0,
+        "top": "120px",
+        "width": "900px"
+      }
+    },
+    {
+      "appName": "earthRallyHud",
+      "placement": {
+        "bottom": "",
+        "height": "100%",
+        "left": "0px",
+        "position": "absolute",
+        "right": "",
+        "top": "0px",
+        "width": "100%"
+      }
+    }
+  ],
+  "removedApps": {
+    "utilityApps": 1,
+    "gameplayApps": 1,
+    "secondaryApps": 1,
+    "messagesTasksApps": 2
+  },
+  "title": "Earth Rally approach",
+  "type": "earthRallyApproach",
+  "version": 1,
+  "description": "Earth Rally's stage layout with the mini map: the drive in to a stage, until the time control (or the start line on a stage with none)"
+}

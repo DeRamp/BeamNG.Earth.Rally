@@ -15,3 +15,5 @@ dist/
 .claude/settings.local.json
 # tools/pacenote_check results: positions on organisers' routes
 out/
+# Cloudflare wrangler: its local state and cache
+.wrangler/

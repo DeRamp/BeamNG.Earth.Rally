@@ -228,6 +228,11 @@ T.check(has(k4.warnings, 'no line of column names') and has(k4.warnings, "Can't 
 local _, ke5 = scanBlocks('Stage: Kilo Hill\n  Length: 8.2 km\nTown: Fernvale\nLate: 10\n')
 T.check(ke5.place == 'Fernvale' and ke5.rules and ke5.rules.lateSPerMin == 10 and ke5.itinerary[2].km == 8.2,
   'a setting after a stage block ends it')
+-- (ui revamp) a stage block's Surface: on every pass of the stage; a word that is no surface, said
+local k5s, ke5s = scanBlocks('Stage: Meaford Mills\n  Surface: gravel, tarmac 0-1.2 km\nStage: Kilo Hill\n  Surface: fast\n')
+T.check(ke5s.itinerary[1].surface == 'gravel, tarmac 0-1.2 km' and ke5s.itinerary[3].surface == 'gravel, tarmac 0-1.2 km',
+  'Surface: on every pass of its stage')
+T.check(has(k5s.warnings, '"fast" is not a surface') and ke5s.itinerary[2].surface == nil, 'not a surface: said, not kept')
 -- results.csv and weather.csv beside it still work, and the file's own win, said
 local k6, ke6, kb6 = scanBlocks('Stage: Kilo Hill\n  Weather: snow\n  Results:\n    Driver  Time\n    Ann  5:00\n', {
   ['results.csv'] = 'SS,Driver,Time\nSS1,Ann,6:00\nSS2,Bob,5:30\n',

@@ -39,16 +39,6 @@
       "appVersion": 2
     },
     {
-      "appName": "navigation",
-      "appVersion": 5,
-      "placement": {
-        "bottom": "90px",
-        "height": "350px",
-        "left": "5px",
-        "width": "300px"
-      }
-    },
-    {
       "appName": "tacho2",
       "appVersion": 1,
       "placement": {
@@ -207,6 +197,6 @@
   },
   "title": "Earth Rally stage",
   "type": "earthRallyStage",
-  "version": 5,
+  "version": 6,
   "description": "BeamNG.Earth with the game's rally apps (countdown, stage time, progress) and Earth Rally's HUD (during a stage)"
 }

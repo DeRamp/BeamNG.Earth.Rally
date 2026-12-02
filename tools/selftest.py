@@ -2,12 +2,10 @@
 """Earth Rally's automated in-game test: a real stage on BeamNG.Earth, with the mod checking itself as it goes
 (mod .../earthRally/selftest.lua).
 
-UNSTABLE -- do not gate a release on this. It cannot check the co-driver: the game decides whether to call a
-pacenote from the car's rigid-body velocity, and this walks the car along the line rather than driving it, so that
-one check fails and the whole run exits 1 every time. The other 22 checks are sound and the report is worth reading,
-but a red result here means "the co-driver check is still missing", not "something broke". Until that is fixed
-(1.5.0, with the co-driver work), the real check on a release is driving it yourself and writing what you find into
-docs/notes-<next version>.md.
+It cannot check the co-driver: the game decides whether to call a pacenote from the car's rigid-body velocity, and
+this walks the car along the line rather than driving it, so "pacenotes called" never passes here. That check is
+printed as skipped and left out of the verdict and the exit code; every other check counts. The real check on a
+release is still driving it yourself and writing what you find into docs/notes-<next version>.md.
 
     python tools/selftest.py --check-install          only check the installed mod against this repository (read-only:
                                                       the files, the version, the stage layout's apps); safe while the
@@ -256,14 +254,35 @@ def find_report(user_dir, token):
     return None
 
 
+# Checks this script cannot make offline: skipped, not failed, when they do not pass (the module docstring says why).
+OFFLINE_SKIP = {'pacenotes called': 'cannot check offline'}
+
+
+def verdict(rep):
+    """(ok, passed, failed, skipped) over the report's checks, the OFFLINE_SKIP ones that did not pass left out."""
+    passed = failed = skipped = 0
+    for c in rep.get('checks', []):
+        if c.get('ok'):
+            passed += 1
+        elif c.get('name') in OFFLINE_SKIP:
+            skipped += 1
+        else:
+            failed += 1
+    return failed == 0 and not rep.get('abortReason') and passed > 0, passed, failed, skipped
+
+
 def print_report(rep, path=None):
+    ok, passed, failed, skipped = verdict(rep)
     print()
     print(f"Earth Rally {rep.get('version')} self-test, {rep.get('event')} / {rep.get('stage')}: "
-          f"{'PASS' if rep.get('ok') else 'FAIL'} ({rep.get('passed')} passed, {rep.get('failed')} failed, "
+          f"{'PASS' if ok else 'FAIL'} ({passed} passed, {failed} failed, {skipped} skipped, "
           f"{rep.get('elapsedS')} s)")
     if rep.get('abortReason'):
         print('  stopped: ' + str(rep['abortReason']))
     for c in rep.get('checks', []):
+        if not c.get('ok') and c.get('name') in OFFLINE_SKIP:
+            print(f"  skip {c.get('name')} (skipped: {OFFLINE_SKIP[c['name']]})")
+            continue
         print(f"  {'ok  ' if c.get('ok') else 'FAIL'} {c.get('name')}" + (f" ({c['detail']})" if c.get('detail') else ''))
     if rep.get('timings'):
         print('  phases (s): ' + ', '.join(f'{k} {v}' for k, v in rep['timings'].items()))
@@ -300,13 +319,7 @@ class LogTail:
         return data[:cut].decode('utf-8', 'replace').splitlines()
 
 
-UNSTABLE_NOTE = (
-    'NOTE: the self-test is UNSTABLE. It cannot check the co-driver yet (1.5.0), so it exits 1 on every run.\n'
-    '      Read the checks below; do not take the exit code as a verdict on the build.')
-
-
 def run(args):
-    print(UNSTABLE_NOTE)
     user = Path(args.user_dir)
     exes = running_exes()
     if exes:
@@ -383,8 +396,7 @@ def run(args):
         return 1
     path, rep = found
     print_report(rep, path)
-    print(UNSTABLE_NOTE)
-    return 0 if rep.get('ok') else 1
+    return 0 if verdict(rep)[0] else 1
 
 
 def main(argv=None):

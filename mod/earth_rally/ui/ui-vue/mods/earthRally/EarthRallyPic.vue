@@ -34,22 +34,22 @@ const plateShown = computed(() => !props.bare && (!props.contain || !props.url |
 <style lang="scss" scoped>
 .er-pic { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
 .er-plate-bg {
-  background-color: #1b2530;
+  background-color: var(--er-panel-2);
   background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0 2px, transparent 2px 22px),
-    radial-gradient(ellipse at 30% 20%, rgba(242, 107, 29, 0.28), transparent 60%), linear-gradient(160deg, #26323d, #12171d);
+    radial-gradient(ellipse at 30% 20%, rgba(242, 107, 29, 0.28), transparent 60%), linear-gradient(160deg, var(--er-panel-2), var(--er-panel));
   &.blue {
     background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.035) 0 2px, transparent 2px 22px),
-      radial-gradient(ellipse at 30% 20%, rgba(31, 143, 255, 0.3), transparent 60%), linear-gradient(160deg, #22303f, #10161c);
+      radial-gradient(ellipse at 30% 20%, rgba(242, 107, 29, 0.3), transparent 60%), linear-gradient(160deg, var(--er-panel-2), var(--er-panel));
   }
 }
 .er-plate {
   position: relative; padding: 26px 34px 20px; min-width: 62%; max-width: 86%; text-align: center;
-  border: 5px solid #f0f0f0; border-radius: 120px 120px 14px 14px / 70px 70px 14px 14px;
+  border: 5px solid var(--er-ink); border-radius: 120px 120px 14px 14px / 70px 70px 14px 14px;
   background: rgba(0, 0, 0, 0.35); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
-  .er-pk { font-size: 14px; font-weight: 700; letter-spacing: 0.3em; color: #f26b1d; }
+  .er-pk { font-size: 14px; font-weight: 700; letter-spacing: 0.3em; color: var(--er-orange); }
   .er-pn { font-size: 30px; font-weight: 800; line-height: 1.1; text-transform: uppercase; letter-spacing: 0.02em; margin-top: 4px;
     overflow-wrap: anywhere; }
-  &.blue .er-pk { color: #6fb6ff; }
+  &.blue .er-pk { color: var(--er-orange-ink); }
 }
 .small .er-plate {
   min-width: 0; padding: 8px 10px; border-width: 3px; border-radius: 40px 40px 6px 6px / 24px 24px 6px 6px;

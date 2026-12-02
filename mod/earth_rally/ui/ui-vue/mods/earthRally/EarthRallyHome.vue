@@ -30,7 +30,7 @@
         </div>
         <div v-if="r.kind === 'stage'" class="er-hprog">{{ r.best ? `Best ${time(r.best)}` : "Not driven yet" }}</div>
         <div v-else class="er-hprog">{{ r.driven }} of {{ r.stages }} stages driven<div class="er-bar"><i :style="{ width: pct(r.driven, r.stages) }"></i></div></div>
-        <div class="er-hfoot"><BngButton :accent="ACCENTS.secondary" @click.stop="open(r)">{{ r.kind === "stage" ? "Open stage" : "Open rally" }}</BngButton></div>
+        <div class="er-hfoot"><BngButton :accent="ACCENTS.outlined" @click.stop="open(r)">{{ r.kind === "stage" ? "Open stage" : "Open rally" }}</BngButton></div>
       </div>
     </div>
     <div v-if="!seasons.length && !rallies.length" class="er-muted er-empty">No rallies yet.</div>
@@ -51,7 +51,7 @@
         </template>
       </div>
       <div class="er-btns">
-        <BngButton :accent="ACCENTS.secondary" @click="emit('action', 'openFolder')">Open folder</BngButton>
+        <BngButton :accent="ACCENTS.outlined" @click="emit('action', 'openFolder')">Open folder</BngButton>
         <BngButton :accent="ACCENTS.outlined" @click="emit('action', 'rescan')">Re-scan</BngButton>
       </div>
     </div>
@@ -97,28 +97,28 @@ function open(r) {
 .er-mosaic { display: grid; grid-auto-rows: 1fr; gap: 3px; height: 300px; flex-shrink: 0; background: #000; }
 .er-body { padding: 20px 26px 0; min-width: 0; }
 .er-kind { font-size: 13px; font-weight: 700; letter-spacing: 0.14em; color: var(--er-orange); text-transform: uppercase;
-  &.blue { color: #6fb6ff; } }
+  &.blue { color: var(--er-orange-ink); } }
 .er-hname { font-size: 32px; font-weight: 700; line-height: 1.15; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .er-hline { font-size: 18px; color: var(--er-muted); margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .er-hprog { padding: 16px 26px 0; font-size: 16px; color: var(--er-muted); }
-.er-bar { height: 8px; border-radius: 4px; background: #2a2e38; overflow: hidden; margin-top: 8px; i { display: block; height: 100%; background: var(--er-blue); } }
+.er-bar { height: 8px; border-radius: 4px; background: var(--er-panel-2); overflow: hidden; margin-top: 8px; i { display: block; height: 100%; background: var(--er-orange); } }
 .er-hfoot { margin-top: auto; padding: 20px 26px 22px; display: flex; align-items: center; gap: 16px; }
 .er-you { margin-left: auto; text-align: right;
   .er-v { font-family: "Overpass Mono", monospace; font-size: 26px; font-weight: 700; }
   .er-l { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--er-muted); } }
 .er-empty { margin-top: 8px; font-size: 18px; }
-.er-add { margin-top: 28px; display: flex; align-items: flex-start; gap: 22px; padding: 16px 26px; border: 2px dashed #4a505c; border-radius: 0.5rem; background: rgba(0, 0, 0, 0.3);
+.er-add { margin-top: 28px; display: flex; align-items: flex-start; gap: 22px; padding: 16px 26px; border: 2px dashed var(--er-faint); border-radius: 0.5rem; background: rgba(0, 0, 0, 0.3);
   .er-t { font-size: 20px; font-weight: 700; white-space: nowrap; }
   .er-d { color: var(--er-muted); font-size: 16px; line-height: 1.45; min-width: 0; }
   .er-btns { margin-left: auto; display: flex; gap: 12px; flex-shrink: 0; }
 }
 .er-path { font-family: "Overpass Mono", monospace; font-size: 13px; margin: 6px 0; word-break: break-all; }
 .er-report-h { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; margin-top: 6px; }
-.er-ok { color: #6fd39a; }
-.er-warn { color: #ffd36b; }
-.er-bad { color: #ff7a66; }
+.er-ok { color: var(--er-faster-ink); }
+.er-warn { color: var(--er-flag-ink); }
+.er-bad { color: var(--er-slower-ink); }
 .er-iline { display: flex; align-items: baseline; gap: 10px; padding: 3px 6px; border-radius: 3px; outline: none;
   &[tabindex="0"] { cursor: pointer; }
   &:focus { box-shadow: 0 0 0 3px var(--er-orange); } }
-.er-go { margin-left: auto; font-size: 14px; color: #ddd; border: 1px solid #6f7480; border-radius: 4px; padding: 1px 10px; flex-shrink: 0; }
+.er-go { margin-left: auto; font-size: 14px; color: var(--er-ink-2); border: 1px solid var(--er-dim); border-radius: 4px; padding: 1px 10px; flex-shrink: 0; }
 </style>
