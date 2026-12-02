@@ -693,8 +693,13 @@ do
   T.check(tcBoards == 2, 'a time control board on each side of the road (' .. tcBoards .. ')')
   local releasedAt, heldAll = nil, true
   lines = {}
+  local putStep = 0       -- (Cathedral, 2026-12-02: a rewind puts the car somewhere in an instant -- not a jump start)
   for _ = 1, 1200 do
     inputs = {}
+    if runner.state() == 'waitStart' and putStep < 3 then
+      putStep = putStep + 1
+      if putStep == 2 then car.lat, car.lon = car.lat + 0.0001, car.lon end         -- (~11 m, in one frame)
+    end
     frames(1)
     if runner.state() == 'waitStart' and frozen ~= true then heldAll = false end
     for _, c in ipairs(inputs) do if c:find('earthRally_ctl("zone"', 1, true) then heldAll = false end end
@@ -707,6 +712,7 @@ do
   T.check(runner.state() == 'running', 'GO at the start minute (with controls)')
   T.check(math.abs(runner.clock() - r2.startAt) < 0.2, 'the stage clock from the minute itself')
   T.check(has(lines, 'countdown5') and has(lines, 'countdowngo') and not r2.jumpStart, 'counted down, no jump start')
+  T.check(putStep == 3, 'the car put 11 m away on the line, in one frame (a rewind): still no jump start')
   local order = table.concat(lines, ' ')
   T.check(order:find('warningSeconds30 precountdown') ~= nil, '"30 seconds", then good luck (' .. order .. ')')
   T.check(order:find('warningSeconds10') ~= nil and order:find('countdowngo') ~= nil, '"10 seconds" ... go')

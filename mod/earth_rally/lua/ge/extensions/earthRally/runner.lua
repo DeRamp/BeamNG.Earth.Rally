@@ -50,6 +50,7 @@ M.ANCHOR_WAIT_S = 25
 M.COUNTDOWN_S = 5
 M.JUMP_START_M = 1.5
 M.JUMP_START_PENALTY_S = 10
+M.PUT_STEP_M = 3              -- moved further than this in one frame on the line: put there (a rewind, a reset), not driven
 M.LINE_BEFORE_START_M = 30     -- of the recce kept before the start line
 M.CAR_BEHIND_LINE_M = 4
 M.Z_BELOW_POSE_M = 0.5         -- the road under the car's reference point
@@ -2035,6 +2036,14 @@ local function stepWaitStart(dt)
   -- held on the line until GO (the freeze, launch control on), so the player can rev without moving; moving off
   -- before GO (a held car that was not, e.g. a switched car) is still a jump start (the stage clock runs from the start)
   run.staged = run.staged or p
+  -- (a rewind or a reset moves the car in an instant: it waits from where it was put, no jump start for it -- only a
+  -- car that drives off is one)
+  if p and run.stagedLast and geo.dist2d(p, run.stagedLast) > M.PUT_STEP_M then
+    log('I', logTag, string.format('on the line: the car put %.1f m away (a rewind or a reset): waiting from there',
+      geo.dist2d(p, run.stagedLast)))
+    run.staged = p
+  end
+  run.stagedLast = p or run.stagedLast
   if p and run.staged and not run.jumpStart and geo.dist2d(p, run.staged) > M.JUMP_START_M then
     run.jumpStart = true
     run.jumpStartAt = M.clock()
