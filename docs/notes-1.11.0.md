@@ -51,6 +51,9 @@ out to the main menu instead of just opening the main menu."
 **Now.** Esc (and a pad's Start) is the game's own pause menu. Our menu is reached by Ctrl+Alt+K, the pause menu's
 Earth Rally tab, or a pad's View during a full rally.
 
+**Built 2026-12-02** as planned, plus: a pause menu reached from our own page is never sent back (Escape there may
+be the game's toggle: no trap), and Main menu with a run under way asks once (a rally saved; a stage run ends).
+
 **Plan.** While a stage, transit or rally of ours is under way, the game's pause menu opening (seen in
 `main.onUiChangedState`, as the menu already watches the UI state) is sent on to our menu instead, on the page the
 run belongs to (the time card in a rally, the stage page otherwise). Our menu gets two quiet buttons at the top:
