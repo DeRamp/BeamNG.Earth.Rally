@@ -636,6 +636,10 @@ M.BLIND_EVENT_M = 100    -- one blind crest per this far
 M.BLIND_JOIN_M = 20      -- points that hide the road this close together are one crest (it moves over a long top)
 M.HILL_GRADE = 0.08      -- "up" / "down": at least this steep ...
 M.HILL_M = 100           -- ... for at least this far
+-- A stepped descent (or climb): two hills the same way with a flatter step between them under HILL_JOIN_M, the road
+-- still going their way across it, are one hill, so one "down" (CHANGELOG 1.3.x known issue: "down" called several
+-- times close together).
+M.HILL_JOIN_M = 150
 -- A crest that is the top of a downhill from flat road is "down", not a crest (the user's third drive, 2026-11-14):
 -- the road before it within FLAT_GRADE either way over FLAT_M, the road after it falling DOWN_FROM_FLAT_GRADE on
 -- average over HILL_M. Not a big crest (hidden from under SIGHT_BIG_S): that one is a crest to be warned of.
@@ -890,7 +894,15 @@ function M.heights(pts, step, v)
       local sign = g > 0 and 1 or -1
       local j = i
       while j + 1 <= n and grade[j + 1] * sign >= M.HILL_GRADE do j = j + 1 end
-      if j - i >= need then hills[#hills + 1] = { i0 = i, i1 = j, kind = sign > 0 and 'up' or 'down' } end
+      if j - i >= need then
+        local kind = sign > 0 and 'up' or 'down'
+        local h = hills[#hills]
+        if h and h.kind == kind and (i - h.i1) * step <= M.HILL_JOIN_M and (z[i] - z[h.i1]) * sign >= 0 then
+          h.i1 = j
+        else
+          hills[#hills + 1] = { i0 = i, i1 = j, kind = kind }
+        end
+      end
       i = j + 1
     else
       i = i + 1

@@ -4,8 +4,8 @@
 
 1. Open a stage and press **Auto recce**.
 2. It takes you to the start, then along the stage a stretch at a time to read the roads, and brings you back.
-3. The stage turns **Ready**, with its corners, climb and drop. Where the map has no road, it says a recce
-   would be better.
+3. The stage turns **Ready**, with its corners, climb and drop. Where the map has no road, it shows **Missing
+   road segments**: no notes there until you drive a recce.
 
 ![Auto recce running](https://raw.githubusercontent.com/wiki/DeRamp/BeamNG.Earth.Rally/images/auto-recce-running.jpg)
 

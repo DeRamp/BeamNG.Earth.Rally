@@ -4,7 +4,7 @@ in to make their own stages, rallies and seasons (docs/making-rally-packs.md). R
 zip is the same bytes for the same files (fixed dates, sorted), so git only sees a real change.
 
     python tools/make_templates.py            (write the zip)
-    python tools/make_templates.py --check    (exit 1 when the zip is not the folder's)
+    python tools/make_templates.py --check    (exit 1 when the zip's files are not the folder's)
 """
 import io
 import os
@@ -37,10 +37,17 @@ def build():
     return buf.getvalue()
 
 
+def members(data):
+    """The zip's file names and their uncompressed contents: what --check compares, as the compressed bytes depend on
+    the zlib version that wrote them."""
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return [(i.filename, z.read(i)) for i in z.infolist()]
+
+
 def main():
     data = build()
     if "--check" in sys.argv:
-        same = os.path.isfile(ZIP) and open(ZIP, "rb").read() == data
+        same = os.path.isfile(ZIP) and members(open(ZIP, "rb").read()) == members(data)
         print("templates zip up to date" if same else "templates zip out of date: run tools/make_templates.py")
         return 0 if same else 1
     with open(ZIP, "wb") as f:

@@ -42,7 +42,7 @@
           </div>
           <div class="er-muted er-small">
             <template v-if="mode === 'realistic'">No restarts. Recovering ends your stage: Super Rally penalty, back in at the next service.</template>
-            <template v-else>Recover as often as you like and restart any stage.</template>
+            <template v-else>Recover as often as you like (+5 s on a stage, +60 s on a road section) and restart any stage.</template>
           </div>
           <template v-if="arr(s.cancelled).length">
             <div class="er-lbl">Cancelled stages</div>
@@ -160,7 +160,15 @@
               </div>
               <!-- (1.7.2) one Stop for all of them: the owner pressed Stop once a stage before. The stages left are held out,
                    as a Stop on each did; Save and quit stays the way to leave the rally -->
-              <div class="er-prstop"><BngButton :accent="ACCENTS.outlined" @click="stopPrep">{{ prepStopLabel() }}</BngButton></div>
+              <!-- (bug sweep 23) asked first, as Save and quit and Retire are -->
+              <div v-if="prepAsk" class="er-prstop">
+                <div>Stop? Stages not ready yet are left out of the rally.</div>
+                <div class="er-btns">
+                  <BngButton v-bng-ui-nav-focus="1" :accent="ACCENTS.main" @click="stopPrep">{{ prepStopLabel() }}</BngButton>
+                  <BngButton :accent="ACCENTS.outlined" @click="prepAsk = false">Cancel</BngButton>
+                </div>
+              </div>
+              <div v-else class="er-prstop"><BngButton :accent="ACCENTS.outlined" @click="prepAsk = true">{{ prepStopLabel() }}</BngButton></div>
             </template>
             <template v-else-if="c.phase === 'moving'">
               <h3>ON THE WAY TO {{ (c.at && c.at.label || "").toUpperCase() }}</h3>
@@ -392,6 +400,12 @@ function prepBar() {
 function prepPct(p) { const b = prepBar(); return b == null ? "Working" : `${b}%` }
 function prepDetail(p) {
   if (p.state === "failed") return "Not matched: held out if it has no line"
+  if (p.state === "wait" && p.ahead) {
+    // (D35) its download started ahead of its turn
+    let t = AUTO_WORDS.downloading
+    if (p.ahead.total) t += ` · ${p.ahead.done || 0} of ${p.ahead.total}`
+    return p.km ? `${p.km} km · ${t}` : t
+  }
   if (p.state !== "now") return p.km ? `${p.km} km` : ""
   const a = prepAuto()
   if (!a) return "Starting"
@@ -407,10 +421,14 @@ function prepDetail(p) {
 }
 // the stripes: working with no count moving to show for it
 function prepLive() { const a = prepAuto(); return !a || (a.phase !== "matching" && a.phase !== "asking") }
+// (bug sweep 23) Stop asked first (prepAsk)
+const prepAsk = ref(false)
+watch(() => c.value && c.value.phase, () => { prepAsk.value = false })
 // (1.7.2) Stop: no more auto recces. The prep ends as after the last one -- a stage with no line held out -- and the
 // rally goes on (main.lua autoRecceStop), so the card stays; with no stage left to drive the rally ended, so its page
 function stopPrep() {
   const id = c.value && c.value.id
+  prepAsk.value = false
   action("autoRecceStop", null, null, r => { if (r && r.rallyEnded) emit("view", "rally", id) })
 }
 function prepStopLabel() {

@@ -901,6 +901,21 @@ def part_b(c, app_dir, lupa, roads=True, label='with roads'):
 
 
 # --------------------------------------------------------------------------------------------------
+# A run that has not finished in this long is stuck (a download thread or the native kernel waiting on
+# something that never comes): it fails here instead of hanging for an hour. $E2E_TIMEOUT_S changes it.
+TIMEOUT_S = float(os.environ.get('E2E_TIMEOUT_S') or 300)
+
+
+def watchdog():
+    def bite():
+        print('\ntest_roadgraph_e2e: FAILED: still running after %d s, stopped (set E2E_TIMEOUT_S for longer)' % TIMEOUT_S,
+              flush=True)
+        os._exit(1)
+    t = threading.Timer(TIMEOUT_S, bite)
+    t.daemon = True
+    t.start()
+
+
 def main():
     app_dir = app_repo()
     if app_dir is None:
@@ -916,7 +931,14 @@ def main():
             print('test_roadgraph_e2e: this interpreter has no numpy and %s has no .venv: skipped' % app_dir)
             return 0
         env = dict(os.environ, BNGE_RG_E2E_CHILD='1', BNGE_REPO=str(app_dir))
-        return subprocess.run([str(vp), str(Path(__file__).resolve())], env=env).returncode
+        # (the child has its own watchdog; this is the backstop if that one never fires)
+        try:
+            return subprocess.run([str(vp), str(Path(__file__).resolve())], env=env,
+                                  timeout=TIMEOUT_S + 30).returncode
+        except subprocess.TimeoutExpired:
+            print('test_roadgraph_e2e: FAILED: the .venv run did not end in %d s, stopped' % (TIMEOUT_S + 30))
+            return 1
+    watchdog()
     lupa = lupa_runtime()
     if lupa is None:
         print('test_roadgraph_e2e: lupa (LuaJIT) is not installed for %s: skipped' % sys.executable)

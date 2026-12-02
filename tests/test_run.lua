@@ -379,11 +379,25 @@ T.check(not r.jumpStart, 'no jump start')
 local driven = 0
 for i = 11, #full, 25 do
   car.lat, car.lon = full[i][1], full[i][2]
+  local shiftNow = false
   if i > 1500 and not r.shiftDone then
+    r.preShift = { manager = manager, pos = manager.notebook.pacenotes.sorted[2].pacenoteWaypoints[1].pos,
+                   anchor = { lat = anchor.lat, lon = anchor.lon } }
     moveAnchor(car.lat, car.lon, 'rebase')
     r.shiftDone = true
+    shiftNow = true
   end
   frames(1, 1.0)
+  if shiftNow then
+    -- (#65) the co-driver's notes rebuilt in the new frame, picked up from the car, still on
+    local pre = r.preShift
+    local q = manager.notebook.pacenotes.sorted[2].pacenoteWaypoints[1].pos
+    local ox, oy = toGame(pre.anchor.lat, pre.anchor.lon)
+    T.check(manager ~= pre.manager and r.checks.notesRebuilt == 1 and manager.notesOn == true,
+      'a world shift mid-stage: the notes loaded again, still on (' .. tostring(r.checks.notesRebuilt) .. ')')
+    T.check(math.abs((q[1] - pre.pos[1]) - ox) < 0.5 and math.abs((q[2] - pre.pos[2]) - oy) < 0.5,
+      'and a note is where it was on the ground, in the new frame')
+  end
   driven = driven + 1
   if runner.state() ~= 'running' then break end
 end
@@ -981,6 +995,14 @@ do
   end
   T.check(countdown, 'the start clock fed its countdown while the car waits (its picture-in-picture view)')
   T.check(runner.state() == 'running', 'GO')
+  -- (J65) after GO: the launch fed at once, then every START_CLOCK_FEED_S (the clock counts on by itself), not each frame
+  hooks = {}
+  frames(1, 0.02)
+  local launched = hooks[1] and hooks[1].activeState == 'stageActive' and hooks[1].countdownData and
+    hooks[1].countdownData.state == 'launched'
+  frames(49, 0.02)       -- (1 s of 50 fps frames)
+  T.check(launched and #hooks >= 2 and #hooks <= 3, 'after GO the start clock fed its launch, then twice a second (' ..
+    #hooks .. ' feeds in 50 frames)')
   runner.abort(true)
   T.check(not loaded.gameplay_rallyStartClock, 'the start clock unloaded with the run')
   -- again, driving past the ATC to the start: missed, +60 s
@@ -1187,6 +1209,15 @@ do
     runner.current().checks.atcSetDown == 'driven there', 'driven to the ATC: left where it is')
   runner.abort(true)
 
+  -- (D36) the same spot, but where faceAtcFrom set the car down on a matched road point: ours, so set down
+  car.lat, car.lon = before[1], before[2]
+  runner._atcRoadPlaced({ stageId = ev7.stages[1].id, lat = car.lat, lon = car.lon })
+  runner.start(ev7, ev7.stages[1])
+  frames(80)
+  T.check(runner.current().state == 'toAtc' and runner.current().checks.atcSetDown ~= 'driven there'
+    and runner._atcRoadPlaced() == nil, 'D36: left on a matched ATC road point by the auto recce: set down before the board')
+  runner.abort(true)
+
   -- landed ON the ATC point (where the auto recce's teleport puts the car): set down 40 m before the board, never
   -- taken for "driven there" -- the other half of the auto recce landing at the ATC rather than the start
   car.lat, car.lon, car.speed = alat, alon, 0
@@ -1386,6 +1417,144 @@ do
   x, y = carXY()
   T.check(placed and how == 'road map' and math.abs(x) < 0.5 and math.abs(y - (sAlong - 4)) < 1.5,
     'Go to start, no stage line: on the road map\'s road (' .. tostring(how) .. ', ' .. string.format('%.1f, %.1f', x, y - sAlong) .. ')')
+  -- (bug sweep A6) parked on the road past the ATC, short of the start (kept, above): driving on to the line from there
+  -- is not a missed time control -- the car has gone by the board already
+  car.lat, car.lon, car.speed = toGeo(ax0, ay0 + 60)
+  car.speed = 0
+  runner.start(ev7, ev7.stages[1])
+  frames(80)
+  T.check(runner.current().checks.atcSetDown == 'driven there' and runner.current().pastAtc == true,
+    'A6: kept on the road past the ATC, known to be past it')
+  car.lat, car.lon = toGeo(sx, sy - 4)
+  car.speed = 8 frames(1) car.speed = 0 frames(25)
+  T.check(not runner.current().missedAtc and runner.current().checks.atc == 'kept past it'
+    and runner.current().startAt ~= nil,
+    'A6: on to the start line from past the ATC: no missed time control, a start time given (' ..
+    tostring(runner.current().checks.atc) .. ')')
+  runner.abort(true)
+  -- ...but parked SHORT of the board and driven on past it: missed, as before
+  car.lat, car.lon, car.speed = toGeo(ax0, ay0 - 60)
+  car.speed = 0
+  runner.start(ev7, ev7.stages[1])
+  frames(80)
+  T.check(runner.current().checks.atcSetDown == 'driven there' and not runner.current().pastAtc,
+    'A6: kept short of the ATC, not past it')
+  car.lat, car.lon = toGeo(sx, sy - 4)
+  car.speed = 8 frames(1) car.speed = 0 frames(25)
+  T.check(runner.current().missedAtc == true, 'A6: driven past the board from short of it: missed')
+  runner.abort(true)
+
+  -- (A13) the check-in armed on entering the zone: a car inside it when the run turns to the ATC must leave first
+  car.lat, car.lon, car.speed = toGeo(ax0, ay0 - 60)
+  car.speed = 0
+  runner.start(ev7, ev7.stages[1])
+  frames(80)
+  local r13 = runner.current()
+  r13.atcArmed = nil                                  -- (as on the first frame of the drive to the ATC ...)
+  car.lat, car.lon = toGeo(ax0 + 8, ay0 - 3)          -- (... with the car standing in the zone)
+  car.speed = 0
+  frames(30)
+  T.check(r13.atcTime == nil, 'A13: standing in the ATC zone from the start: not checked in')
+  car.lat, car.lon = toGeo(ax0, ay0 - 30)
+  frames(2)
+  car.lat, car.lon = toGeo(ax0 + 8, ay0 - 3)
+  car.speed = 8 frames(1) car.speed = 0 frames(5)
+  T.check(r13.atcTime ~= nil, 'A13: out of the zone and back: checked in')
+  runner.abort(true)
+
+  -- (A8) a stage that comes back across its own approach road: north from the start, round, and west across the
+  -- approach 100 m before an ATC 410 m before the start. A car parked on the approach there is on the line, far
+  -- into the stage -- but on the ATC's own road before its board: kept, not set down
+  do
+    local ox, oy = toGame(full[11][1], full[11][2], 0)
+    local loop, legs = {}, { { 0, 1, 300 }, { 1, 0, 200 }, { 0, -1, 810 }, { -1, 0, 400 } }
+    local x, y = ox, oy
+    local function addP() local la, lo = toGeo(x, y) loop[#loop + 1] = { la, lo, 100 } end
+    addP()
+    for _, g in ipairs(legs) do
+      for _ = 1, g[3] / 4 do x, y = x + g[1] * 4, y + g[2] * 4 addP() end
+    end
+    local map8 = {}
+    for i, q in ipairs(loop) do if i % 5 == 1 then map8[#map8 + 1] = { q[1], q[2] } end end
+    local la8, lo8 = toGeo(ox + 8, oy - 410)
+    local fl, fo = loop[#loop - 5][1], loop[#loop - 5][2]
+    local ev12 = { format = 1, id = 'test12', name = 'Test Rally 12', stages = { {
+      id = 'loop', name = 'Loop', lengthM = 1700, radiusM = 600, centre = event.stages[1].centre,
+      controls = { start = { lat = full[11][1], lon = full[11][2] }, ff = { lat = fl, lon = fo },
+        atc = { lat = la8, lon = lo8 } },
+      line = map8 } } }
+    files['/earthRally/events/test12.json'] = ev12
+    files['/earthRally/matched/test12__loop.json'] = { format = 1, points = loop }
+    T.check(runner.stageAtc(ev12.stages[1]) ~= nil, 'A8: an ATC the stage passes much later is still its ATC')
+    car.lat, car.lon = toGeo(ox, oy - 510)
+    car.speed = 0
+    local kept8 = { car.lat, car.lon }
+    runner.start(ev12, ev12.stages[1])
+    frames(80)
+    T.check(runner.current().state == 'toAtc' and runner.current().checks.atcSetDown == 'driven there'
+      and car.lat == kept8[1] and car.lon == kept8[2],
+      'A8: parked on a shared approach road before the ATC: kept (' .. tostring(runner.current().checks.atcSetDown) .. ')')
+    runner.abort(true)
+  end
+
+  -- (A10) an ATC the data puts 40 m after the start, on the line: left out, the stage runs from its start
+  do
+    local la10, lo10 = toGeo(sx + 2, sy + 40)
+    local ev13 = { format = 1, id = 'test13', name = 'Test Rally 13', stages = { {
+      id = 'after', name = 'After', lengthM = 3000, radiusM = 1200, centre = event.stages[1].centre,
+      controls = { start = event.stages[1].controls.start, ff = event.stages[1].controls.ff, atc = { lat = la10, lon = lo10 } },
+      line = event.stages[1].line } } }
+    files['/earthRally/events/test13.json'] = ev13
+    files['/earthRally/matched/test13__after.json'] = { format = 1, points = recFrom }
+    T.check(runner.stageAtc(ev13.stages[1]) == nil and select(3, runner.arrivalPoint(ev13.stages[1])) == 'start',
+      'A10: an ATC after the start: not used, the stage arrived at at its start')
+    T.check(runner.stageAtc(ev7.stages[1]) ~= nil, 'A10: an ATC before the start: used')
+    car.lat, car.lon, car.speed = toGeo(sx, sy - 100)
+    car.speed = 0
+    runner.start(ev13, ev13.stages[1])
+    frames(80)
+    T.check(runner.current().state == 'toStart' and runner.current().atc == nil,
+      'A10: Run stage goes to the start line (' .. runner.state() .. ')')
+    runner.abort(true)
+  end
+
+  -- (A7) faceStage's 'turned only' (no road known) leaves the car on the organisers' raw start, here 40 m off the
+  -- line: Run stage sets it down rather than keeping it as "driven there"
+  do
+    local propsM = require('earthRally/props')
+    local hadRoad = propsM.roadAt
+    propsM.roadAt = function() return nil end
+    car.lat, car.lon, car.speed = toGeo(sx + 40, sy)
+    car.speed = 0
+    local okF, howF = runner.faceStage(event.stages[1])
+    propsM.roadAt = hadRoad
+    T.check(okF and howF == 'turned only', 'A7: faceStage with no road: turned only (' .. tostring(howF) .. ')')
+    runner.start(event, event.stages[1])
+    frames(80)
+    T.check(runner.current().checks.startSetDown ~= 'driven there',
+      'A7: Run stage from where faceStage left it: set down (' .. tostring(runner.current().checks.startSetDown) .. ')')
+    runner.abort(true)
+    -- ...but driven off from there first: the player's spot, kept
+    propsM.roadAt = function() return nil end
+    car.lat, car.lon = toGeo(sx + 40, sy)
+    runner.faceStage(event.stages[1])
+    propsM.roadAt = hadRoad
+    car.lat, car.lon = toGeo(sx + 40, sy - 20)
+    runner.start(event, event.stages[1])
+    frames(80)
+    T.check(runner.current().checks.startSetDown == 'driven there',
+      'A7: driven off from there: kept (' .. tostring(runner.current().checks.startSetDown) .. ')')
+    runner.abort(true)
+  end
+
+  -- (A12) faceAtc called as the auto recce's landing calls it, faceAtc(stage, eventId): the id is not taken for the
+  -- distance back (it raised there, and the landing always fell back on the matched file)
+  car.lat, car.lon, car.speed = alat, alon, 0
+  local okE, howE = runner.faceAtc(ev7.stages[1], 'test7')
+  local ex, ey = carXY()
+  T.check(okE and math.abs(ex) < 0.5 and math.abs(ey - (atcY - 40)) < 2,
+    'A12: faceAtc(stage, eventId): on the road 40 m before the ATC (' .. tostring(howE) .. ')')
+
   map = nil
 end
 
@@ -1679,7 +1848,23 @@ do
   veh.getDirectionVector = nil
 end
 
--- the reset penalty: +15 s a reset during the timed stage, in the result
+-- (bug sweep A16) the teleport to the start fails: the run failed, its origin listener and online token let go
+do
+  local onlineM = require('earthRally/online')
+  local rs, tp = onlineM.runStart, beamngEarth_api.teleport
+  onlineM.runStart = function() return { token = 'x', trace = {}, resets = {} } end
+  beamngEarth_api.teleport = function() return false, 'no' end
+  anchor = { lat = 47.0, lon = -123.0 }
+  car.lat, car.lon, car.speed = full[1][1] - 0.5, full[1][2], 0
+  local ok = runner.start(event, event.stages[1])
+  local r = runner.current()
+  T.check(not ok and r and r.state == 'failed' and r.moveHandle == nil and r.online == nil,
+    'teleport failed: run failed, the origin listener and the online token released')
+  onlineM.runStart, beamngEarth_api.teleport = rs, tp
+  runner.abort(true)
+end
+
+-- the reset penalty: +5 s a reset during the timed stage, in the result (bug sweep A2: the game's rally mode)
 do
   settings.reset()
   local r5 = toTheLine(event)
@@ -1687,7 +1872,7 @@ do
   go(r5)
   T.check(runner.state() == 'running', 'running (reset penalty run)')
   T.check(runner.onReset(1) == true and r5.resets == 1, 'a reset on the stage: counted')
-  T.check(toastTitled('Reset: %+15 s') ~= nil, 'a toast says so')
+  T.check(toastTitled('Reset: %+5 s') ~= nil, 'a toast says so')
   T.check(not runner.onReset(1) and r5.resets == 1, 'the same reset heard twice: counted once')
   frames(10)
   moveAnchor(anchor.lat, anchor.lon, 'rebase')
@@ -1702,11 +1887,11 @@ do
   T.check(runner.state() == 'finished', 'finished (reset penalty run: ' .. runner.state() .. ')')
   local runs = events.results('test', 'hill').runs
   local last5 = runs[#runs]
-  T.check(last5.resets == 2 and last5.resetPenaltyS == 30 and last5.penaltyS == 30 and
-    math.abs(last5.timeS - last5.stageS - 30) < 1e-9, 'the resets in the result: +30 s in the time')
+  T.check(last5.resets == 2 and last5.resetPenaltyS == 10 and last5.penaltyS == 10 and
+    math.abs(last5.timeS - last5.stageS - 10) < 1e-9, 'the resets in the result: +10 s in the time')
   -- the results card: the HUD frame, Retry starts the stage again
   local rl, ours = runner.uiFrame()
-  T.check(rl.activeState == 'inactive' and ours.finish and ours.finish.penalties.resets == 30 and
+  T.check(rl.activeState == 'inactive' and ours.finish and ours.finish.penalties.resets == 10 and
     ours.finish.penalties.resetCount == 2, 'the HUD has the resets itemised')
   T.check(r5.resultsOpen and r5.sinceFinish ~= nil, 'the results card open at the flying finish (no stop control)')
   frames(50)
@@ -1830,8 +2015,8 @@ do
   T.check(math.abs(bx - fx) < 3 and math.abs(by - fy) < 15 and (r10.resets or 0) == before + 1,
     'back on the road: on the stage line where it had got to, +1 reset (' .. string.format('%.1f, %.1f', bx - fx, by - fy) .. ')')
   T.check((r10.resetPenS or 0) == penBefore + 5 and toastTitled('Back on the road: %+5 s') ~= nil,
-    'back on the road: +5 s, not the reset\'s 15')
-  T.check(runner.singleStageLive() == true, 'a single stage on its road: the game\'s own reset held off (main.lua)')
+    'back on the road: +5 s')
+  T.check(runner.singleStageLive() == true, 'a single stage on its road: the game\'s own reset redirected (main.lua)')
   frames(10)
   -- (2026-11-26) with repair (the key on a single stage, a Casual rally): the car set down mended
   car.lat, car.lon = toGeo(fx + 30, fy)
@@ -2318,6 +2503,82 @@ do
   main.onUpdate(0.05, 0.05)
   T.check((imCalls.Begin or 0) == 0, 'and nothing is drawn once the setting goes off')
   settings.reset()
+end
+
+-- (bug sweep A1) The game's own reset on a single stage: redirected to Back on the road (the car mended, +5 s), not
+-- blocked; the game's trackVehReset before it not charged again; D-pad right's second arrival dropped; given back after.
+do
+  local main = require('earthRally/main')
+  settings.reset()
+  local teleports, origCalls = {}, 0
+  local oldSpawn, oldReset = spawn, resetGameplay
+  spawn = { safeTeleport = function(v, pos, rot, _, _, _, _, resetVeh)
+    teleports[#teleports + 1] = { reset = resetVeh }
+    v:setPositionRotation(pos.x, pos.y, pos.z)
+  end }
+  local orig = function() origCalls = origCalls + 1 end
+  resetGameplay = orig
+  local r = toTheLine(event)
+  go(r)
+  car.speed = 20
+  driveTo(11, 600)
+  local fx, fy = toGame(full[600][1], full[600][2])
+  car.lat, car.lon = toGeo(fx + 30, fy)
+  frames(1)
+  main.onUpdate(0.016, 0.016)
+  T.check(resetGameplay ~= orig and main._resetRedirected(), 'game reset: wrapped on a live stage')
+  local before, pen = r.resets or 0, r.resetPenS or 0
+  main.trackVehReset(nil)
+  resetGameplay(0)
+  T.check(origCalls == 0 and #teleports == 1 and teleports[1].reset == true, 'game reset: Back on the road, mended')
+  T.check(main.rallyRecover() == true and #teleports == 1, "game reset: D-pad right's second arrival dropped")
+  main.onUpdate(0.016, 0.016)
+  T.check((r.resets or 0) == before + 1 and (r.resetPenS or 0) == pen + 5,
+    'game reset: +5 s once, its trackVehReset not charged again (' .. tostring(r.resetPenS) .. ')')
+  frames(10)
+  main.trackVehReset(nil)        -- (the radial menu's Load: no game reset after it)
+  main.onUpdate(0.016, 0.016)
+  T.check((r.resets or 0) == before + 2 and (r.resetPenS or 0) == pen + 10, 'a trackVehReset alone: counted next frame')
+  runner.abort(true)
+  main.onUpdate(0.016, 0.016)
+  T.check(resetGameplay == orig and not main._resetRedirected(), 'game reset: given back after the stage')
+  resetGameplay(0)
+  T.check(origCalls == 1, "game reset: the game's own again")
+  spawn, resetGameplay = oldSpawn, oldReset
+  settings.reset()
+end
+
+-- (bug sweep A9) the developer panel's Go to start: to the stage's ATC, set down before its board, as the auto
+-- recce lands (test7: an ATC 8 m off the road, 600 m before the start)
+do
+  local main = require('earthRally/main')
+  -- (the world's origin first: the road below is built in its frame, and a test before this one can leave it moved)
+  anchor = { lat = 47.0, lon = -123.0 }
+  local x0, y0 = toGame(full[1][1], full[1][2], 0)
+  local nodes, prev = {}, nil
+  for k = -100, 100 do
+    local n = 'r' .. k
+    nodes[n] = { pos = vec3(x0, y0 + k * 10, 100 + k * 0.1), radius = 3, links = {} }
+    if prev then nodes[n].links[prev] = {} nodes[prev].links[n] = {} end
+    prev = n
+  end
+  map = { getMap = function() return { nodes = nodes } end }
+  events.list(true)
+  runner.abort(true)
+  local atc = files['/earthRally/events/test7.json'].stages[1].controls.atc
+  car.lat, car.lon, car.speed = full[1][1] - 0.02, full[1][2], 0
+  local tp
+  local tp0 = beamngEarth_api.teleport
+  beamngEarth_api.teleport = function(la, lo, ...) tp = { la, lo } return tp0(la, lo, ...) end
+  local a9 = main._action('goStart', 'test7', 'hill', true)
+  beamngEarth_api.teleport = tp0
+  T.check(a9.ok and tp and tp[1] == atc.lat and tp[2] == atc.lon, 'A9: Go to start: teleported to the ATC')
+  for _ = 1, 20 do main.onUpdate(0.5, 0.5) end
+  local ax, ay = toGame(atc.lat, atc.lon, 0)
+  local gx, gy = toGame(car.lat, car.lon, 0)
+  T.check(math.abs(gx - x0) < 0.5 and math.abs(gy - (ay - 40)) < 2,
+    string.format('A9: Go to start: set down on the road 40 m before the ATC (%.1f, %.1f)', gx - x0, gy - ay))
+  map = nil
 end
 
 ------------------------------------------------------------------------------------------ from the main menu
@@ -3009,7 +3270,7 @@ do
   beamngEarth_api.areaAdd = function(pts, opts, cb)
     area.adds = area.adds + 1
     area.lastName, area.addOpts = opts.name, opts
-    cb(area.addOk and { ok = true, id = 'a9' } or { ok = false, error = 'the saved areas are full' })
+    cb(area.addOk and { ok = true, id = 'a9' } or { ok = false, error = area.addErr or 'the saved areas are full' })
     return true
   end
   beamngEarth_api.areaStatus = function(id)
@@ -3253,7 +3514,37 @@ do
   T.check(line9 and line9.autoLine and tostring(line9.autoLine.text):find('saved areas are full'),
     'the app own reason reaches the stage page, because only the player can act on it (' ..
     tostring(line9 and line9.autoLine and line9.autoLine.text) .. ')')
-  area.addOk = true
+
+  -- (bug sweep 22) an add that timed out, which BeamNG.Earth made all the same: the next press follows it, no second
+  -- (the book emptied first: the fake hands every area the id a9, and one booked for another stage is never taken)
+  main._areaBookReset()
+  files[main.AREA_BOOK_FILE] = nil
+  area.addErr = 'timed out'
+  local hadAreas = beamngEarth_core.areasState
+  local areasNow = {}
+  beamngEarth_core.areasState = function() return { areas = areasNow } end
+  main.uiAction('autoRecce', 'seq', 'n4')
+  main.uiAction('autoRecceDownload')
+  local addsTimed = area.adds
+  T.check(main.uiState().auto == nil, 'add timed out, no area listed: treated as refused, the sequence ends')
+  areasNow = { { id = 'a9', name = area.lastName } }
+  area.addOk, area.addErr = true, nil
+  main.uiAction('autoRecce', 'seq', 'n4')
+  main.uiAction('autoRecceDownload')
+  T.check(area.adds == addsTimed and main.uiState().auto and main.uiState().auto.phase == 'downloading',
+    'add timed out, then listed: the next Download follows it, nothing added twice (' .. area.adds - addsTimed .. ')')
+  main.uiAction('autoRecceStop')
+  -- ... and listed at once: taken there and then
+  main._areaBookReset()
+  files[main.AREA_BOOK_FILE] = nil
+  area.addOk, area.addErr = false, 'timed out'
+  main.uiAction('autoRecce', 'seq', 'n4')
+  main.uiAction('autoRecceDownload')
+  T.check(main.uiState().auto and main.uiState().auto.phase == 'downloading',
+    'add timed out but the area is in the list: downloading it, not refused')
+  main.uiAction('autoRecceStop')
+  beamngEarth_core.areasState = hadAreas
+  area.addOk, area.addErr = true, nil
 
   -- ------------------------------------------------------------ without the capability: exactly 1.3.0
   beamngEarth_api.has = function(n)
@@ -3408,6 +3699,9 @@ do
   plans[2](need)
   T.check(nAdds == 2 and addNames[1]:find('Stage One') and addNames[2]:find('Stage Two'),
     'stage 2 needs ground: its area added ahead, after stage 1\'s (' .. nAdds .. ')')
+  local card0 = main.uiRallyCard()
+  T.check(card0.prep.stages[2].ahead and card0.prep.stages[2].ahead.total == nil and card0.prep.stages[3].ahead == nil,
+    'D35: the waiting stage 2 row says its download is starting')
   addQ[2]()                    -- (stage 2's: q2)
   local book = files[main.AREA_BOOK_FILE]
   T.check(book and book.areas['rq|s1'] and book.areas['rq|s2'] and not book.areas['rq|s3'],
@@ -3415,6 +3709,8 @@ do
   local card = main.uiRallyCard()
   T.check(card.prep.stages[2].queued == nil and card.prep.stages[2].area == nil,
     'the tracker rows carry no unused look-ahead fields')
+  T.check(card.prep.stages[2].ahead and card.prep.stages[2].ahead.done == 0 and card.prep.stages[2].ahead.total == 30
+    and card.prep.stages[1].ahead == nil, 'D35: and then its count, on its own row only')
   settle()
   T.check(matchedIds[1] == 's1' and atced == 1, 'and is matched (' .. tostring(matchedIds[1]) .. ')')
   T.check(#fromCalls == 0, 'item 4: not set down from the matched ATC during the prep (the next stage moves it)')
@@ -3702,9 +3998,15 @@ do
   car.lat, car.lon = ctl.roadLat + 0.0001, ctl.roadLon + 0.0001
   local far = { roadLat = ctl.roadLat, roadLon = ctl.roadLon, deg = 180, offM = 20,
     lat = ctl.roadLat, lon = ctl.roadLon + 20 / (mLat * math.cos(math.rad(ctl.roadLat))) }
-  local la0 = car.lat
-  T.check(runner.faceAtcFrom(stg, far) == false and car.lat == la0,
-    'faceAtcFrom: a road point 20 m from the board is not used: the car is not moved')
+  runner._atcRoadPlaced(false)
+  local okF = runner.faceAtcFrom(stg, far)
+  T.check(okF and geo_m(car.lat, car.lon, far.roadLat, far.roadLon) < 1,
+    'faceAtcFrom (D36): a road point 20 m from the board is used too')
+  local w = runner._atcRoadPlaced()
+  T.check(w and w.stageId == 'fa', 'and remembered, so Run stage does not take it for parked by the player')
+  runner._atcRoadPlaced(false)
+  runner.faceAtcFrom(stg, ctl)
+  T.check(runner._atcRoadPlaced() == nil, 'a road point at the board is not remembered')
   runner.placeCar = hadPlace
   car.lat = ctl.roadLat + 0.01
   T.check(runner.faceAtcFrom(stg, ctl) == false, 'faceAtcFrom: a car driven away from the ATC is not moved')
@@ -4093,14 +4395,14 @@ do
       tState = 'on'                 -- (the spawning group arrives)
       rallyRun.update(0.1)
       T.check(deleted == 4 and tState == 'off', 'traffic: the cars that came after the delete taken away too')
-      -- (Casual: the game's recovery open; its reset blocked (2026-11-26: it shares D-pad right with ours); the rest
-      -- blocked. notes-rally-loop 3)
+      -- (Casual: the game's recovery open; its reset not blocked -- bug sweep A1: main.lua redirects it to the rally's
+      -- recovery; the rest blocked. notes-rally-loop 3)
       local casual = rallyRun.blockedFor('casual')
       local has = function(l, x) for _, v in ipairs(l) do if v == x then return true end end return false end
-      T.check(has(casual, 'reset_physics') and has(casual, 'reset_all_physics') and not has(casual, 'recover_vehicle') and has(casual, 'vehicle_selector')
-        and has(casual, 'toggle_slow_motion'), 'Casual: recover open; reset, vehicle swap and slow motion blocked')
+      T.check(not has(casual, 'reset_physics') and has(casual, 'reset_all_physics') and not has(casual, 'recover_vehicle') and has(casual, 'vehicle_selector')
+        and has(casual, 'toggle_slow_motion'), 'Casual: recover and reset open (redirected); reset all, vehicle swap and slow motion blocked')
       local real = rallyRun.blockedFor('realistic')
-      T.check(has(real, 'reset_physics') and has(real, 'recover_vehicle'), 'Realistic: reset and recover blocked')
+      T.check(not has(real, 'reset_physics') and has(real, 'recover_vehicle'), 'Realistic: recover blocked, reset redirected (main.lua)')
       -- (notes-rally-loop 4) a rally started in slow motion runs at normal speed
       local speed = 0.25
       simTimeAuthority = { get = function() return speed end, set = function(v) speed = v end }
@@ -4367,6 +4669,23 @@ do
       'skip: at the start, nothing to skip')
     T.check(rallyRun.goNext() and runner.approaching(), 'skip: on the transit to SS1')
     T.check(rallyRun.canSkip() and rallyRun.uiCard().canSkip == true, 'skip: the transit to SS1 can be skipped')
+    do  -- (bug sweep A3) Casual on a road section: a recovery +60 s (the car mended), a flip +10 s, as road penalties
+      local propsM = require('earthRally/props')
+      local hadRoad = propsM.roadAt
+      local p0 = getPlayerVehicle(0):getPosition()
+      propsM.roadAt = function() return { x = p0.x, y = p0.y, z = p0.z, dx = 0, dy = 1 } end
+      local road0 = rally.roadPenaltyS(R)
+      T.check(rallyRun.recoverKey() and R.road.rec1 and R.road.rec1.penaltyS == 60, 'transit: a recovery +60 s')
+      rallyRun.onFlip()
+      T.check(R.road.rec2 and R.road.rec2.penaltyS == 10 and rally.roadPenaltyS(R) == road0 + 70,
+        'transit: a flip +10 s, both in the road penalties')
+      settings.set('resetPenalty', false)
+      rallyRun.onFlip()
+      T.check(R.road.rec3 == nil, 'transit: the reset penalty off: free')
+      settings.set('resetPenalty', true)
+      propsM.roadAt = hadRoad
+      R.road.rec1, R.road.rec2 = nil, nil
+    end
     R.clock.t = t0 + 5 * 60
     -- (the teleport fails: no skip -- said, the clock as it was, the transit armed again)
     local tp = beamngEarth_api.teleport
@@ -4420,8 +4739,18 @@ do
     T.check(not okF and R.road.stop3 == nil and rallyRun.uiCard().phase == 'toStop' and not rally.over(R),
       'skip: the teleport to the stop failed: nothing checked in, still driving there')
     rframes(3)
+    local placeCarS, svcDir = runner.placeCar, nil
+    runner.placeCar = function(v, pos, dir) svcDir = dir return placeCarS(v, pos, dir) end
+    local fromLat = car.lat
     T.check(rallyRun.skipTransit(), 'skip: the drive to the final service skipped')
     rframes(60)
+    runner.placeCar = placeCarS
+    do  -- (bug sweep A4: set down facing the way it would have driven in, not as it was before the teleport)
+      local fx, fy = beamngEarth_api.toGame(fromLat, parkLon, 0)
+      local px, py = beamngEarth_api.toGame(parkLat, parkLon, 0)
+      T.check(svcDir and svcDir.x * (px - fx) + svcDir.y * (py - fy) > 0,
+        'skip: at the final service, the car set down facing in')
+    end
     T.check(geo_m(car.lat, car.lon, parkLat, parkLon) < 1 and rally.over(R), 'skip: at the final service, the rally over')
     T.check(R.clock.t == t0 + 45 * 60 + 10 and R.road.stop3 and R.road.stop3.kind == 'late' and R.road.stop3.min == 5,
       'skip: late already: the clock not put back, checked in 5 min late (' .. tostring(R.road.stop3 and R.road.stop3.kind) .. ')')
@@ -4562,6 +4891,14 @@ do
     if via then vx, vy = toGame(via.lat, via.lon) end
     T.check(via and math.abs(vx - ax) < 0.5 and math.abs(vy - (ay - 60)) < 0.5,
       'approach point: 60 m before the ATC on its own road (#70)')
+    -- (bug sweep 17) a start with no ATC: the point before the start, the way the stage's line runs (looked for on
+    -- the way in too, M.update's lookVia, now for a start as well as an ATC)
+    local stgS = { line = { { aLat, aLon }, { toGeo(ax, ay + 60) }, { sLat, sLon } } }
+    local viaS = rallyRun.approachVia(stgS, aLat, aLon, 'start')
+    local sx, sy = 0, 0
+    if viaS then sx, sy = toGame(viaS.lat, viaS.lon) end
+    T.check(viaS and math.abs(sx - ax) < 0.5 and math.abs(sy - (ay - 60)) < 0.5,
+      'approach point: a start with no ATC, 60 m before it on its road (' .. tostring(sx) .. ', ' .. tostring(sy) .. ')')
     -- the road into the ATC turns in from the east 20 m before it: no point rather than one on another road
     nodes = road({ { ax + 200, ay - 20 }, { ax + 100, ay - 20 }, { ax, ay - 20 }, { ax, ay }, { ax, ay + 100 } })
     props.mapChanged()
@@ -5428,6 +5765,27 @@ do
   okS, st = pcall(main.uiState)
   T.check(okS and st.multiplayer == nil, 'the menu state: no flag')
   rallyRun.quit = q
+end
+
+-- (D39) Earth Rally's own areas that BeamNG.Earth holds twice: said once, and not again for the same copies
+do
+  local main = require('earthRally/main')
+  local hadAreas = beamngEarth_core._areas
+  beamngEarth_core._areas = { areas = { { name = 'Earth Rally: Stage Road' }, { name = 'Earth Rally: Stage Road' },
+    { name = 'Earth Rally: Orchard' }, { name = 'My own area' }, { name = 'My own area' } } }
+  files[main.DUP_AREAS_FILE] = nil
+  main._dupAreasReset()
+  local n0 = #toasts
+  for _ = 1, 12 do main.onUpdate(0.5, 0.5) end
+  local said = {}
+  for i = n0 + 1, #toasts do said[#said + 1] = toasts[i].msg end
+  T.check(#said == 1 and said[1]:find('Stage Road %(2%)') and not said[1]:find('Orchard') and not said[1]:find('My own'),
+    'D39: our duplicate areas said once (' .. table.concat(said, ' | ') .. ')')
+  main._dupAreasReset()
+  n0 = #toasts
+  for _ = 1, 12 do main.onUpdate(0.5, 0.5) end
+  T.check(#toasts == n0, 'D39: the same copies not said again')
+  beamngEarth_core._areas = hadAreas
 end
 
 T.done('test_run')

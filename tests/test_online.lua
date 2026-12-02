@@ -169,6 +169,25 @@ n = 0
 for i = before + 1, #sent do if sent[i].op == 'submit' and sent[i].run.timeMs == 30000 then n = n + 1 end end
 T.check(n == 1 and O.lastResult.ok, 'sent once the companion is back')
 
+-- (H60) a submit with no answer in REQUEST_TIMEOUT_S: kept, and sent again while still connected
+before = #sent
+local h5 = O.runStart(d)
+drain()
+hold.submit = true
+O.runFinish(h5, { timeS = 40, penaltyS = 0, driveS = 40, board = 'stock', lat = 60.2, lon = 25.3 })
+frames(math.ceil(O.REQUEST_TIMEOUT_S * 10) + 2)
+T.check(O.lastResult.queued and not O.lastResult.ok, 'no answer in time: the run kept')
+held, hold.submit = {}, nil      -- (that answer is lost)
+frames(math.ceil(O.RESEND_EVERY_S * 10) + 2)
+drain()
+n = 0
+for i = before + 1, #sent do if sent[i].op == 'submit' and sent[i].run.timeMs == 40000 then n = n + 1 end end
+T.check(n == 2 and O.lastResult.ok, 'sent again, still connected')
+frames(math.ceil(O.RESEND_EVERY_S * 10) + 2)
+n = 0
+for i = before + 1, #sent do if sent[i].op == 'submit' and sent[i].run.timeMs == 40000 then n = n + 1 end end
+T.check(n == 2, 'and not again once taken')
+
 -- naming
 local named
 O.register('Annie', function(r) named = r end)

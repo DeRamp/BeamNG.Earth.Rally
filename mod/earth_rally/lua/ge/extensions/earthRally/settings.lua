@@ -12,7 +12,7 @@ M.SCHEMA = {
   units = { default = 'km', label = 'Units', desc = 'Stage lengths and distances on the HUD',
     options = { { 'km', 'km' }, { 'mi', 'miles' } } },
   resetPenalty = { default = true, label = 'Reset penalty',
-    desc = '+15 s for each car reset, +5 s for Back on the road, during the timed stage', options = { { true, 'On' }, { false, 'Off' } } },
+    desc = '+5 s for each reset on the timed stage; in a rally, +60 s for a recovery on a road section, +10 s for a flip', options = { { true, 'On' }, { false, 'Off' } } },
   -- (the rally-loop plan, interface 6) a timed rally's time controls: early check-ins cost the rally's early penalty
   earlyPenalty = { default = false, label = 'Early check-in penalty',
     desc = "Checking in before your minute costs the rally's early penalty. Off: you wait for your minute.",
@@ -44,6 +44,9 @@ M.SCHEMA = {
   -- (notes-rally-loop 2) traffic the rally started (Traffic On, none running): BeamNG.Earth's traffic choice before
   -- it ('on' / 'off'; 'none': the game's own traffic), so a Lua reload mid-rally still takes it away; false: none started
   rallyTrafficSpawned = { default = false, options = { { false }, { 'on' }, { 'off' }, { 'none' } } },
+  -- (bug sweep 18) the player's sky and weather from before a rally's (earthAdapter.setScene), so a full Lua reload
+  -- mid-rally cannot give back the rally's hour as theirs; false: none kept
+  sceneKept = { default = false, check = function(v) return v == false or type(v) == 'table' end },
   -- (plan G) the stage page's Weather pick (stageWeather.lua), the same on every stage until changed
   stageWeather = { default = 'current', options = { { 'current' }, { 'rallyday' }, { 'clear' }, { 'cloudy' }, { 'rain' },
     { 'storm' }, { 'snow' }, { 'fog' } } },

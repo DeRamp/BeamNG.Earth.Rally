@@ -22,6 +22,27 @@ Stages no longer need a recce: pacenotes are worked out from the road as you dri
 * BeamNG.Earth's roads and traffic must be on, or no pacenotes are called.
 * A stage's first drive may not reach the leaderboard: the next one does.
 
+## 1.10.4-alpha+bugsweep (unreleased)
+
+Works with BeamNG.drive 0.40.6 · [BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases) 1.10+.
+
+Bug fixes across stages, rallies and the co-driver.
+
+### Changed
+* **Penalties**: stage recovery +5 s; road section recovery +60 s, flip +10 s.
+* **Stop** while a rally's stages get ready asks first.
+
+### Fixed
+* The game's own reset (**R**, pads, wheels) on a stage puts you back on the stage road.
+* The car is set down before the time control, facing the stage.
+* Skip transit to a service lands facing the way in.
+* The route no longer brings you into a time control from the wrong side.
+* The rally's sun matches its date.
+* The co-driver keeps calling after the world moves mid-stage.
+* A stepped descent is one **down**, not several.
+* Tape at a stage's first junction.
+* A leaderboard time that got no answer is sent again.
+
 ## 1.10.4-alpha: reset and Select (2026-11-26)
 
 Works with BeamNG.drive 0.40.6 · [BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases) 1.10+.

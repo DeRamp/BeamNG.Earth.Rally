@@ -207,6 +207,7 @@ local function settings(text, file, keyset, probs)
   local out, lists, places = {}, {}, {}
   local inList, place = nil, nil
   for _, ln in ipairs(type(text) == 'table' and text or R.lines(text)) do
+    repeat -- (once: a break goes to the next line; no goto, for Lua 5.1)
     if ln.text ~= '' then
       local k, v, written = nil, nil, nil
       -- (inside a list, only a "Key:" with a colon ends it: a stage may be called "Map Hill")
@@ -234,7 +235,7 @@ local function settings(text, file, keyset, probs)
             problem(probs, file, ln, 'This position is not under a place.', 'Write it as: Fernvale Park: 60.0102, -10.0451')
           elseif pk == 'at' then place.atText, place.atLn = pv, ln
           else place.area, place.areaLn = pv, ln end
-          goto continue
+          break
         end
         -- (a place named like a setting, "HQ: 60.01, -10.04", is a place here)
         local pv0 = ln.text:match('^[^:=]-[:=]%s*(.*)$') or ''
@@ -247,11 +248,11 @@ local function settings(text, file, keyset, probs)
           if not (name and pos and R.position(pos)) then name, pos = ln.text, nil end
           place = { name = R.trim(name), ln = ln, atText = pos, atLn = pos and ln or nil }
           places[#places + 1] = place
-          goto continue
+          break
         end
         if not k then
           lists[inList][#lists[inList] + 1] = ln
-          goto continue
+          break
         end
       else
         k, v, written = R.keyValue(ln.text, keyset)
@@ -298,7 +299,7 @@ local function settings(text, file, keyset, probs)
         end
       end
     end
-    ::continue::
+    until true
   end
   return out, lists, places
 end

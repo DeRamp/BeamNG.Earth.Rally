@@ -42,7 +42,7 @@ loadScreen.moving = function() return runner.originMoving() or earth.rebasing() 
 local M = {}
 local logTag = 'earthRally'
 local logPausedSim         -- (below, by onUpdate)
-M.VERSION = '1.11.0-alpha+uirevamp'
+M.VERSION = '1.11.0-alpha+polish'
 M.ROUTE = 'earthRally'            -- the menu page's route (ui/ui-vue/mods/earthRally/index.js)
 M.STREAM_FLOOR_S = 1             -- the HUD's streams sent when what they show changes, and at least this often
 M.STREAM_GAP_S = 0.1              -- ... the stock stream at most this often outside waitStart / running
@@ -942,22 +942,100 @@ local function areaBookLoad()
   areaBook = (ok and type(t) == 'table' and type(t.areas) == 'table') and t.areas or {}
   return areaBook
 end
-local function areaBookPut(key, id, name)
-  areaBookLoad()[key] = { id = id, name = name }
+local function areaBookPut(key, id, name, timedOut)
+  areaBookLoad()[key] = { id = id, name = name, timedOut = timedOut or nil }
   local ok, ret = pcall(jsonWriteFile, M.AREA_BOOK_FILE, { version = 1, areas = areaBook }, true)
   if not ok or ret == false then
     log('W', logTag, 'auto recce: could not save the area list: ' .. tostring(ret))
   end
 end
+-- (bug sweep 22) The ids the book holds under other keys: a stage of the same name in another rally has its own area,
+-- never taken for this one's.
+local function bookedElsewhere(key)
+  local out = {}
+  for k, b in pairs(areaBookLoad()) do
+    if k ~= key and type(b) == 'table' and type(b.id) == 'string' then out[b.id] = true end
+  end
+  return out
+end
+-- (D39) How many keys the book holds each name under: a name booked twice is two stages, not copies.
+local function bookedNames()
+  local out = {}
+  for _, b in pairs(areaBookLoad()) do
+    if type(b) == 'table' and type(b.name) == 'string' then out[b.name] = (out[b.name] or 0) + 1 end
+  end
+  return out
+end
 -- The status of the area booked for `key`, when BeamNG.Earth still has it; else nil. Matched on the id (BeamNG.Earth
 -- never hands one out twice) and the name we booked it under (a stage renamed is a different corridor) -- not on the
 -- name BeamNG.Earth shows, which it cuts to 60 characters.
+-- (bug sweep 22) An add that timed out is booked with no id (timedOut): BeamNG.Earth may have made it all the same,
+-- so before adding again its area list is looked in for one of that name, and that one followed.
 local function areaBookStatus(key, name)
   local b = areaBookLoad()[key]
-  if type(b) ~= 'table' or type(b.id) ~= 'string' or b.name ~= name then return nil end
+  if type(b) ~= 'table' or b.name ~= name then return nil end
+  if type(b.id) ~= 'string' then
+    if not b.timedOut then return nil end
+    local a = earth.areaNamed(name, bookedElsewhere(key))
+    if a and type(a.id) == 'string' then
+      areaBookPut(key, a.id, name)
+      log('I', logTag, string.format('auto recce: %s: the add that timed out was made after all (%s)', name, a.id))
+    end
+    return a
+  end
   return earth.areaStatus(b.id)
 end
+-- (bug sweep 22) An add's answer: { ok, id } when BeamNG.Earth took it; one that timed out, the area of that name if
+-- BeamNG.Earth made it all the same (booked), else the answer as it is and the book marked to look again.
+local function addAnswer(key, name, r)
+  if type(r) == 'table' and r.ok == true and type(r.id) == 'string' then return r end
+  if type(r) == 'table' and r.error == 'timed out' then
+    local a = earth.areaNamed(name, bookedElsewhere(key))
+    if a and type(a.id) == 'string' then
+      log('I', logTag, string.format('auto recce: %s: the add timed out, but BeamNG.Earth has the area (%s)', name, a.id))
+      return { ok = true, id = a.id }
+    end
+    areaBookPut(key, nil, name, true)
+  end
+  return r
+end
 M._areaBookReset = function() areaBook = nil end
+
+-- (D39) Copies of one stage's area made before the area book (1.7.1) stay in BeamNG.Earth's list, each pinned on the
+-- player's disk. The mod cannot delete them (no call for it), so it says so once: once per set of copies, remembered
+-- in the user folder, looked at every DUP_AREAS_EVERY_S until BeamNG.Earth's list has been read this session.
+M.DUP_AREAS_FILE = '/settings/earthRally_areaCopies.json'
+M.DUP_AREAS_EVERY_S = 5
+local dupAreasT, dupAreasDone = 0, false
+local function dupAreasStep(dt)
+  if dupAreasDone then return end
+  dupAreasT = dupAreasT + (dt or 0)
+  if dupAreasT < M.DUP_AREAS_EVERY_S then return end
+  dupAreasT = 0
+  local dups = earth.duplicateAreas('Earth Rally: ')
+  if not dups then return end
+  dupAreasDone = true
+  if #dups == 0 then return end
+  local parts, sig = {}, {}
+  local okB, booked = pcall(bookedNames)
+  for _, d in ipairs(dups) do
+    -- (a name the book holds for more stages than BeamNG.Earth has copies: separate stages, not copies)
+    if not (okB and (booked['Earth Rally: ' .. d.name] or 0) >= d.count) then
+      parts[#parts + 1] = string.format('%s (%d)', d.name, d.count)
+      sig[#sig + 1] = d.name .. '=' .. d.count
+    end
+  end
+  if #parts == 0 then return end
+  local key = table.concat(sig, ';')
+  local okR, told = pcall(function()
+    return FS:fileExists(M.DUP_AREAS_FILE) and jsonReadFile(M.DUP_AREAS_FILE) or nil
+  end)
+  if okR and type(told) == 'table' and told.told == key then return end
+  runner.say('BeamNG.Earth has more than one download of ' .. table.concat(parts, ', ') ..
+    '. Delete the extra copies in its area list to free disk space.', 15, 'info', 'Earth Rally')
+  pcall(jsonWriteFile, M.DUP_AREAS_FILE, { version = 1, told = key }, true)
+end
+M._dupAreasReset = function() dupAreasT, dupAreasDone = 0, false end
 
 local autoSeqStep     -- (declared here: autoDone drives the sequence on, and is defined above it)
 
@@ -1196,7 +1274,7 @@ autoSeqStep = function(what, arg)
     return true
 
   elseif what == 'added' then
-    local r = arg
+    local r = addAnswer(autoKey(sq.ev.id, sq.stage.id), 'Earth Rally: ' .. sq.stage.name, arg)
     if type(r) ~= 'table' or r.ok ~= true or type(r.id) ~= 'string' then
       -- the refusal worth surfacing rather than working around: the saved areas' share of the cache is full, the
       -- disk has no room, or (BeamNG.Earth before 1.10) all ten slots are taken. The player's to act on. The stage
@@ -1510,10 +1588,18 @@ doAction = function(what, eventId, stageId, fromPanel, queued)
     local s = stage.controls and stage.controls.start or { lat = stage.line[1][1], lon = stage.line[1][2] }
     local p = earth.pose()
     local far = what == 'goStart' or not p or require('earthRally/geo').metres(p.lat, p.lon, s.lat, s.lon) > M.FAR_FOR_RECCE_M
+    -- (bug sweep A9) Go to start lands where Run stage begins, as the auto recce does: the stage's ATC when it has one
+    -- of its own (runner.arrivalPoint), set down before its board (runner.faceAtc), else the start. A Recce records
+    -- from the start, so it still goes there.
+    local kind = 'start'
+    if what == 'goStart' then
+      local la, lo, k = runner.arrivalPoint(stage)
+      if la then s, kind = { lat = la, lon = lo }, k end
+    end
     if far then
-      local tok, terr = earth.teleport(s.lat, s.lon, stage.name .. ' start')
+      local tok, terr = earth.teleport(s.lat, s.lon, stage.name .. ' ' .. kind)
       if not tok then return res(false, 'Could not go there: ' .. tostring(terr)) end
-      facing = { stage = stage, eventId = ev.id, t = 0, ready = 0 }
+      facing = { stage = stage, eventId = ev.id, t = 0, ready = 0, atc = kind == 'ATC' or nil }
       if not fromPanel then
         local steps = { 'The map at the start', 'Your car at the start' }
         loadScreen.begin({ kind = 'stage', kick = (what == 'recce' and 'Recce · ' or 'Go to start · ') .. tostring(ev.name),
@@ -1906,6 +1992,22 @@ function M.uiRallyCard()
       r.prep.auto = { phase = 'planning', eventId = rr and rr.eventId, stageId = q.next.id, stageName = q.next.name,
         prepLeft = prepLeft() }
     end
+    -- (D35) a waiting stage whose look-ahead download is under way says so on its row: { done, total } (both nil
+    -- while BeamNG.Earth has not answered the add yet)
+    local pr = rallyRun.preparing()
+    if q and q.prep == pr and pr and type(pr.list) == 'table' and type(r.prep.stages) == 'table' then
+      for k, row in ipairs(r.prep.stages) do
+        local st = pr.list[k]
+        local e = row.state == 'wait' and st and q.e[st.id] or nil
+        if e and not e.taken then
+          if e.adding then row.ahead = {}
+          elseif e.areaId and not e.had then
+            local a = earth.areaStatus(e.areaId)
+            if a and a.state ~= 'done' and a.state ~= 'failed' then row.ahead = { done = a.done, total = a.total } end
+          end
+        end
+      end
+    end
   end
   return r or { none = true }
 end
@@ -2287,6 +2389,7 @@ local function queueAdd(q, e)
   local key = autoKey(q.eventId, e.stage.id)
   e.adding = true
   local ok, why = earth.areaAdd(autoRecce.corridor(e.stage.line), name, function(r)
+    r = addAnswer(key, name, r)
     local took = type(r) == 'table' and r.ok == true and type(r.id) == 'string'
     -- (booked whatever became of the rally since: the area is in the player's list now, and the next press or the
     --  next rally must follow it rather than add another)
@@ -2439,24 +2542,76 @@ logPausedSim = function(dtReal, dtSim)
   pausedLog.real, pausedLog.sim = 0, 0
 end
 
--- (2026-11-26) The game's own reset (reset_physics: D-pad right, as our recovery is) held off while a single stage
--- runs on its road: it took the car back to its last reset point, off the stage. Back on the road is the reset there.
--- (A full rally blocks it itself, rallyRun.block.) Looked at every frame; the filter is sent only on a change.
-local STAGE_FILTER = 'earthRallyStage'
-local stageBlocked = false
-local function stageResetBlock(on)
-  on = on == true
-  if on == stageBlocked then return end
-  local af = rawget(_G, 'core_input_actionFilter')
-  if not (af and af.setGroup and af.addAction) then stageBlocked = on return end
-  local ok, err = pcall(function()
-    af.setGroup(STAGE_FILTER, { 'reset_physics' })
-    af.addAction(0, STAGE_FILTER, on)
-  end)
-  if not ok then log('E', logTag, 'stage reset block: ' .. tostring(err)) return end
-  stageBlocked = on
+-- (bug sweep A1, 2026-11-26) The game's own reset redirected, not blocked, while a single stage runs on its road
+-- (runner.singleStageLive) or a full rally is under way: that reset took the car back to its last reset point, off
+-- the stage. The game's reset_physics (R, D-pad right on an Xbox pad, a PlayStation pad's or a wheel's reset button)
+-- and the radial menu's reset all call the global resetGameplay (the game's lua/ge/main.lua -> onResetGameplay ->
+-- freeroam: spawn.safeReset). While live that function is wrapped (no API for this: guarded, put back after) and does
+-- our recovery instead (M.backOnRoad): Back on the road on a single stage (the car mended, +5 s on the timed stage),
+-- the rally's recovery key in a rally (rallyRun.recoverKey). Anywhere else the game's reset is its own.
+-- D-pad right is bound to both reset_physics and earthRally_rallyRecover: one press arrives twice in the same frame,
+-- so the second within RESET_SAME_PRESS_S is dropped (M.rallyRecover and the wrap share recoverAt).
+-- The game's trackVehReset hook fires just before resetGameplay with no car id: while live such a call is held one
+-- frame (trackHeard) and dropped when the wrap took the reset, so the press is not charged twice (and in a Realistic
+-- rally not taken as a reset that got past, rallyRun.onRallyReset). Any other (the radial menu's Load, Home) counts.
+M.RESET_SAME_PRESS_S = 0.3
+local resetWrap = nil         -- { orig, fn }
+local resetRedirect = false
+local resetWrapSaid = false
+local trackHeard = false
+local recoverAt = -math.huge
+local resetClock = rawget(os, 'clockhp') or os.clock
+local function samePress()
+  local t = resetClock()
+  if t - recoverAt >= 0 and t - recoverAt < M.RESET_SAME_PRESS_S then return true end
+  recoverAt = t
+  return false
 end
-M._stageResetBlocked = function() return stageBlocked end
+local function redirectLive()
+  local okS, single = pcall(runner.singleStageLive)
+  if okS and single == true then return true end
+  local r = rallyRun.active()
+  return r ~= nil and not r.done
+end
+local function gameReset()
+  trackHeard = false
+  -- (a card up: its buttons are the card's and the game's reset_physics is off, cardInput.BLOCKED; the radial menu's
+  --  reset still gets here, and is taken as nothing, as rallyRecover does)
+  if cardInput.active() then return end
+  if samePress() then return end
+  log('I', logTag, 'the game\'s reset: our recovery instead')
+  M.backOnRoad()
+end
+local function resetWrapSync(on)
+  resetRedirect = on == true
+  local cur = rawget(_G, 'resetGameplay')
+  if not resetRedirect then
+    if resetWrap and cur == resetWrap.fn then rawset(_G, 'resetGameplay', resetWrap.orig) end
+    resetWrap = nil
+    return
+  end
+  -- (wrapped once: something put over ours since is left alone -- ours under it still redirects)
+  if resetWrap then return end
+  if type(cur) ~= 'function' then
+    if not resetWrapSaid then
+      resetWrapSaid = true
+      log('W', logTag, "the game's resetGameplay is not there: its reset cannot be redirected to ours")
+    end
+    return
+  end
+  local w = { orig = cur }
+  w.fn = function(playerID, ...)
+    if resetRedirect and not mpOn then
+      local ok, err = pcall(gameReset)
+      if not ok then log('E', logTag, 'game reset: ' .. tostring(err)) end
+      return
+    end
+    return w.orig(playerID, ...)
+  end
+  rawset(_G, 'resetGameplay', w.fn)
+  resetWrap = w
+end
+M._resetRedirected = function() return resetWrap ~= nil and resetRedirect end
 
 ------------------------------------------------------------------------------------------ Select and the map in a rally
 -- (2026-11-26, the owner: "To open the BeamNG Rally menu, what about using select on the controller, but only while
@@ -2589,7 +2744,7 @@ local function mpStop()
   pcall(rallyRun.quit)          -- (Save and quit: the save kept, BeamNG's own recovery back, traffic given back)
   pcall(rallyRun.release)
   pcall(cardInput.reset)        -- (the card's buttons given back to the game)
-  pcall(stageResetBlock, false) -- (the game's own reset given back)
+  pcall(resetWrapSync, false)   -- (the game's own reset given back)
   pcall(mapOff)                 -- (BeamNG.Earth's map key given back, the map's button hidden)
   pcall(runner.abort, true)
   pcall(earth.holdStrips, false)
@@ -2627,7 +2782,9 @@ function M.onUpdate(dtReal, dtSim)
     return
   end
   pcall(rallyRun.update, dtReal, dtSim)
-  do local okS, live = pcall(runner.singleStageLive) pcall(stageResetBlock, okS and live) end
+  pcall(resetWrapSync, redirectLive())
+  -- (a trackVehReset with no game reset after it: counted, as before)
+  if trackHeard then trackHeard = false pcall(runner.onReset, nil) end
   do local okM, errM = pcall(mapStep) if not okM then log('E', logTag, 'map step: ' .. tostring(errM)) end end
   local okP, errP = pcall(stepRallyPrep, dtReal or 0)
   if not okP then log('E', logTag, 'rally prep: ' .. tostring(errP)) end
@@ -2647,6 +2804,7 @@ function M.onUpdate(dtReal, dtSim)
     if scanIn <= 0 then scanIn = nil M.scanImports(false) end
   end
   pcall(online.update, dtReal or 0)
+  pcall(dupAreasStep, dtReal or 0)
   pcall(earthMenuFix.update)   -- (ahead of earth.update, which is not pcall'd)
   pcall(menuPause.update)      -- (a pause request held back while BeamNG.Earth held the game)
   pcall(logPausedSim, dtReal or 0, dtSim or 0)
@@ -2690,7 +2848,22 @@ function M.onUpdate(dtReal, dtSim)
     facing.t = facing.t + dtReal
     facing.ready = earth.ready() and facing.t > 2 and (facing.ready + dtReal) or 0
     if facing.ready >= runner.TELEPORT_SETTLE_S then
-      local fok, placed, how = pcall(runner.faceStage, facing.stage, facing.eventId)
+      local fok, placed, how
+      if facing.atc then fok, placed, how = pcall(runner.faceAtc, facing.stage, nil, facing.eventId)
+      else fok, placed, how = pcall(runner.faceStage, facing.stage, facing.eventId) end
+      -- (no road map at the ATC yet: on the matched file's ATC road point, else turned toward the start, as a rally's
+      --  skipped transit lands; Run stage sets the car down properly later)
+      local ctl = facing.atc and not (fok and placed) and facing.stage.controls
+      if ctl and ctl.atc then
+        local okR, onRoad = pcall(events.controlOnRoad, facing.eventId, facing.stage.id, 'atc', ctl.atc)
+        if okR and onRoad then fok, placed, how = pcall(runner.faceAtcFrom, facing.stage, onRoad) end
+        local st = ctl.start or (facing.stage.line and facing.stage.line[1]
+          and { lat = facing.stage.line[1][1], lon = facing.stage.line[1][2] })
+        if not (fok and placed) and st then
+          fok, placed = pcall(runner.turnToward, st.lat, st.lon)
+          how = 'turned toward the start'
+        end
+      end
       log('I', logTag, 'Go to start: the car set down (' .. tostring(fok and placed and how or 'not moved') .. ')')
       if message == 'Waiting for the world to load...' then message = nil end
       facing = nil
@@ -2740,13 +2913,18 @@ function M.backOnRoad()
   if mpOn then return false end
   local okR, mine = pcall(rallyRun.recoverKey)
   if okR and mine then return true end
-  -- (a single stage: the car mended as well, as the game's own reset would -- that one is held off, stageResetBlock)
+  -- (a single stage: the car mended as well, as the game's own reset would -- that one comes here too, resetWrapSync)
   local okS, single = pcall(runner.singleStageLive)
   local ok, r = pcall(runner.backOnRoad, { repair = okS and single == true }) return ok and r end
-function M.flipUpright() local ok, r = pcall(runner.flipUpright) return ok and r end
+-- (bug sweep A3: on a rally's road section a flip costs +10 s, rallyRun.onFlip)
+function M.flipUpright()
+  local ok, r = pcall(runner.flipUpright)
+  if ok and r then pcall(rallyRun.onFlip) end
+  return ok and r
+end
 -- (1.7.0, #25) The pad's rally recovery (D-pad right): the rally's recovery key. (2026-11-26) On a single stage too:
--- Back on the road, the car mended; the game's own reset on the same button is held off then (stageResetBlock).
--- Anywhere else it does nothing, and the button is the game's own reset.
+-- Back on the road, the car mended. The game's own reset on the same button does the same then (resetWrapSync):
+-- the one press is acted on once (samePress). Anywhere else it does nothing, and the button is the game's own reset.
 function M.rallyRecover()
   if mpOn then return false end
   -- (a card up: the d-pad is the card's, cardInput)
@@ -2754,9 +2932,13 @@ function M.rallyRecover()
   local r = rallyRun.active()
   if not r or r.done then
     local okS, live = pcall(runner.singleStageLive)
-    if okS and live then return M.backOnRoad() end
+    if okS and live then
+      if samePress() then return true end
+      return M.backOnRoad()
+    end
     return false
   end
+  if samePress() then return true end
   local ok, r = pcall(rallyRun.recoverKey)
   return ok and r
 end
@@ -2770,9 +2952,10 @@ function M.cardClick(what) local ok, r = pcall(cardInput.click, what) return ok 
 -- the car's answer to runner.lua's ground question: its wheels' ground models (the stage's surface, surface.lua)
 function M.groundSample(names) pcall(runner.groundSample, names) end
 
--- A reset by the player (the game's trackVehReset hook: once a press, a held rewind included): +15 s during the timed
--- stage (setting resetPenalty).
+-- A reset by the player (the game's trackVehReset hook: once a press, a held rewind included): +5 s during the timed
+-- stage (setting resetPenalty). While the game's reset is redirected, one with no car id waits a frame (trackHeard).
 function M.trackVehReset(vid)
+  if vid == nil and resetRedirect then trackHeard = true return end
   pcall(runner.onReset, vid)
 end
 
@@ -2808,6 +2991,10 @@ end
 function M.onClientEndMission()
   pcall(menuPause.releaseAll)   -- (the menu's pause request, if the level went with the page up)
   pcall(endWorldWait)
+  -- (bug sweep A15: a Go to start's wait for the set-down dropped, or its faceStage moves the car in the next level;
+  -- a playtest request too, unless it is the one that asked for the level now loading)
+  facing = nil
+  if playtest and not playtest.levelAsked then playtest = nil end
   if selftest then pcall(selftest.onClientEndMission) end
   if recce.active() then pcall(recce.stop, false) end
   -- An auto recce converts each window through the world's origin, so one still in flight when the level goes
@@ -2821,7 +3008,7 @@ function M.onClientEndMission()
   pcall(rallyRun.quit)          -- (a full rally: left, its save kept, BeamNG's own recovery back)
   pcall(rallyRun.release)
   pcall(cardInput.reset)        -- (the card's buttons given back to the game)
-  pcall(stageResetBlock, false) -- (the game's own reset given back)
+  pcall(resetWrapSync, false)   -- (the game's own reset given back)
   pcall(mapOff)                 -- (BeamNG.Earth's map key given back, the map's button hidden)
   pcall(runner.abort, true)
   pcall(earth.holdStrips, false)
@@ -2844,6 +3031,7 @@ function M.onModDeactivated()
   if fs and fs.fileExists and fs:fileExists(M.OUR_FILE) then return end   -- another mod went: not our business
   log('I', logTag, 'Earth Rally switched off: the run stopped and BeamNG.Earth left as it was')
   pcall(menuPause.releaseAll)   -- (the menu's pause request, if it went with the page up)
+  facing, playtest = nil, nil   -- (bug sweep A15: no Go to start set-down or playtest left waiting)
   if recce.active() then pcall(recce.stop, false) end
   -- An auto recce converts each window through the world's origin, so one still in flight when the level goes
   -- would answer into a world that is not there -- and the page would show a banner for something nothing is
@@ -2856,7 +3044,7 @@ function M.onModDeactivated()
   pcall(rallyRun.quit)          -- (a full rally: left, its save kept, BeamNG's own recovery back)
   pcall(rallyRun.release)
   pcall(cardInput.reset)        -- (the card's buttons given back to the game)
-  pcall(stageResetBlock, false) -- (the game's own reset given back)
+  pcall(resetWrapSync, false)   -- (the game's own reset given back)
   pcall(mapOff)                 -- (BeamNG.Earth's map key given back, the map's button hidden)
   pcall(runner.abort, true)
   pcall(earth.holdStrips, false)
@@ -2875,6 +3063,7 @@ function M.onExtensionUnloaded()
   pcall(online.probeStop)      -- (#77: and the helper look's, if one is under way)
   pcall(stats.unwatchLog)      -- (the game's log function given back)
   pcall(menuPause.releaseAll)   -- (the menu's pause request, if the module goes with the page up: a reload)
+  facing, playtest = nil, nil   -- (bug sweep A15: no Go to start set-down or playtest left waiting)
   if recce.active() then pcall(recce.stop, false) end
   -- An auto recce converts each window through the world's origin, so one still in flight when the level goes
   -- would answer into a world that is not there -- and the page would show a banner for something nothing is
@@ -2887,10 +3076,11 @@ function M.onExtensionUnloaded()
   pcall(rallyRun.quit)          -- (a full rally: left, its save kept, BeamNG's own recovery back)
   pcall(rallyRun.release)
   pcall(cardInput.reset)        -- (the card's buttons given back to the game)
-  pcall(stageResetBlock, false) -- (the game's own reset given back)
+  pcall(resetWrapSync, false)   -- (the game's own reset given back)
   pcall(mapOff)                 -- (BeamNG.Earth's map key given back, the map's button hidden)
   pcall(runner.abort, true)
   pcall(earth.holdStrips, false)
+  pcall(earthMenuFix.unwrap)    -- (BeamNG.Earth's setUiState given back)
   pcall(earth.reset)
 end
 

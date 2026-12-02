@@ -30,7 +30,7 @@
       </div>
       <div v-if="cd">
         <div class="er-set-grp">Co-driver</div>
-        <div v-if="arr(cd.voices).length" class="er-set">
+        <div v-if="arr(cd.voices).length" class="er-set" :class="{ open: voiceOpen }">
           <div class="er-set-text">
             <div class="er-set-n">Voice</div>
             <div class="er-set-d">{{ cd.locked ? "Change it between runs" : "Who reads your notes" }}</div>
@@ -139,14 +139,27 @@ const voiceLabel = computed(() => {
   const v = arr(cd.value && cd.value.voices).find(o => o.value === cd.value.voice)
   return v ? v.label : "Choose"
 })
-function toggleVoices() { if (cd.value && !cd.value.locked) voiceOpen.value = !voiceOpen.value }
+// (C29: a controller's A, or Enter, on a focused item can reach us as a keydown and as the click the UI's navigation
+//  makes of it: one press, two calls. Taken once: a second open/shut/pick within ONE_PRESS_MS is the same press,
+//  or the list opened and shut again at once)
+const ONE_PRESS_MS = 300
+let lastPress = 0
+function onePress() {
+  const now = Date.now()
+  if (now - lastPress < ONE_PRESS_MS) return false
+  lastPress = now
+  return true
+}
+function toggleVoices() {
+  if (cd.value && !cd.value.locked && onePress()) voiceOpen.value = !voiceOpen.value
+}
 const voiceBtn = ref(null)
 // (focus back on the button, or a controller is left with nothing focused once the list goes)
 function closeVoices() {
   voiceOpen.value = false
   nextTick(() => { if (voiceBtn.value && voiceBtn.value.focus) voiceBtn.value.focus({ preventScroll: true }) })
 }
-function pickVoice(v) { closeVoices(); setCodriver("voice", v) }
+function pickVoice(v) { if (!onePress()) return; closeVoices(); setCodriver("voice", v) }
 function outside(e) { if (voiceOpen.value && !(e.target.closest && e.target.closest(".er-drop"))) voiceOpen.value = false }
 watch(() => cd.value && cd.value.locked, l => { if (l) voiceOpen.value = false })
 onMounted(() => document.addEventListener("mousedown", outside))
@@ -171,6 +184,7 @@ onUnmounted(stopPolling)
   &:focus-within { border-left-color: var(--er-orange); background: rgba(255, 255, 255, 0.03);
     .er-set-d { color: var(--er-ink-2); } }
 }
+.er-set.open { align-items: flex-start; }    /* (the voice list open in its row: the name stays by the button) */
 .er-set-n { font-size: 1.15em; font-weight: 600; }
 .er-set-d { font-size: 0.9em; color: var(--er-dim); margin-top: 2px; }
 .er-seg {
@@ -192,8 +206,9 @@ onUnmounted(stopPolling)
   i { font-style: normal; font-size: 0.7em; color: var(--er-muted); align-self: center; }
   &:focus { background: rgba(255, 255, 255, 0.08); }
 }
+/* (C29: in the row, not over it: open, it pushes the rows below down instead of covering them) */
 .er-drop-list {
-  position: absolute; top: 100%; left: 0; right: 0; z-index: 20; margin-top: 2px; max-height: 15em; overflow-y: auto;
+  margin-top: 2px; max-height: 15em; overflow-y: auto;
   background: var(--er-panel-2); border-radius: 0.25rem; box-shadow: inset 0 0 0 1px var(--er-faint), 0 6px 18px rgba(0, 0, 0, 0.5);
   span { display: block; padding: 0.45em 0.9em; cursor: pointer; color: var(--er-muted); white-space: nowrap; }
   span:focus { background: rgba(255, 255, 255, 0.08); color: var(--er-ink); }

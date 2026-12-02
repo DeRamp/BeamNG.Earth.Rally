@@ -589,6 +589,27 @@ do
     #lm .. ', ' .. tostring(lm[1] and lm[1].type) .. ')')
 end
 
+-- (F52, GitHub #78) the stage's first junction: at the line's first point, or a few metres behind it (the start board
+-- just past the turn off another road), is found; a node off to the side of the start is not
+do
+  local function graphAt(jx, jy, sideX, sideY)
+    local xy = { J = { x = jx, y = jy }, W = { x = jx - 50, y = jy }, E = { x = jx + 50, y = jy },
+      N = { x = sideX or jx, y = sideY or (jy + 50) } }
+    local nbr = { J = { W = true, E = true, N = true }, W = { J = true }, E = { J = true }, N = { J = true } }
+    return { edges = 3, xy = xy, nbr = nbr, half = { J = 3, W = 3, E = 3, N = 2 } }
+  end
+  local res, along, flags = {}, {}, {}
+  for k = 0, 50 do res[k + 1] = { x = k * 4, y = 0 } along[k + 1] = k * 4 flags[k + 1] = 0 end
+  local j0 = auto.junctions(graphAt(0, 0), res, along, flags)
+  T.check(#j0 == 1 and j0[1].along == 0 and j0[1].sides and #j0[1].sides == 1,
+    'F52: a junction at the first point of the line is found (' .. #j0 .. ')')
+  local j6 = auto.junctions(graphAt(-6, 0), res, along, flags)
+  T.check(#j6 == 1 and j6[1].along == 0, 'F52: and one 6 m behind it (' .. #j6 .. ')')
+  T.check(#auto.junctions(graphAt(-20, 0), res, along, flags) == 0, 'F52: not one 20 m behind it')
+  T.check(#auto.junctions(graphAt(0, 6), res, along, flags) == 0, 'F52: nor one 6 m to the side of the start')
+  T.check(#auto.junctions(graphAt(100, 0), res, along, flags) == 1, 'a junction along the line as before')
+end
+
 ------------------------------------------------------------------------------------------ 7: no roads at all
 
 -- A stage whose corridor was all read but holds no road at all writes NOTHING.

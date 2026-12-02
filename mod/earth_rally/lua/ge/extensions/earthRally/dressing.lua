@@ -66,6 +66,7 @@ M.TAPE_PARALLEL_DEG = 45
 M.TAPE_PARALLEL_MIN_DEG = 15
 M.CLEAR_CELL_M = 50       -- (the whole line's clearance looked up in cells of this size)
 M.BOARD_BEFORE = 75       -- direction board before a turn / fork
+M.JUNCTION_BEFORE_START_M = 15   -- a junction this near before the start is taped with no ATC as well (F52)
 M.WARN_BEFORE = 100       -- radio / medical warning board
 M.POST_AFTER = 6          -- the post just after a radio / medical board
 M.MEDICAL_AFTER = 8       -- a shared post's medical boards this far after the radio ones
@@ -794,8 +795,10 @@ function M.plan(input)
 
   -- junctions: tape and boards at every one, from either source; tape only in the time control zones (ATC to start,
   -- flying finish to stop), where the road is closed but nobody races
-  local closeFrom, closeTo = startM, finishM
-  if input.atc then closeFrom = min(startM, (geo.alongBetween(line, cum, input.atc, 0, startM))) end
+  -- (F52: with no ATC, from JUNCTION_BEFORE_START_M before the start: the junction a stage starts off, just behind
+  --  its start board, is taped too)
+  local closeFrom, closeTo = startM - M.JUNCTION_BEFORE_START_M, finishM
+  if input.atc then closeFrom = min(closeFrom, (geo.alongBetween(line, cum, input.atc, 0, startM))) end
   if input.stop then closeTo = max(finishM, (geo.alongBetween(line, cum, input.stop, finishM, cum[#cum]))) end
   local solved = {}
   local js = {}

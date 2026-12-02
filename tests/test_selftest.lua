@@ -314,8 +314,12 @@ do
   T.check(runner.current() == nil and layout == 'beamngEarth', 'the run closed, the layout back')
   T.check(rep and rep.timings.stage and rep.timings.offroute and rep.run and rep.run.resets == 1,
     'timings per phase, the run\'s result (one reset)')
+  -- (stats' own log wrapper, put on by main.onExtensionLoaded before the run, taken off first: under it the
+  -- self-test must have put back the test's log)
+  require('earthRally/stats').unwatchLog()
   T.check(log == testLog and guihooks.queueStream ~= nil and not tostring(st.current().hookError or ''):match('.'),
-    'the log and stream hooks taken out, no error in them')
+    'the log and stream hooks taken out, no error in them (log back: ' .. tostring(log == testLog) .. ', error: '
+      .. tostring(st.current().hookError) .. ')')
   if os.getenv('SELFTEST_DUMP') then for _, c in ipairs(rep.checks) do print(c.ok, c.t, c.name, c.detail) end end
   T.check(not st.active(), 'the self-test is over')
 end

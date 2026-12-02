@@ -43,7 +43,12 @@
         <BngButton v-if="st.run && st.run.busy" :accent="ACCENTS.outlined" @click="action('abort')">Stop the run</BngButton>
         <!-- No Download / Not now here: the answer lives in the stage's own row and on its page, in the Auto
              recce column, so one press is answered where it was made. The banner still SAYS what is waiting. -->
-        <BngButton v-if="auto" :accent="ACCENTS.outlined" @click="action('autoRecceStop')">{{ autoStopLabel }}</BngButton>
+        <template v-if="auto && stopAsk === 'bar'">
+          <span class="er-fb-warn">{{ STOP_ASK }}</span>
+          <BngButton :accent="ACCENTS.main" @click="stopAuto('bar')">{{ autoStopLabel }}</BngButton>
+          <BngButton :accent="ACCENTS.outlined" @click="stopAsk = null">Cancel</BngButton>
+        </template>
+        <BngButton v-else-if="auto" :accent="ACCENTS.outlined" @click="stopAuto('bar')">{{ autoStopLabel }}</BngButton>
         <template v-if="st.recce">
           <BngButton :accent="ACCENTS.main" @click="action('recceSave')">Save recce</BngButton>
           <BngButton :accent="ACCENTS.outlined" @click="action('recceSaveAnyway')">Save anyway</BngButton>
@@ -176,7 +181,12 @@
                 <BngButton :accent="ACCENTS.main" @click.stop="action('autoRecceDownload')">Download</BngButton>
                 <BngButton :accent="ACCENTS.outlined" @click.stop="action('autoRecceSkip')">Not now</BngButton>
               </template>
-              <BngButton v-else-if="autoRow(s)" :accent="ACCENTS.outlined" @click.stop="action('autoRecceStop')">{{ autoStopLabel }}</BngButton>
+              <template v-else-if="autoRow(s) && stopAsk === 'row'">
+                <span class="er-fb-warn">{{ STOP_ASK }}</span>
+                <BngButton :accent="ACCENTS.main" @click.stop="stopAuto('row')">{{ autoStopLabel }}</BngButton>
+                <BngButton :accent="ACCENTS.outlined" @click.stop="stopAsk = null">Cancel</BngButton>
+              </template>
+              <BngButton v-else-if="autoRow(s)" :accent="ACCENTS.outlined" @click.stop="stopAuto('row')">{{ autoStopLabel }}</BngButton>
               <!-- (ui revamp) no per-row Reset: it is under More on the stage's page, where there is room to say
                    what it removes -->
             </span>
@@ -322,7 +332,12 @@
               <BngButton :accent="ACCENTS.main" @click="action('autoRecceDownload')">Download {{ MB(autoAsk.bytes) }}</BngButton>
               <BngButton :accent="ACCENTS.outlined" @click="action('autoRecceSkip')">Not now</BngButton>
             </template>
-            <BngButton v-else-if="autoHere" :accent="ACCENTS.outlined" @click="action('autoRecceStop')">{{ auto.prepLeft > 1 ? autoStopLabel : "Stop the auto recce" }}</BngButton>
+            <template v-else-if="autoHere && stopAsk === 'page'">
+              <span class="er-fb-warn">{{ STOP_ASK }}</span>
+              <BngButton :accent="ACCENTS.main" @click="stopAuto('page')">{{ auto.prepLeft > 1 ? autoStopLabel : "Stop the auto recce" }}</BngButton>
+              <BngButton :accent="ACCENTS.outlined" @click="stopAsk = null">Cancel</BngButton>
+            </template>
+            <BngButton v-else-if="autoHere" :accent="ACCENTS.outlined" @click="stopAuto('page')">{{ auto.prepLeft > 1 ? autoStopLabel : "Stop the auto recce" }}</BngButton>
             <!-- menu.lua sets autoCan only on a stage with no line, so on a stage that has one the Auto recce
                  button is already absent and Reset is simply its v-else-if: the row keeps four buttons, never
                  five. A matched line goes at once (1.25 s to make again); a driven recce asks first, because it
@@ -561,6 +576,16 @@ const autoFootR = computed(() => {
 })
 // (1.7.2) a full rally getting its stages ready: Stop stops them all, and says how many
 const autoStopLabel = computed(() => (auto.value && auto.value.prepLeft > 1 ? `Stop all ${auto.value.prepLeft}` : "Stop"))
+// (bug sweep 23) Stop while a full rally gets its stages ready holds out the stages with no line: asked first, where it
+// was pressed ('bar', 'row', 'page'). A single stage's Stop stops at once, as before.
+const STOP_ASK = "Stop? Stages not ready yet are left out of the rally."
+const stopAsk = ref(null)
+watch(auto, a => { if (!a || !a.prepLeft) stopAsk.value = null })
+function stopAuto(where) {
+  if (auto.value && auto.value.prepLeft && stopAsk.value !== where) { stopAsk.value = where; return }
+  stopAsk.value = null
+  action("autoRecceStop")
+}
 const autoRow = s => !!(auto.value && rly.value && auto.value.eventId === rly.value.id && auto.value.stageId === s.id)
 const autoHere = computed(() => !!(auto.value && stg.value &&
   auto.value.eventId === stg.value.eventId && auto.value.stageId === stg.value.id))
@@ -1017,11 +1042,18 @@ function wxStep(d) {
 // (the D-pad / stick and the arrow keys, as BeamNG's UI nav sends them: only while the row has the focus)
 function wxNav(d) { if (wxVal.value && document.activeElement === wxVal.value) wxStep(d) }
 function action(what, eventId, stageId) {
-  luaAction(what, eventId, stageId, () => {
+  luaAction(what, eventId, stageId, r => {
+    // (E45) an auto recce's "checking what map data is missing" and the like say how it began: gone when it ends
+    autoStartMsg = what === "autoRecce" && r && r.ok ? r.message || "" : autoStartMsg
     if (view.value === "stage" && sel.value.stageId) loadStage(sel.value.eventId, sel.value.stageId, sel.value.pass)
     if (view.value === "rally" && sel.value.eventId) loadRally(sel.value.eventId)
   })
 }
+let autoStartMsg = ""
+watch(auto, (now, was) => {
+  if (was && !now && autoStartMsg && busyMsg.value === autoStartMsg) busyMsg.value = ""
+  if (!now) autoStartMsg = ""
+})
 
 // the poll: the state every second, the page's own data every two
 let timer = null

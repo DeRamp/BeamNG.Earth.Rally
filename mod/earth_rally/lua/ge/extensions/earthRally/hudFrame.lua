@@ -144,6 +144,27 @@ M.WARN_WORDS = { noserver = 'no server', lost = 'reconnecting', edge = 'world ed
                  drophold = 'loading ground', starting = 'starting', offline = 'offline data',
                  degraded = 'data missing' }
 
+-- (E47) BeamNG.Earth's banner sentence cut to one line for the rally block: up to its first ':' or '.' (what follows
+-- is detail: host names, lists of sources), at most WARN_TEXT_MAX characters. nil for no text.
+M.WARN_TEXT_MAX = 60
+function M.shortWarn(text)
+  if type(text) ~= 'string' then return nil end
+  local t = text:gsub('%s+', ' '):gsub('^ ', '')
+  local cut = t:find('[:.] ') or t:find('[:.]$')
+  if cut then t = t:sub(1, cut - 1) end
+  t = t:gsub(' $', '')
+  if t == '' then return nil end
+  if #t > M.WARN_TEXT_MAX then
+    local s = t:sub(1, M.WARN_TEXT_MAX)
+    s = s:match('^(.*%S)%s+%S*$') or s     -- (at a word)
+    -- (not inside a UTF-8 character)
+    while #s > 0 and s:byte(#s) >= 0x80 and s:byte(#s) < 0xC0 do s = s:sub(1, -2) end
+    if #s > 0 and s:byte(#s) >= 0xC0 then s = s:sub(1, -2) end
+    t = s .. '\226\128\166'
+  end
+  return t
+end
+
 -- Where the car is and what BeamNG.Earth has to say about it, for the HUD's own row (its strips are off screen
 -- during a stage). nil when there is nothing to say.
 function M.whereOf(ctx)
@@ -158,7 +179,7 @@ function M.whereOf(ctx)
   local b = ctx.earthBanner
   local warn = nil
   if type(b) == 'table' and b.visible and M.WARN_WORDS[b.id] then
-    warn = { label = M.WARN_WORDS[b.id], level = b.level or 'info', text = b.text }
+    warn = { label = M.WARN_WORDS[b.id], level = b.level or 'info', text = M.shortWarn(b.text) }
   end
   local load = nil
   if type(ctx.loading) == 'table' and tonumber(ctx.loading.done) and tonumber(ctx.loading.total) then
@@ -363,7 +384,7 @@ function M.build(run, ctx)
   ctx = ctx or {}
   local c = ctx.c or {}
   c.stoppedMs, c.startZoneBeforeM, c.stopRadiusM = c.stoppedMs or 1.0, c.startZoneBeforeM or 12, c.stopRadiusM or 25
-  c.jumpStartS, c.resetS, c.missedAtcS = c.jumpStartS or 10, c.resetS or 10, c.missedAtcS or 60
+  c.jumpStartS, c.resetS, c.missedAtcS = c.jumpStartS or 10, c.resetS or 5, c.missedAtcS or 60
   local units = ctx.units == 'mi' and 'mi' or 'km'
   local ours = { v = 1, state = run and run.state or 'idle', units = units, preview = ctx.preview or nil, show = {} }
   if not run then
@@ -525,8 +546,12 @@ function M.build(run, ctx)
   ours.hints = M.hintsFor(s, { rally = run.inRally })
   show.hints = ours.hints and not ctx.preview and true or nil
 
-  -- a menu is up: ours draws nothing (the stock apps are the game's own business)
-  if ctx.uiHidden then ours.show = {} end
+  -- a menu is up: ours draws nothing, and the stock stage apps step aside with it (E48: they drew over the menu where
+  -- ours had gone). Its state is kept, so they come back as they were when the menu closes.
+  if ctx.uiHidden then
+    ours.show = {}
+    rl.showStageApps = false
+  end
   if ctx.noRallyLoop then return nil, ours end
   if rl.activeState == 'inactive' then
     return { activeState = 'inactive', showStageApps = false }, ours
