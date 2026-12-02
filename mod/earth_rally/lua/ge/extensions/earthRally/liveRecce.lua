@@ -277,11 +277,11 @@ end
 -- (events.noRoad: Incomplete OSM data). Never once a line is kept (it clears the note). Returns true when noted now.
 function M.saveNoRoad(lr)
   if not lr.noRoad or lr.final or lr.noRoadSaved then return false end
-  lr.noRoadSaved = true
   local ok, err = pcall(events.saveNoRoad, lr.event.id, lr.stage.id, { mapKey = events.mapKey(lr.stage.line),
     recceVersion = ar.VERSION, lengthM = lr.noRoad.lengthM, gapM = lr.noRoad.gapM,
     date = os.date('!%Y-%m-%dT%H:%M:%SZ') })
   if not ok then log('E', 'earthRally', 'live recce: the no-road note could not be saved: ' .. tostring(err)) return false end
+  lr.noRoadSaved = true
   log('I', 'earthRally', 'live recce: ' .. tostring(lr.stage.id) .. ' has no road on the map anywhere: noted')
   return true
 end

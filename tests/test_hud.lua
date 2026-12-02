@@ -367,7 +367,7 @@ do
     cards[1].lengthM == 15000 and cards[1].driven == 1, 'Rallies: a card with stages, km and how many driven')
   local r = menu.rally('ev')
   T.check(#r.list == 3 and r.list[1].ss == 1 and r.list[3].ss == 3 and r.list[1].status == 'ready' and
-    r.list[2].status == 'recce' and r.list[3].status == 'none' and r.list[1].best == 290 and r.list[2].best == nil,
+    r.list[2].status == 'osm' and r.list[3].status == 'none' and r.list[1].best == 290 and r.list[2].best == nil,
     'a rally: SS numbers in map order, each stage\'s status and best')
   local s = menu.stage('ev', 'a', 'start')
   T.check(s.ss == 1 and s.ssCount == 3 and s.canDrive and s.status == 'ready' and not s.atc and not s.stop,
@@ -402,8 +402,8 @@ do
   files['/earthRally/matched/ev__a.json'].gainM, files['/earthRally/matched/ev__a.json'].lossM = nil, nil
   events.forget()
   local s2 = menu.stage('ev', 'b', 'ATC')
-  T.check(s2.status == 'recce' and s2.note:find('1.2 km') and s2.atc and s2.stop,
-    'a stage with a gap: missing road segments')
+  T.check(s2.status == 'osm' and s2.note:find('1.2 km') and s2.atc and s2.stop,
+    'a stage with 1.2 km off the map: Incomplete OSM data')
   -- a line of two points 1.1 km apart, both at height 0: a straight with no corner, and no height to read (every
   -- point at one height is a line that was given none, not a flat road) -- so Gain and Loss are dashes
   T.check(s2.corners == 0 and s2.gainM == nil and s2.lossM == nil, 'a straight line with no heights: 0 corners, no climb')

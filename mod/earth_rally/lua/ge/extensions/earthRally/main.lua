@@ -1574,6 +1574,8 @@ doAction = function(what, eventId, stageId, fromPanel, queued)
     -- under a stage that now has no line at all
     autoLines[autoKey(ev.id, stage.id)] = nil
     if not (removed.recce or removed.matched) then
+      -- (only the note that it has no road on the map: its Incomplete OSM data flag goes; read again when driven)
+      if removed.noroad then return res(true, string.format('%s: its Incomplete OSM data flag removed.', stage.name)) end
       return res(true, string.format('%s had no line to remove.', stage.name))
     end
     local what_ = (removed.recce and removed.matched) and 'its recce and its matched line'
