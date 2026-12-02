@@ -6,7 +6,7 @@
     <div class="er-tab-kick">Earth Rally</div>
     <div v-if="now" class="er-tab-now"><span>{{ now.what }}</span>{{ now.name }}</div>
     <BngButton :accent="ACCENTS.main" class="er-tab-go" @click="openMenu()">Rally menu</BngButton>
-    <div class="er-tab-sub"><span class="er-k">Ctrl+Alt+K</span>opens it while you drive</div>
+    <div v-if="!pad" class="er-tab-sub"><span class="er-k">Ctrl+Alt+K</span>opens it while you drive</div>
   </div>
 </template>
 
@@ -14,6 +14,9 @@
 import { computed, onMounted } from "vue"
 import { BngButton, ACCENTS } from "@/common/components/base"
 import { openMenu, state, refreshState } from "./store.js"
+import { usePad } from "./pad.js"
+
+const pad = usePad()
 
 onMounted(() => refreshState())
 // a full rally under way first, else a stage being driven

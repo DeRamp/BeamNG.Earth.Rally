@@ -29,7 +29,7 @@
         <BngButton class="er-main" :class="{ 'er-picked': ring('recover') }" :accent="ACCENTS.main" @click="act('recover')">Recover · Super Rally</BngButton>
         <BngButton :class="{ 'er-picked': ring('keep') }" :accent="ACCENTS.outlined" @click="act('keep')">Keep going</BngButton>
       </div>
-      <div class="er-foot er-keys"><span><span class="er-k er-ka">A</span>Select</span><span><span class="er-k er-kb">B</span>Keep going</span><span class="er-paused">Game paused</span></div>
+      <div class="er-foot er-keys"><template v-if="padOn"><span><span class="er-k er-ka">A</span>Select</span><span><span class="er-k er-kb">B</span>Keep going</span></template><span v-else><span class="er-kk">Enter</span>Select</span><span class="er-paused">Game paused</span></div>
     </template>
     <template v-else-if="load">
       <div class="er-qtop"><div class="er-kick">Time control{{ loadSs ? ` · ${loadSs}` : "" }}</div><div class="er-name">Load the stage?</div></div>
@@ -38,7 +38,7 @@
         <BngButton class="er-main" :class="{ 'er-picked': ring('load') }" :accent="ACCENTS.main" @click="act('load')">{{ loadSs ? `Load ${loadSs}` : "Load the stage" }}</BngButton>
         <BngButton :class="{ 'er-picked': ring('notYet') }" :accent="ACCENTS.outlined" @click="act('notYet')">Not yet</BngButton>
       </div>
-      <div class="er-foot er-keys"><span><span class="er-k er-ka">A</span>Select</span><span><span class="er-k er-kb">B</span>Not yet</span><span class="er-paused">Game paused</span></div>
+      <div class="er-foot er-keys"><template v-if="padOn"><span><span class="er-k er-ka">A</span>Select</span><span><span class="er-k er-kb">B</span>Not yet</span></template><span v-else><span class="er-kk">Enter</span>Select</span><span class="er-paused">Game paused</span></div>
     </template>
     <template v-else>
     <!-- (ui revamp, docs/mockups-ui-revamp/plan.html mock-up 4) the menu's panel and type: a kicker over the name -->
@@ -103,7 +103,7 @@
       <!-- (1.6.2, #18) just the card gone, back to driving: runner.resultsAction's last case -->
       <BngButton class="er-close" :class="{ 'er-picked': ring('close') }" :accent="ACCENTS.outlined" @click="act('close')">Close</BngButton>
     </div>
-    <div class="er-foot">{{ rc ? (rc.next && !rc.last ? (rc.driven ? `Next: ${rc.next}. Close and follow the arrows.` : `Next: ${rc.next}. Time card (Ctrl+Alt+K) to go on.`) : "") : "The game is paused: Close (B) to drive on." }}</div>
+    <div class="er-foot">{{ rc ? (rc.next && !rc.last ? (rc.driven ? `Next: ${rc.next}. Close and follow the arrows.` : `Next: ${rc.next}. Time card (${padOn ? "View" : "Ctrl+Alt+K"}) to go on.`) : "") : `The game is paused: Close${padOn ? " (B)" : ""} to drive on.` }}</div>
     </template>
   </div>
 </template>
@@ -401,6 +401,7 @@ function act(what) {
 .er-k { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
   font: 700 14px "Noto Sans", sans-serif; color: var(--er-on-light); margin-right: 8px; }
 .er-ka { background: var(--er-faster); }
+.er-kk { font: 700 14px "Overpass Mono", monospace; padding: 2px 8px; margin-right: 8px; border-radius: 4px; background: var(--er-ink); color: var(--er-on-light); }
 .er-kb { background: var(--er-slower); }
 .er-paused { margin-left: auto; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--er-dim); }
 .er-rally { margin: 0 40px 10px; }

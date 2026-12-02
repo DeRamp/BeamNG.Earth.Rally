@@ -29,7 +29,7 @@
           <div v-else class="er-wait">
             <div class="er-w1">Due {{ wait.due || L.card.due }} — check in at your minute</div>
             <div class="er-cd">{{ mmss(wait.leftS) }}</div>
-            <div v-if="!earlyCost" class="er-w2" @click="skipWait"><span class="er-kbd">Shift+E</span>or <span class="er-k er-ky">Y</span>Skip the wait</div>
+            <div v-if="!earlyCost" class="er-w2" @click="skipWait"><span v-if="pad" class="er-k er-ky">Y</span><span v-else class="er-kbd">Shift+E</span>Skip the wait</div>
           </div>
         </div>
         <div class="er-r">
@@ -84,6 +84,7 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue"
 import { BngButton, ACCENTS } from "@/common/components/base"
 import { vBngUiNavFocus, vBngOnUiNav } from "@/common/directives"
 import { engineLua, arr, refreshState, focusButton, mmss } from "./store.js"
+import { usePad } from "./pad.js"
 
 // up: true while the screen is up (the page under it stops drawing itself, #60)
 const emit = defineEmits(["view", "up"])
@@ -115,6 +116,7 @@ function navLog(n) {
   engineLua(`log('I', 'earthRally', ${JSON.stringify(`loading screen got ${n} from the pad (ready ${!!(L.value && L.value.ready)})`)})`)
 }
 function okPress() { if (L.value && L.value.kind === "atc" && L.value.ready && (!wait.value || earlyCost.value)) cont() }
+const pad = usePad()
 
 // ---- the rally loop, timed: nil on an untimed rally, so its card is as before
 const wait = computed(() => {

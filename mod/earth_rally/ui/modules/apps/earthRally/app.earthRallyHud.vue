@@ -45,7 +45,7 @@
       <div v-else-if="f.missedAtc"><div class="er-label">Time control</div><div class="er-mono er-warn">missed +60 s</div></div>
       <div v-else><div class="er-label">Start</div><div class="er-mono">on the line</div></div>
       <div><div class="er-label">Your start</div><div class="er-mono er-pink">{{ f.startAt ? fmt.clock(f.startAt) : "when you stop" }}</div></div>
-      <div v-if="f.state === 'toStart'" class="er-timecard-hint">On the line, stopped: <span class="er-kbd">Interact (Shift+E)</span> skips the wait</div>
+      <div v-if="f.state === 'toStart'" class="er-timecard-hint">On the line, stopped: <span class="er-kbd">{{ padOn ? "Interact" : "Interact (Shift+E)" }}</span> skips the wait</div>
       </div>
       <div v-if="show.where === 'timecard'" class="er-where">
         <span class="er-where-pin"></span>
@@ -150,6 +150,10 @@
 import { ref, computed } from "vue"
 import { useStreams } from "@/services/events"
 import * as fmt from "./format.js"
+import useControls from "@/services/controls"
+// (a controller in use: no keyboard key in the hint; the game's own flag, as app.earthRallyResults.vue reads it)
+const controls = useControls()
+const padOn = computed(() => !!(controls && controls.focusIfController))
 
 const f = ref(null)
 useStreams(["earthRally"], streams => {
