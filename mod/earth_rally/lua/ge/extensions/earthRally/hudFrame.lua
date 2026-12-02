@@ -317,23 +317,25 @@ function M.approachText(a, units, tr)
   if a.stop then return tostring(a.name or 'the stage') .. d .. ' · ' .. a.stop end
   if a.rally then
     return 'Transit to ' .. tostring(a.name or 'the stage') .. d ..
-      ' · follow the arrows · Recover: Backspace / D-pad → · Time card: Ctrl+Alt+K'
+      ' · follow the arrows'   -- (its keys in the strip below, by the device in use)
   end
   return 'Route to ' .. tostring(a.name or 'the stage') .. d .. ' · gets ready as you arrive'
 end
 
--- (1.7.0, #27) The controls for what the player can do now, a short strip at the foot of the screen: { { keys,
--- what }... } or nil. ctx.rally: a full rally is under way (its recovery has a pad button, D-pad right).
+-- (1.7.0, #27) The controls for what the player can do now, a short strip at the foot of the screen: { { keys, pad,
+-- what }... } or nil. keys: the keyboard's; pad: a controller's, nil where it has none (the HUD shows one or the
+-- other by the device in use, the owner 2026-12-02). ctx.rally: a full rally is under way (its recovery is D-pad
+-- right and its time card View on a pad: main.lua rallySelect).
 function M.hintsFor(state, ctx)
   local rallyOn = ctx and ctx.rally
-  local recover = { keys = rallyOn and 'Backspace · D-pad →' or 'Backspace', what = 'Recover' }
-  local menuKey = { keys = 'Ctrl+Alt+K', what = rallyOn and 'Time card' or 'Menu' }
+  local recover = { keys = 'Backspace', pad = rallyOn and 'D-pad →' or nil, what = 'Recover' }
+  local menuKey = { keys = 'Ctrl+Alt+K', pad = rallyOn and 'View' or nil, what = rallyOn and 'Time card' or 'Menu' }
   if state == 'transit' then
     return { recover, menuKey }
   elseif state == 'toAtc' or state == 'toStart' or state == 'running' or state == 'toStop' then
     return { recover, { keys = 'Shift+Backspace', what = 'Flip upright' }, menuKey }
   elseif state == 'waitStart' then
-    return { { keys = 'Shift+E · RB+Y', what = 'Skip the wait' }, menuKey }
+    return { { keys = 'Shift+E', pad = 'RB+Y', what = 'Skip the wait' }, menuKey }
   end
   return nil
 end

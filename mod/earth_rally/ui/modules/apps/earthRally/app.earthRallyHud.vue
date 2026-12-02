@@ -45,7 +45,7 @@
       <div v-else-if="f.missedAtc"><div class="er-label">Time control</div><div class="er-mono er-warn">missed +60 s</div></div>
       <div v-else><div class="er-label">Start</div><div class="er-mono">on the line</div></div>
       <div><div class="er-label">Your start</div><div class="er-mono er-pink">{{ f.startAt ? fmt.clock(f.startAt) : "when you stop" }}</div></div>
-      <div v-if="f.state === 'toStart'" class="er-timecard-hint">On the line, stopped: <span class="er-kbd">Interact (Shift+E)</span> skips the wait</div>
+      <div v-if="f.state === 'toStart'" class="er-timecard-hint">On the line, stopped: <span class="er-kbd">{{ padOn ? "RB+Y" : "Shift+E" }}</span> skips the wait</div>
       </div>
       <div v-if="show.where === 'timecard'" class="er-where">
         <span class="er-where-pin"></span>
@@ -138,8 +138,8 @@
     </div>
 
     <!-- 7 (1.7.0, #27) the controls for now, a quiet strip at the foot of the screen: keys, then what they do -->
-    <div v-if="show.hints && hints.length" class="er-hints">
-      <span v-for="(h, i) in hints" :key="i" class="er-hint"><span class="er-hint-k">{{ h.keys }}</span>{{ h.what }}</span>
+    <div v-if="show.hints && hintsNow.length" class="er-hints">
+      <span v-for="(h, i) in hintsNow" :key="i" class="er-hint"><span class="er-hint-k">{{ padOn ? h.pad : h.keys }}</span>{{ h.what }}</span>
     </div>
 
     <div v-if="f.preview && f.previewLabel" class="er-preview">HUD preview: {{ f.previewLabel }}</div>
@@ -150,6 +150,12 @@
 import { ref, computed } from "vue"
 import { useStreams } from "@/services/events"
 import * as fmt from "./format.js"
+import useControls from "@/services/controls"
+// (a controller in use: no keyboard key in the hint; the game's own flag, as app.earthRallyResults.vue reads it)
+const controls = useControls()
+const padOn = computed(() => !!(controls && controls.focusIfController))
+// the strip's hints for the device in use: a pad's only where it has a button
+const hintsNow = computed(() => hints.value.filter(h => h && (padOn.value ? h.pad : h.keys)))
 
 const f = ref(null)
 useStreams(["earthRally"], streams => {

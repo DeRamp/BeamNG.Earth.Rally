@@ -95,6 +95,7 @@ M.STOP_CONTROL_RADIUS_M = 25
 M.STOPPED_MS = 1.0
 M.START_ZONE_BEFORE_M = 12     -- stopped this far before the start line (or less), beside it: on the line
 M.START_ZONE_OFF_M = 8
+M.START_NEAR_M = 100     -- (on the way to the start: the distance by the stage's line only this near the start)
 M.START_GAP_S = 30             -- the start time at least this long after checking in at the ATC: the next half
                                -- minute mark (hh:mm:00 or hh:mm:30) from there, so the wait is 30-60 s
 M.LATE_GAP_S = 10              -- late at the start: the next half-minute mark at least this far on
@@ -2090,14 +2091,22 @@ local function stepToStart(dt)
   -- ATC, while it is still away from it)
   local onLine = off <= M.OFF_ROUTE_M
   props.update(p, earth.toGame, onLine and along or nil)
-  run.toControlM = run.startM - along
   local sp = geo.pointAt(run.line, run.cum, run.startM)
+  -- (by the line only once the car is on it by the start: before that the nearest point of the stage can be well
+  -- past the start -- a stage looping back by its time control, the road in meeting it partway -- and a distance
+  -- gone negative is drawn as "back" by the stock readout. Off the line, or not yet by the start: straight there)
+  local straight = math.sqrt((p.x - sp.x) ^ 2 + (p.y - sp.y) ^ 2)
+  local byStart = onLine and straight <= M.START_NEAR_M
+  run.toControlM = byStart and run.startM - along or straight
+  -- (not by the start: the line followed from the start next frame, not from that later part, or it could stay
+  -- locked there once the car comes by the start -- the zone never offered)
+  if not byStart then run.prevAlong = run.startM end
   run.startTarget = run.startTarget or {}
   run.startTarget.pos = sp
-  if not (run.zone and run.zone.stopped) and not gpsLeads(math.sqrt((p.x - sp.x) ^ 2 + (p.y - sp.y) ^ 2), dt) then
+  if not (run.zone and run.zone.stopped) and not gpsLeads(straight, dt) then
     routeTo(run.startTarget, dt)   -- (none once stopped in the zone)
   end
-  if along > run.startM + 2 and off <= M.START_ZONE_OFF_M and not run.zone then
+  if byStart and along > run.startM + 2 and off <= M.START_ZONE_OFF_M and not run.zone then
     if not run.overLine then say('Back up behind the start line.', 3, 'warning') end
     run.overLine = true
     return

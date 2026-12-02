@@ -13,7 +13,7 @@ past the time control. `along` is then bigger than `startM`, the distance goes n
 negative start-line distance as "back". The same snap can also fire "Back up behind the start line." early, since
 that test (`along > startM + 2 and off <= START_ZONE_OFF_M`) does not check the car is near the start either.
 
-**Fix (planned, not built).** In `stepToStart`: use `startM - along` only while the car is on the line near the
+**Fix (built 2026-12-02).** In `stepToStart`: use `startM - along` only while the car is on the line near the
 start (off <= OFF_ROUTE_M and within ~100 m of the start point, as the missed-ATC check in `stepToAtc` already does);
 otherwise send the straight distance to the start point, as `stepToAtc` does for the time control. Give the
 "Back up" test the same near-the-start condition. Test in `tests/test_run.lua`: a line that loops back past the time
@@ -37,3 +37,25 @@ A / B / Y / the pad's menu binding on a controller. Then every hint above uses i
 first: whether `BngBinding` is usable from a mod page, and what opens our menu on a pad (Ctrl+Alt+K has no pad
 binding today, so a pad player is told a key they can't press). Files: the five above, a new `EarthRallyKey.vue`,
 possibly `cardInput.lua` and `hudFrame.lua`.
+
+**Built 2026-12-02** (`pad.js`, the game's `focusIfController` flag): pad hints only with a pad in use, keyboard keys
+only otherwise. Menu bar: A / B / Y, or Ctrl+Alt+K. Finish and load cards: A / B, or Enter. Next-stage line: View or
+Ctrl+Alt+K. Loading screen: Y or Shift+E. HUD: "Interact" or "Interact (Shift+E)". Pause tab: the Ctrl+Alt+K line
+only on keyboard. Outside a rally a pad has no button for our menu: see Escape below.
+
+## Escape while driving should open the rally menu (Aidan, 2026-12-02)
+
+"When you press escape while doing any kind of driving in the mod, it should open the rally menu and let you back
+out to the main menu instead of just opening the main menu."
+
+**Now.** Esc (and a pad's Start) is the game's own pause menu. Our menu is reached by Ctrl+Alt+K, the pause menu's
+Earth Rally tab, or a pad's View during a full rally.
+
+**Plan.** While a stage, transit or rally of ours is under way, the game's pause menu opening (seen in
+`main.onUiChangedState`, as the menu already watches the UI state) is sent on to our menu instead, on the page the
+run belongs to (the time card in a rally, the stage page otherwise). Our menu gets two quiet buttons at the top:
+"Game menu" (the game's own pause menu, for its options; marked so it is not sent on again) and "Main menu" (a
+rally saved first as Save and quit does, a stage stopped, then the game's return to its main menu). Esc / Start on
+our menu closes it back to driving, as now. That also gives a pad a way into our menu at any time. Files:
+`main.lua`, `menuPause.lua`, `EarthRally.vue`, `store.js`, `tests/test_run.lua`. To check in game first: that the
+pause menu's state name is stable in 0.40.6 and that sending it on doesn't flash the game's menu.
