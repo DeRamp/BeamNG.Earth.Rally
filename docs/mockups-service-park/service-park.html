@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Service park mock-ups</title>
+<!-- Mock-ups for the service park (plan: https://claude.ai/artifact/1YcUP11vAah99K6eVcjewa). Not built. 1920x1080, the
+     look of docs/mockups-rally-loop/rally-loop.html. Self-contained: nothing fetched. Names and times are made up. -->
+<style>
+:root { --orange: #f26b1d; --orange-d: #c75b1e; --muted: #b8bcc6; --dim: #8a909a; --amber: #ffd36b; --green: #3ccf7e; --red: #e5533d;
+  --pink: rgb(225, 123, 225); --dash: rgba(66, 70, 81, .8); --mono: "Overpass Mono", ui-monospace, Consolas, monospace;
+  --page: #0d0f12; --bar: #1a1d22; --line: #2a2e35; --ink: #f0f0f0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--page); color: var(--ink); font-family: "Noto Sans", system-ui, sans-serif; }
+.mock-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 16px; background: var(--bar); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 10; }
+.mock-bar b { margin-right: 8px; }
+.mock-bar button, .vbar button { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 4px; border: 1px solid #3a3f48; background: #23272e; color: #ddd; cursor: pointer; }
+.mock-bar button.on, .vbar button.on { background: var(--orange-d); border-color: var(--orange-d); color: #fff; }
+.vbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 10px 16px; }
+.vbar .g { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin-right: 2px; }
+.vbar .sep { width: 1px; height: 22px; background: #3a3f48; margin: 0 6px; }
+.vbar .only { font-size: 14px; color: var(--amber); }
+#who { padding: 12px 16px 24px; color: var(--muted); font-size: 15px; max-width: 1400px; line-height: 1.5; margin: 0 auto; }
+#who b { color: #fff; }
+.wrap { padding: 0 16px 24px; }
+.box { position: relative; width: 100%; max-width: 1920px; margin: 0 auto; aspect-ratio: 16/9; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 1px var(--line); }
+.screen { position: absolute; top: 0; left: 0; width: 1920px; height: 1080px; transform-origin: 0 0; font-size: 16px; overflow: hidden;
+  background: linear-gradient(180deg, #8fb3cf 0%, #b9c9d2 40%, #6f7f55 41%, #55633d 70%, #3d4630 100%); }
+.screen.top { background: #2b3127; }
+.hidden { display: none !important; }
+.asphalt { position: absolute; left: 50%; bottom: 0; width: 1500px; height: 640px; transform: translateX(-50%); background: linear-gradient(180deg, #55585c, #6b6e72); clip-path: polygon(44% 0, 56% 0, 100% 100%, 0 100%); }
+.tent3d { position: absolute; border-radius: 4px; }
+.hudline { position: absolute; left: 50%; top: 110px; transform: translateX(-50%); padding: 14px 30px; border-radius: 6px; background: rgba(20,24,30,.9); border-left: 4px solid var(--orange); font-size: 22px; white-space: nowrap; }
+.hudline small { display: block; color: var(--muted); font-size: 16px; }
+.hudline.amb { border-left-color: var(--amber); }
+.dimmer { position: absolute; inset: 0; background: rgba(10,12,16,.82); }
+.page { position: absolute; inset: 0; display: flex; flex-direction: column; }
+.topb { height: 84px; flex: none; display: flex; align-items: center; gap: 20px; padding: 0 64px; background: linear-gradient(180deg, rgba(0,0,0,.8), rgba(0,0,0,.35)); }
+.title { font-size: 30px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; } .title span { color: var(--orange); }
+.crumbs { font-size: 18px; color: var(--muted); } .crumbs b { color: #fff; font-weight: 400; }
+.content { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 28px 64px; }
+.prompts { height: 56px; flex: none; display: flex; align-items: center; gap: 30px; padding: 0 64px; background: rgba(0,0,0,.6); color: var(--muted); font-size: 17px; }
+.k { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; font: 700 14px "Noto Sans", system-ui, sans-serif; color: #111; margin-right: 8px; }
+.k.a { background: #6cc24a; } .k.b { background: var(--red); } .k.y { background: #f0c419; }
+.kbd { display: inline-block; font: 700 15px var(--mono); padding: 1px 8px; border-radius: 4px; background: #fff; color: #111; margin-right: 8px; }
+.card { background: rgba(0,0,0,.6); border-radius: 10px; padding: 30px 34px; width: 900px; }
+.card h4 { margin: 0 0 4px; font-size: 34px; }
+.card .sub { color: var(--muted); font-size: 19px; }
+.clockchip { font: 700 22px var(--mono); color: var(--pink); float: right; margin-top: 8px; }
+.rows { margin-top: 22px; }
+.row { display: flex; justify-content: space-between; padding: 12px 4px; font-size: 21px; border-bottom: 1px solid rgba(255,255,255,.07); }
+.row span:last-child { font-family: var(--mono); }
+.ok { color: var(--green); }
+.btn { display: inline-flex; align-items: center; justify-content: center; padding: 14px 28px; border-radius: 4px; font-size: 20px; font-weight: 600; background: var(--orange-d); color: #fff; margin-top: 26px; }
+.btn.off { background: #3a3f48; color: #8a909a; }
+.wait { margin-top: 22px; padding: 18px 20px; border-radius: 8px; background: rgba(255, 211, 107, .08); box-shadow: inset 4px 0 0 var(--amber); }
+.wait .w1 { font-size: 20px; font-weight: 600; }
+.wait .cd { font: 700 64px var(--mono); line-height: 1.1; margin: 6px 0 4px; }
+.wait .w2 { font-size: 17px; color: var(--muted); }
+.svc { margin-top: 22px; padding: 18px 20px; border-radius: 8px; background: rgba(60, 207, 126, .08); box-shadow: inset 4px 0 0 var(--green); }
+.svc .cd { font: 700 56px var(--mono); line-height: 1.1; margin: 4px 0; }
+.svc .w2 { font-size: 17px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="mock-bar"><b>Service park</b>
+  <button data-s="park">From above</button>
+  <button data-s="hud">Driving in</button>
+  <button data-s="card">At the tent and Service out</button>
+</div>
+<div class="vbar" id="vbar"></div>
+<div class="wrap"><div class="box" id="box"><div class="screen" id="screen">
+
+  <!-- ============ from above ============ -->
+  <svg data-m="park.lot park.street" width="1920" height="1080" viewBox="0 0 1920 1080" style="position:absolute;inset:0">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#f26b1d"/></marker>
+      <g id="gaz"><rect x="-30" y="-30" width="60" height="60" fill="#1f3b73" stroke="#9fb4dd" stroke-width="2"/><path d="M-30 -30L30 30M30 -30L-30 30" stroke="#9fb4dd" stroke-width="1" opacity=".5"/></g>
+      <g id="gazO"><rect x="-30" y="-30" width="60" height="60" fill="#5b5f66" stroke="#9aa0a8" stroke-width="2"/><path d="M-30 -30L30 30M30 -30L-30 30" stroke="#9aa0a8" stroke-width="1" opacity=".5"/></g>
+      <g id="car"><rect x="-11" y="-22" width="22" height="44" rx="5" fill="#d8dde3"/><rect x="-8" y="-12" width="16" height="10" rx="2" fill="#39404a"/></g>
+      <g id="tc"><rect x="-9" y="-9" width="18" height="18" rx="2" fill="#e5533d"/></g>
+      <g id="tw"><rect x="-9" y="-9" width="18" height="18" rx="2" fill="#ffd36b"/></g>
+    </defs>
+    <text x="64" y="70" font-size="34" font-weight="700" fill="#fff" data-m="park.lot">A parking lot: one way through, Service in → your tent → Service out</text>
+    <text x="64" y="70" font-size="34" font-weight="700" fill="#fff" data-m="park.street">A street: the same row along one side of a quiet road</text>
+    <text x="64" y="108" font-size="20" fill="#b8bcc6">Top-down, 1 px ≈ 5 cm. Gazebos are the stock 3 x 3 m rally gazebo.</text>
+
+    <!-- lot -->
+    <g data-m="park.lot">
+      <rect x="0" y="900" width="1920" height="120" fill="#55585c"/><path d="M0 960H1920" stroke="#e8e8e8" stroke-width="4" stroke-dasharray="40 40"/>
+      <text x="40" y="1000" font-size="20" fill="#d0d3d8">Public road</text>
+      <rect x="360" y="180" width="1200" height="720" fill="#4a4d51" stroke="#8a8d92" stroke-width="3"/>
+      <text x="380" y="212" font-size="20" fill="#d0d3d8">Parking lot · about 60 x 36 m · parked cars and trees kept off while you are near</text>
+      <!-- entry / exit gaps -->
+      <rect x="430" y="890" width="140" height="20" fill="#4a4d51"/><rect x="1350" y="890" width="140" height="20" fill="#4a4d51"/>
+      <!-- lane -->
+      <path d="M500 950V560H1420V935" fill="none" stroke="#f26b1d" stroke-width="5" stroke-dasharray="18 12" marker-end="url(#ar)"/>
+      <path d="M960 560V470" fill="none" stroke="#f26b1d" stroke-width="5" stroke-dasharray="18 12" marker-end="url(#ar)"/>
+      <!-- yellow warning on the road -->
+      <use href="#tw" x="380" y="930"/><text x="380" y="895" font-size="18" fill="#ffd36b" text-anchor="middle">Warning</text>
+      <!-- service in -->
+      <use href="#tc" x="580" y="820"/><use href="#tc" x="420" y="820"/>
+      <text x="600" y="815" font-size="24" font-weight="700" fill="#fff">Service in</text><text x="600" y="843" font-size="19" fill="#b8bcc6">stop: check in</text>
+      <!-- your tent: two gazebos, bay box -->
+      <use href="#gaz" x="930" y="400"/><use href="#gaz" x="990" y="400"/>
+      <rect x="925" y="365" width="70" height="110" fill="none" stroke="#f26b1d" stroke-width="3" stroke-dasharray="8 6"/>
+      <use href="#car" x="960" y="420"/>
+      <rect x="880" y="320" width="30" height="16" fill="#8a7a60"/><text x="960" y="300" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">Your tent</text>
+      <text x="1040" y="500" font-size="19" fill="#b8bcc6">stop in the box: repair, save</text>
+      <!-- other crews -->
+      <use href="#gazO" x="640" y="400"/><use href="#gazO" x="700" y="400"/><use href="#car" x="670" y="420"/>
+      <use href="#gazO" x="1220" y="400"/><use href="#gazO" x="1280" y="400"/><use href="#car" x="1250" y="425"/>
+      <use href="#gazO" x="640" y="700"/><use href="#gazO" x="700" y="700"/>
+      <use href="#gazO" x="1220" y="700"/><use href="#gazO" x="1280" y="700"/><use href="#car" x="1250" y="690"/>
+      <text x="670" y="300" font-size="19" fill="#b8bcc6" text-anchor="middle">Other crews</text>
+      <!-- service out -->
+      <use href="#tc" x="1340" y="820"/><use href="#tc" x="1500" y="820"/>
+      <text x="1180" y="815" font-size="24" font-weight="700" fill="#fff">Service out</text><text x="1180" y="843" font-size="19" fill="#b8bcc6">your minute</text>
+      <use href="#tw" x="1540" y="930"/>
+      <text x="1640" y="1000" font-size="20" fill="#d0d3d8">→ next stage</text>
+    </g>
+
+    <!-- street -->
+    <g data-m="park.street">
+      <rect x="0" y="560" width="1920" height="130" fill="#55585c"/><path d="M0 625H1920" stroke="#e8e8e8" stroke-width="4" stroke-dasharray="40 40"/>
+      <rect x="0" y="470" width="1920" height="90" fill="#6c6e66"/><text x="40" y="530" font-size="20" fill="#e0e0e0">Verge / curb</text>
+      <text x="40" y="730" font-size="20" fill="#d0d3d8">Quiet road · traffic held off while you are near</text>
+      <path d="M80 660H1840" fill="none" stroke="#f26b1d" stroke-width="5" stroke-dasharray="18 12" marker-end="url(#ar)"/>
+      <path d="M960 660V560" fill="none" stroke="#f26b1d" stroke-width="5" stroke-dasharray="18 12" marker-end="url(#ar)"/>
+      <use href="#tw" x="160" y="580"/><text x="160" y="455" font-size="18" fill="#ffd36b" text-anchor="middle">Warning</text>
+      <use href="#tc" x="420" y="580"/><use href="#tc" x="420" y="705"/>
+      <text x="420" y="430" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">Service in</text><text x="420" y="458" font-size="19" fill="#b8bcc6" text-anchor="middle">stop: check in</text>
+      <use href="#gazO" x="620" y="515"/><use href="#gazO" x="680" y="515"/><use href="#car" x="650" y="535"/>
+      <use href="#gazO" x="780" y="515"/><use href="#gazO" x="840" y="515"/>
+      <use href="#gaz" x="930" y="515"/><use href="#gaz" x="990" y="515"/>
+      <rect x="925" y="480" width="70" height="120" fill="none" stroke="#f26b1d" stroke-width="3" stroke-dasharray="8 6"/><use href="#car" x="960" y="530"/>
+      <text x="960" y="430" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">Your tent</text>
+      <use href="#gazO" x="1080" y="515"/><use href="#gazO" x="1140" y="515"/><use href="#car" x="1110" y="540"/>
+      <use href="#gazO" x="1240" y="515"/><use href="#gazO" x="1300" y="515"/>
+      <text x="1190" y="430" font-size="19" fill="#b8bcc6" text-anchor="middle">Other crews</text>
+      <use href="#tc" x="1500" y="580"/><use href="#tc" x="1500" y="705"/>
+      <text x="1500" y="430" font-size="24" font-weight="700" fill="#fff" text-anchor="middle">Service out</text><text x="1500" y="458" font-size="19" fill="#b8bcc6" text-anchor="middle">your minute</text>
+      <text x="1760" y="760" font-size="20" fill="#d0d3d8">→ next stage</text>
+      <text x="960" y="840" font-size="20" fill="#b8bcc6" text-anchor="middle">About 150 m of straight, fairly flat road. Used when there is no area, lot or park near the point.</text>
+    </g>
+  </svg>
+
+  <!-- ============ driving in (in-game) ============ -->
+  <div data-m="hud.now hud.in hud.tent hud.out" style="position:absolute;inset:0">
+    <div class="asphalt"></div>
+    <!-- props, roughly in view -->
+    <div class="tent3d" data-m="hud.now" style="left:1140px;top:500px;width:170px;height:110px;background:#1f3b73;clip-path:polygon(10% 0,90% 0,100% 35%,0 35%);"></div>
+    <div class="tent3d" data-m="hud.now" style="left:1100px;top:470px;width:14px;height:70px;background:#e5533d"></div>
+    <div data-m="hud.in hud.tent hud.out">
+      <div class="tent3d" style="left:640px;top:470px;width:150px;height:96px;background:#5b5f66;clip-path:polygon(10% 0,90% 0,100% 35%,0 35%);"></div>
+      <div class="tent3d" style="left:800px;top:460px;width:150px;height:96px;background:#5b5f66;clip-path:polygon(10% 0,90% 0,100% 35%,0 35%);"></div>
+      <div class="tent3d" style="left:1000px;top:455px;width:220px;height:120px;background:#1f3b73;clip-path:polygon(8% 0,92% 0,100% 35%,0 35%);"></div>
+      <div class="tent3d" style="left:1240px;top:465px;width:150px;height:96px;background:#5b5f66;clip-path:polygon(10% 0,90% 0,100% 35%,0 35%);"></div>
+    </div>
+    <div class="tent3d" data-m="hud.in" style="left:880px;top:560px;width:18px;height:110px;background:#e5533d"></div>
+    <div class="tent3d" data-m="hud.in" style="left:1030px;top:560px;width:18px;height:110px;background:#e5533d"></div>
+    <div class="tent3d" data-m="hud.out" style="left:1500px;top:520px;width:16px;height:90px;background:#e5533d"></div>
+
+    <div class="hudline" data-m="hud.now">Stop at the board to check in<small>Service A · Pine Valley Service Park · 25 m</small></div>
+    <div class="hudline" data-m="hud.in">Stop at Service in<small>Service A · due 10:12 · 1:40 left · 30 m</small></div>
+    <div class="hudline" data-m="hud.tent">Park under your tent<small>Service A · checked in 10:11 · out 10:42 · 18 m</small></div>
+    <div class="hudline" data-m="hud.out">Stop at Service out<small>Service A · out 10:42 · 40 m</small></div>
+  </div>
+
+  <!-- ============ at the tent / service out (time card) ============ -->
+  <div data-m="card.now card.tent card.wait" style="position:absolute;inset:0">
+    <div class="asphalt"></div>
+    <div class="dimmer"></div>
+    <div class="page">
+      <div class="topb"><div class="title">Earth <span>Rally</span></div><div class="crumbs">Pine Valley Rally › <b>Service A</b></div></div>
+      <div class="content">
+        <div class="card">
+          <span class="clockchip" data-m="card.now">10:42:00</span>
+          <span class="clockchip" data-m="card.tent">10:13:05</span>
+          <span class="clockchip" data-m="card.wait">10:16:20</span>
+          <h4>Service A</h4>
+          <div class="sub">Pine Valley Service Park</div>
+          <div class="rows">
+            <div class="row"><span>Service in</span><span class="ok">10:11 · on time</span></div>
+            <div class="row" data-m="card.now"><span>Service out</span><span>10:42</span></div>
+            <div class="row" data-m="card.tent card.wait"><span>Service out</span><span>10:42</span></div>
+          </div>
+          <div class="svc" data-m="card.tent">
+            <div class="w1" style="font-size:20px;font-weight:600">In service · car repaired · saved</div>
+            <div class="cd">28:55</div>
+            <div class="w2">left before your Service out minute. Service options will go here.</div>
+          </div>
+          <div class="wait" data-m="card.wait">
+            <div class="w1">Your Service out minute is 10:42</div>
+            <div class="cd">25:40</div>
+            <div class="w2"><span class="kbd">Shift+E</span>or <span class="k y" style="margin-left:6px">Y</span>Skip the wait · early costs nothing</div>
+          </div>
+          <div class="btn" data-m="card.now">Service out → SS3 Long Gap</div>
+          <div class="btn" data-m="card.tent">Drive to Service out</div>
+          <div class="btn off" data-m="card.wait">Check out at 10:42</div>
+        </div>
+      </div>
+      <div class="prompts"><span><span class="k a">A</span>Select</span><span><span class="k b">B</span>Back</span><span data-m="card.wait"><span class="k y">Y</span>Skip the wait</span></div>
+    </div>
+  </div>
+
+</div></div></div>
+<div id="who"></div>
+<script>
+const SCREENS = {
+  park: { v: [["lot", "Parking lot", "p"], ["street", "Street", "p"]], top: true,
+    note: {
+      lot: "<b>A parking lot</b> (or a park, or the organiser's own area from the rally file: the same layout). The yellow warning board on the road, then the two red Service in boards at the entrance. Your tent is two gazebos side by side with a box under them: stop in the box. Other crews' tents fill the rest. Out past the two red Service out boards, back onto the road.",
+      street: "<b>A street</b>, when there is no area, lot or park within 300 m of the point. The same order along one side of a quiet road: Service in, the crews' tents with yours among them, Service out. Traffic is held off this stretch while you are near."
+    } },
+  hud: { v: [["now", "Now", "n"], ["in", "Service in", "p"], ["tent", "Your tent", "p"], ["out", "Service out", "p"]],
+    note: {
+      now: "<b>Now.</b> One red board and one tent on the roadside: stop at the board and you are checked in, repaired and saved.",
+      in: "<b>Service in.</b> The GPS brings you to the park's entrance. Stop at the red boards to check in, early or late as at any control.",
+      tent: "<b>Your tent.</b> Checked in: the line says where to go next and your out minute. Stop in the box under your tent: the car is repaired, the rally saved, and the time card opens.",
+      out: "<b>Service out.</b> Drive to the exit and stop at the red boards."
+    } },
+  card: { v: [["now", "Now", "n"], ["tent", "At your tent", "p"], ["wait", "At Service out, early", "p"]],
+    note: {
+      now: "<b>Now.</b> The card's button is Service out: the clock jumps to the out time and the next stage's transit starts.",
+      tent: "<b>At your tent.</b> Service time counts down to your out minute and the clock runs. Service options will go in this card later, and will cost time from it. The button only points you to the exit: you check out by driving there.",
+      wait: "<b>At Service out, early.</b> You wait for your minute, as at an ATC, or skip the wait: the clock jumps to your minute. Early costs nothing. Late costs as at any control."
+    } },
+};
+let cur = "park", curV = {};
+function go(s, v) {
+  const S = SCREENS[s];
+  v = v || curV[s] || (S.v.find(x => x[2] === "p") || S.v[0])[0];
+  cur = s; curV[s] = v;
+  const m = s + "." + v;
+  document.querySelectorAll("#screen [data-m]").forEach(e => e.classList.toggle("hidden", !e.dataset.m.split(" ").includes(m)));
+  document.querySelectorAll(".mock-bar button").forEach(b => b.classList.toggle("on", b.dataset.s === s));
+  document.getElementById("screen").classList.toggle("top", !!S.top);
+  const vb = document.getElementById("vbar");
+  const nows = S.v.filter(x => x[2] === "n"), props = S.v.filter(x => x[2] === "p");
+  const btn = x => `<button data-v="${x[0]}" class="${x[0] === v ? "on" : ""}">${x[1]}</button>`;
+  vb.innerHTML = (nows.length ? `<span class="g">Now</span>${nows.map(btn).join("")}<span class="sep"></span>` : `<span class="only">New: proposed only.</span><span class="sep"></span>`)
+    + `<span class="g">Proposed</span>${props.map(btn).join("")}`;
+  vb.querySelectorAll("button").forEach(b => b.onclick = () => go(cur, b.dataset.v));
+  document.getElementById("who").innerHTML = S.note[v];
+  try { history.replaceState(null, "", "#" + m); } catch (e) {}
+  fit();
+}
+document.querySelectorAll(".mock-bar button").forEach(b => b.onclick = () => go(b.dataset.s));
+function fit() { document.getElementById("screen").style.transform = "scale(" + (document.getElementById("box").clientWidth / 1920) + ")"; }
+addEventListener("resize", fit);
+const h = location.hash.slice(1).split(".");
+go(SCREENS[h[0]] ? h[0] : "park", SCREENS[h[0]] && SCREENS[h[0]].v.some(x => x[0] === h[1]) ? h[1] : null);
+</script>
+</body>
+</html>
