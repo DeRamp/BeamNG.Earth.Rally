@@ -119,7 +119,3 @@ The game's full car reset costs 15 s, Back on the road 5 s, on the timed stage (
 rally pays them too. A Realistic rally's stage still asks Recover? instead. Files: `runner.lua` (RESET_PENALTY_S,
 BACK_ON_ROAD_PENALTY_S, onReset), `hudFrame.lua`, `settings.lua`, the results card.
 
-(The owner, 2026-11-30) The game's reset (R, pads, wheels) on a stage is now Back on the road and costs its 5 s, the
-same as Backspace. The 15 s is left for the rewind (Insert). In a full rally the game's reset is the rally's recovery
-key. Files: `main.lua` (resetStep), `rallyRun.lua` (blockedFor).
-

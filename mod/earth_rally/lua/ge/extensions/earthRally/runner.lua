@@ -3013,8 +3013,8 @@ function M.backOnRoad(opts)
   return true
 end
 
--- A single stage (not a pass of a full rally) under way on its road: the game's own reset is Back on the road then
--- (main.lua resetStep; held off where it cannot be taken there).
+-- A single stage (not a pass of a full rally) under way on its road: the game's own reset is held off then and
+-- Back on the road is the reset (main.lua stageResetBlock).
 function M.singleStageLive()
   return run ~= nil and not run.inRally and run.line ~= nil and (run.state == 'toAtc' or run.state == 'toStart'
     or run.state == 'waitStart' or run.state == 'running' or run.state == 'toStop')

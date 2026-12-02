@@ -61,15 +61,10 @@ M.BLOCKED = {
 -- recovery and took the car back to its last reset point, far off the stage. The rally's recovery mends the car in
 -- Casual instead (recoverKey).
 M.CASUAL_OPEN = { recover_vehicle = true, recover_vehicle_alt = true, recover_to_last_road = true }
--- (2026-11-30) main.lua: true when the game's reset (reset_physics) is taken to the rally's recovery key instead
--- (main.resetRouted). It is left open then, in both modes: R, a PlayStation pad's or a wheel's reset is the rally's
--- recovery, as Backspace and D-pad right are.
-M.resetRouted = function() return false end
 function M.blockedFor(mode)
   local out = {}
-  local routed = M.resetRouted() == true
   for _, a in ipairs(M.BLOCKED) do
-    if not (mode == 'casual' and M.CASUAL_OPEN[a]) and not (routed and a == 'reset_physics') then out[#out + 1] = a end
+    if not (mode == 'casual' and M.CASUAL_OPEN[a]) then out[#out + 1] = a end
   end
   return out
 end
@@ -401,15 +396,13 @@ function M.block(on)
     return false
   end
   local mode = R and R.mode or nil
-  local key = (mode or true)
-  if M.resetRouted() == true then key = tostring(mode) .. ':reset' end
-  if on and blocked == key then return true end      -- (off is always sent: a reload must never leave it blocked)
+  if on and blocked == mode then return true end      -- (off is always sent: a reload must never leave it blocked)
   local ok, err = pcall(function()
     af.setGroup(M.FILTER, M.blockedFor(mode))
     af.addAction(0, M.FILTER, on == true)
   end)
   if not ok then log('E', logTag, 'rally: action filter: ' .. tostring(err)) return false end
-  blocked = on == true and key or false
+  blocked = on == true and (mode or true) or false
   -- (notes-rally-loop 4) the slow-motion keys are blocked: a rally started or resumed in slow motion runs at normal
   -- speed, or the player could never leave it
   if on then M.normalSpeed() end
