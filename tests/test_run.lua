@@ -2772,6 +2772,31 @@ do
   T.check(navs[1] == 'earthRally' and main.uiOpenAt().view == 'rallyStart'
     and main.uiRallyStart('test8').car.name == 'sunburst', 'Back in the picker: the start screen again, the car as it was')
   main.onUiChangedState('earthRally')
+  -- a stage from the main menu: the same picker, the page back on the stage, BeamNG.Earth loaded with that car
+  T.check(main.uiStage('test8', 'hill').canPick and main.uiStage('test8', 'hill').car.name == 'sunburst',
+    "a stage's page at the main menu: the car it loads with, and a way to pick another")
+  T.check(main.uiPickCar('test8', 'stage', 'hill').ok, "the picker from a stage's page")
+  navs = {}
+  pickerCb('covet', 'base', {})
+  main.onVehicleSelectorClosed()
+  local at = main.uiOpenAt()
+  T.check(navs[1] == 'earthRally' and at.view == 'stage' and at.stageId == 'hill', 'picked: back on the stage page')
+  local sc = main.uiStage('test8', 'hill').car
+  T.check(sc.name == 'covet' and not sc.last, 'with the picked car on it')
+  main.onUiChangedState('earthRally')
+  spawnAsked = nil
+  T.check(main.uiAction('drive', 'test8', 'hill').ok and spawnAsked and spawnAsked[1] == 'covet'
+    and spawnAsked[2].config == 'base', 'Drive stage: BeamNG.Earth loaded with the picked car in it')
+  T.check(not main.uiPickCar('test8', 'stage', 'hill').ok, 'no picker while it loads: the car is sent already')
+  loadScreen.cancel()
+  main._worldWaitClear()
+  asked[#asked] = nil
+  pickerCb('sunburst', 'rally_a', {})       -- (the picker spent: no second answer)
+  T.check(main.uiStage('test8', 'hill').car.name == 'covet', 'a stray second answer changes nothing')
+  T.check(main.uiPickCar('test8', 'start').ok, 'the picker for the rally again')
+  pickerCb('sunburst', 'rally_a', {})
+  main.onVehicleSelectorClosed()
+  main.onUiChangedState('earthRally')
   ui_vehicleSelector_general = nil
   local rr = main.uiRallyAction('start', 'test8', { mode = 'casual', class = 'L4WD' })
   T.check(spawnAsked and spawnAsked[1] == 'sunburst' and spawnAsked[2].config == 'rally_a',
