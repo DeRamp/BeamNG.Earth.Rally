@@ -75,7 +75,8 @@ def pack_events(path):
 
 
 def stops_of(lua, events):
-    """Each place the pack's rallies stop at: {key, lat, lon, name, uses: ['01 SnoDrift: Service A', ...]}."""
+    """Each place the pack's rallies stop at: {key, lat, lon, name, uses: ['01 SnoDrift: Service A', ...],
+    used: [(rally, label, the place's type)], near: [{type, lat, lon, name}] (the rally's places round it)}."""
     pack = lua.eval("require('earthRally/pack')")
     f = lua.eval("""function(pack, txt)
       local ev = jsonDecode(txt)
@@ -85,7 +86,8 @@ def stops_of(lua, events):
       local out = {}
       local function one(s)
         if s and s.place and s.place.lat then
-          out[#out + 1] = { s.label or s.kind or 'Stop', s.place.name or s.name or '', s.place.lat, s.place.lon }
+          out[#out + 1] = { s.label or s.kind or 'Stop', s.place.name or s.name or '', s.place.lat, s.place.lon,
+                            s.place.type or '' }
         end
       end
       if type(start) == 'table' then one({ label = 'Start', place = start.place or start }) end
@@ -99,14 +101,60 @@ def stops_of(lua, events):
             print(f'  {fname}: not read', file=sys.stderr)
             continue
         rally = fname.rsplit('.', 1)[0].replace(' 2026', '')
+        locs = [l for l in (json.loads(txt).get('locations') or [])
+                if isinstance(l, dict) and isinstance(l.get('lat'), (int, float)) and isinstance(l.get('lon'), (int, float))]
         for i in range(1, len(rows) + 1):
             label, name, lat, lon = rows[i][1], rows[i][2], float(rows[i][3]), float(rows[i][4])
+            typ = rows[i][5] or None
             key = f'{lat:.4f},{lon:.4f}'
-            pl = places.setdefault(key, {'key': key, 'lat': lat, 'lon': lon, 'name': name, 'uses': []})
+            pl = places.setdefault(key, {'key': key, 'lat': lat, 'lon': lon, 'name': name, 'uses': [], 'used': [],
+                                         'near': []})
             use = f'{rally}: {label}'
             if use not in pl['uses']:
                 pl['uses'].append(use)
+                pl['used'].append((rally, label, typ))
+            for l in locs:
+                d = dist_m(lat, lon, l['lat'], l['lon'])
+                if d <= HINT_M and not any(n['lat'] == l['lat'] and n['lon'] == l['lon'] and n['type'] == l.get('type')
+                                           for n in pl['near']):
+                    pl['near'].append({'type': l.get('type'), 'lat': l['lat'], 'lon': l['lon'], 'd': d,
+                                       'name': l.get('name') or '', 'geocoded': geocoded(l)})
+                if d <= 3:
+                    pl['geocoded'] = pl.get('geocoded', True) and geocoded(l)
     return list(places.values())
+
+
+GEOCODED_W = 0.3            # (servicePark.GEOCODED_W)
+HINT_M = 400                # the rally's other places this near a stop are its site (its controls, check-in, refuel)
+HINT_TYPES = {'service': {'service', 'remote_service', 'flexi_service', 'regroup', 'refuel', 'registration', 'other'},
+              'parc': {'parc_expose', 'parc_ferme', 'ceremonial_start', 'podium', 'other'}}
+
+
+def geocoded(loc):
+    """A place found only from its street address (a guess at the spot), not the route book's GPS."""
+    return 'geocoded' in str(loc.get('coord_source') or '').lower()
+
+
+def dist_m(lat0, lon0, lat1, lon1):
+    k = math.pi / 180 * EARTH_R
+    return math.hypot((lon1 - lon0) * k * math.cos(math.radians(lat0)), (lat1 - lat0) * k)
+
+
+def purposes(lua, sp, place):
+    """{purpose: [use, ...]}: each use of the place a service park or a parc expose, by the generator's rule."""
+    out = {}
+    for (rally, label, typ), use in zip(place['used'], place['uses']):
+        near = [{'type': n['type'], 'd': n['d']} for n in place['near'] if n['d'] > 3]
+        pur = sp.purposeOf(typ, to_lua(lua, near))
+        out.setdefault(pur, []).append(use)
+    return out
+
+
+def hints_of(place, purpose):
+    """The rally's own places round the stop, for the generator: [x, y, weight]."""
+    xy = frame(place['lat'], place['lon'])
+    return [list(xy(n['lon'], n['lat'])) + [GEOCODED_W if n['geocoded'] else 1.0] for n in place['near']
+            if n['type'] in HINT_TYPES[purpose] and n['d'] > 3]
 
 
 # ---------------------------------------------------------------------------------------------- the map round a place
@@ -532,7 +580,7 @@ def off_roads(trees, roads, buildings):
 
 def world_of(place, raw, trees=None):
     xy = frame(place['lat'], place['lon'])
-    w = {'roads': [], 'stalls': [], 'lots': [], 'buildings': [], 'trees': [], 'water': [], 'parks': [],
+    w = {'roads': [], 'stalls': [], 'lots': [], 'buildings': [], 'trees': [], 'water': [], 'parks': [], 'hints': [],
          'land_use': [], 'forest': []}
 
     def rings(geoms):
@@ -616,6 +664,12 @@ def from_lua(v, depth=0):
             if k in ('road', 'lot') and depth > 0:      # (back references: the road's own table)
                 out[k] = {'class': v[k]['class']} if k == 'road' else from_lua(v[k], depth + 1)
                 continue
+            if k in ('slots', 'entrances', 'entIn', 'entOut') and type(v[k]).__name__ == '_LuaTable':
+                if k in ('entIn', 'entOut'):
+                    out[k] = {'x': v[k]['x'], 'y': v[k]['y']}
+                elif k == 'entrances':
+                    out[k] = [{'x': e['x'], 'y': e['y']} for e in v[k].values()]
+                continue
             out[k] = from_lua(v[k], depth + 1)
         return out
     return v
@@ -626,18 +680,47 @@ SKIP_SUBCLASSES = {'driveway', 'parking_aisle', 'sidewalk', 'crosswalk', 'cycle_
 FOOT = {'footway', 'path', 'cycleway', 'pedestrian', 'steps', 'bridleway'}
 
 
-def run(lua, sp, world, ground):
+def run(lua, sp, world, ground, purpose='service', hints=(), point_w=1.0):
     given = dict(world)
     given['roads'] = [r for r in world['roads'] if r['subclass'] not in SKIP_SUBCLASSES and r['class'] not in FOOT]
-    w = to_lua(lua, {k: given[k] for k in ('roads', 'stalls', 'buildings', 'trees', 'water', 'parks')})
+    # (the lots' outlines and their driveways: the game has neither yet, only the stalls; BeamNG.Earth's server has
+    # both, so the game can be given them)
+    given['access'] = [r for r in world['roads'] if r['class'] not in FOOT]
+    given['hints'] = list(hints)
+    given['pointW'] = point_w
+    w = to_lua(lua, {k: given[k] for k in ('roads', 'access', 'stalls', 'lots', 'buildings', 'trees', 'water', 'parks',
+                                            'hints', 'pointW')})
     w['ground'] = ground
     t0 = time.time()
-    best, cands = sp.generate(w)
+    best, cands = sp.generate(w, to_lua(lua, {'purpose': purpose}))
     dt = time.time() - t0
     return from_lua(best) if best else None, from_lua(cands) or [], dt
 
 
 # ---------------------------------------------------------------------------------------------- the page
+
+PURPOSE = {'service': 'service park', 'parc': 'parc exposé'}
+
+
+def away(b):
+    """How far the park is from the point: its nearest edge (0 when the point is in it)."""
+    if not b:
+        return ''
+    if b.get('whole') and b.get('poly'):
+        if in_poly(b['poly'], 0, 0):
+            return 'at'
+        ring = b['poly']
+        d = min(seg_dist(0, 0, ring[i - 1], ring[i]) for i in range(len(ring)))
+        return f'{d:.0f} m'
+    return f'{math.hypot(b["rect"]["cx"], b["rect"]["cy"]):.0f} m'
+
+
+def seg_dist(x, y, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    l2 = dx * dx + dy * dy
+    t = max(0, min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / l2)) if l2 else 0
+    return math.hypot(a[0] + dx * t - x, a[1] + dy * t - y)
+
 
 KIND_NAME = {'area': "the organiser's area", 'lot': 'a parking lot', 'yard': 'open ground', 'street': 'the street'}
 
@@ -650,7 +733,7 @@ def corners(r):
     return out
 
 
-def svg(world, best, cands, cx, cy, half, px, zoom):
+def svg(world, best, cands, cx, cy, half, px, zoom, hints=()):
     s = px / (2 * half)
 
     def P(x, y):
@@ -719,7 +802,8 @@ def svg(world, best, cands, cx, cy, half, px, zoom):
                 shown += 1
     if best:
         r = best['rect']
-        o.append(poly(corners(r), fill='#f26b1d', fill_opacity='.12', stroke='#f26b1d', stroke_width=2))
+        o.append(poly(best.get('poly') or corners(r), fill='#f26b1d', fill_opacity='.12', stroke='#f26b1d',
+                      stroke_width=2))
         lay = best.get('layout') or {}
         if zoom:
             if lay.get('lane'):
@@ -735,16 +819,28 @@ def svg(world, best, cands, cx, cy, half, px, zoom):
                            (it['x'] - hx - fx, it['y'] - hy - fy), (it['x'] + hx - fx, it['y'] + hy - fy)]
                     o.append(poly(pts, fill='#1f3b73' if it.get('own') else '#5b5f66',
                                   stroke='#9fb4dd' if it.get('own') else '#9aa0a8', stroke_width=1))
+                elif k == 'car':
+                    dx, dy = it['dx'], it['dy']           # the car's nose (dx, dy): 4.4 x 1.9 m
+                    hx, hy = -dy * .95, dx * .95
+                    fx, fy = dx * 2.2, dy * 2.2
+                    pts = [(it['x'] + hx + fx, it['y'] + hy + fy), (it['x'] - hx + fx, it['y'] - hy + fy),
+                           (it['x'] - hx - fx, it['y'] - hy - fy), (it['x'] + hx - fx, it['y'] + hy - fy)]
+                    o.append(poly(pts, fill='#2f6fd6' if it.get('own') else '#c9ccd2', stroke='none'))
                 elif k == 'bay':
                     pass
                 else:
-                    col = {'tcIn': '#e5533d', 'tcOut': '#e5533d', 'tcWarnIn': '#ffd36b', 'tcWarnOut': '#ffd36b'}[k]
+                    col = {'tcIn': '#e5533d', 'tcOut': '#e5533d', 'tcInOut': '#e5533d', 'tcWarnIn': '#ffd36b',
+                           'tcWarnOut': '#ffd36b'}[k]
                     q = max(3, 1.0 * s)
                     o.append(f'<rect x="{X - q:.1f}" y="{Y - q:.1f}" width="{2 * q:.1f}" height="{2 * q:.1f}" '
                              f'fill="{col}"/>')
             bay = (lay.get('stops') or {}).get('bay')
             if bay:
                 o.append(poly(corners(bay), fill='none', stroke='#f26b1d', stroke_width=1.5, stroke_dasharray='4 3'))
+    for h in hints:
+        X, Y = P(h[0], h[1])
+        o.append(f'<path d="M{X:.1f} {Y - 6:.1f}L{X + 6:.1f} {Y:.1f}L{X:.1f} {Y + 6:.1f}L{X - 6:.1f} {Y:.1f}Z" '
+                 f'fill="none" stroke="#5fd3e6" stroke-width="2"/>')
     X, Y = P(0, 0)
     o.append(f'<path d="M{X - 7:.1f} {Y:.1f}H{X + 7:.1f}M{X:.1f} {Y - 7:.1f}V{Y + 7:.1f}" stroke="#ff4d4d" '
              f'stroke-width="2.5"/>')
@@ -793,26 +889,36 @@ figcaption { color: var(--dim); font-size: 12px; margin-top: 4px; }
            f'</head><body><header><h1>{html.escape(title)}</h1>{note}'
            '<div class="key"><span><i style="background:#f26b1d"></i>the park</span>'
            '<span><i style="background:#1f3b73"></i>your tent</span><span><i style="background:#5b5f66"></i>'
-           'other crews</span><span><i style="background:#e5533d"></i>Service in / out boards</span>'
+           'other crews</span><span><i style="background:#e5533d"></i>time control boards</span>'
+           '<span><i style="background:#c9ccd2"></i>cars on show (parc exposé)</span>'
+           '<span><i style="border:2px solid #5fd3e6;transform:rotate(45deg);width:9px;height:9px"></i>the rally\'s '
+           'other places there</span>'
            '<span><i style="background:#ffd36b"></i>warning boards</span><span><i style="background:#ff4d4d">'
            '</i>the rally\'s point</span><span><i style="background:#f2c21d;opacity:.6"></i>runners-up</span>'
            '<span><i style="background:#4a4d51;border:1px solid #8a8d92"></i>parking lot</span>'
            '<span><i style="background:#7a6e64"></i>building</span><span><i style="background:#4f8a3f"></i>tree'
            '</span></div></header><main>']
-    out.append('<table><tr><th>Place</th><th>Park on</th><th>From the point</th><th>Used by</th></tr>')
+    out.append('<table><tr><th>Place</th><th>For</th><th>On</th><th>From the point</th><th>Used by</th></tr>')
     for i, r in enumerate(rows):
         b = r['best']
         what = (f'{KIND_NAME[b["kind"]]}{" (smaller size)" if b.get("small") else ""}' if b
                 else '<span class="none">nothing fits</span>')
-        dist = f'{math.hypot(b["rect"]["cx"], b["rect"]["cy"]):.0f} m' if b else ''
-        out.append(f'<tr><td><a href="#p{i}">{html.escape(r["place"]["name"])}</a></td><td>{what}</td>'
-                   f'<td>{dist}</td><td class="why">{html.escape("; ".join(r["place"]["uses"]))}</td></tr>')
+        out.append(f'<tr><td><a href="#p{i}">{html.escape(r["place"]["name"])}</a></td><td>{PURPOSE[r["purpose"]]}</td>'
+                   f'<td>{what}</td><td>{away(b)}</td><td class="why">{html.escape("; ".join(r["uses"]))}</td></tr>')
     out.append('</table>')
     for i, r in enumerate(rows):
         pl, b = r['place'], r['best']
-        out.append(f'<section class="card" id="p{i}"><h2>{html.escape(pl["name"])}</h2>'
-                   f'<div class="uses">{html.escape("; ".join(pl["uses"]))} · {pl["lat"]:.5f}, {pl["lon"]:.5f}</div>')
-        if b:
+        out.append(f'<section class="card" id="p{i}"><h2>{html.escape(pl["name"])} · {PURPOSE[r["purpose"]]}</h2>'
+                   f'<div class="uses">{html.escape("; ".join(r["uses"]))} · {pl["lat"]:.5f}, {pl["lon"]:.5f}</div>')
+        if b and b.get('whole'):
+            lay = b.get('layout') or {}
+            ctl = ('one combined time control at its only way in' if lay.get('combined')
+                   else 'in and out by separate ways')
+            out.append(f'<div class="verdict">On <b>a whole parking lot</b>, {away(b)} from the point: '
+                       f'{lay.get("slots", 0)} crews, {ctl}'
+                       f'{", %d of the rally\'s places in it" % b["hits"] if b.get("hits") else ""}'
+                       f'{", %.0f %% slope" % (b["slope"] * 100) if b.get("slope") else ""}.</div>')
+        elif b:
             rr = b['rect']
             lay = b.get('layout') or {}
             out.append(f'<div class="verdict">On <b>{KIND_NAME[b["kind"]]}</b>, {math.hypot(rr["cx"], rr["cy"]):.0f} m '
@@ -825,12 +931,13 @@ figcaption { color: var(--dim); font-size: 12px; margin-top: 4px; }
         out.append(f'<div class="why">{ok} spots passed of {len(r["cands"])} tried · failed: '
                    f'{html.escape(why_counts(r["cands"]))} · {r["dt"] * 1000:.0f} ms</div>')
         out.append('<div class="maps"><figure>')
-        out.append(svg(r['world'], b, r['cands'], 0, 0, VIEW_M, 540, False))
+        out.append(svg(r['world'], b, r['cands'], 0, 0, VIEW_M, 540, False, r['hints']))
         out.append(f'<figcaption>{2 * VIEW_M} m across; dashed circle: 300 m from the point</figcaption></figure>')
         if b:
             out.append('<figure>')
-            out.append(svg(r['world'], b, r['cands'], b['rect']['cx'], b['rect']['cy'], ZOOM_M, 540, True))
-            out.append(f'<figcaption>The park, {2 * ZOOM_M} m across</figcaption></figure>')
+            zm = max(ZOOM_M, b['rect']['hl'] + 15) if b.get('whole') else ZOOM_M
+            out.append(svg(r['world'], b, r['cands'], b['rect']['cx'], b['rect']['cy'], zm, 540, True, r['hints']))
+            out.append(f'<figcaption>The park, {2 * zm:.0f} m across</figcaption></figure>')
         out.append('</div></section>')
     out.append('</main></body></html>')
     return '\n'.join(out)
@@ -860,9 +967,14 @@ def main():
         print(f'  {p["name"]} ({p["key"]})', file=sys.stderr)
         raw = load_map(p, cache, fs)
         world = world_of(p, raw, canopy_trees(p['lat'], p['lon'], cache))
-        best, cands, dt = run(lua, sp, world, ground_fn(p['lat'], p['lon'], cache))
-        print(f'    {best["kind"] if best else "NOTHING"}  {len(cands)} tried, {dt * 1000:.0f} ms', file=sys.stderr)
-        rows.append({'place': p, 'world': world, 'best': best, 'cands': cands, 'dt': dt})
+        ground = ground_fn(p['lat'], p['lon'], cache)
+        for purpose, uses in purposes(lua, sp, p).items():
+            hints = hints_of(p, purpose)
+            best, cands, dt = run(lua, sp, world, ground, purpose, hints, GEOCODED_W if p.get('geocoded') else 1.0)
+            print(f'    {purpose}: {best["kind"] if best else "NOTHING"}  {len(cands)} tried, {dt * 1000:.0f} ms',
+                  file=sys.stderr)
+            rows.append({'place': p, 'purpose': purpose, 'uses': uses, 'hints': hints, 'world': world, 'best': best,
+                         'cands': cands, 'dt': dt})
     note = (f'<p>The service park generator run outside the game at every place {len(rows)} stops use, on Overture '
             f'map data ({RELEASE}) and open elevation tiles. Generator version {sp.VERSION}.</p>'
             '<p>Trees are the canopy model\'s tree tops, the source BeamNG.Earth uses, so they should match the '

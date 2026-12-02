@@ -72,60 +72,91 @@ end
 local function flat() return 100 end
 
 do
-  -- a road along y = -10; a lot of 60 x 26.5 just north of it, round the point
+  -- a road along y = -10; a lot of 60 x 26.5 just north of it, round the point: used whole, one way in
   local w = { roads = { road(-400, -10, 400, -10) }, stalls = stalls(-30, -4, 24, 2), ground = flat }
   local best = sp.generate(w)
-  T.check(best and best.kind == 'lot', 'lot: chosen (' .. tostring(best and best.kind) .. ')')
-  T.check(best and not best.small, 'lot: at the preferred size')
-  T.check(best and sp.inside(sp.lotsFromStalls(w.stalls)[1].rect, best.rect.cx, best.rect.cy), 'lot: inside it')
-  -- its road side faces the road (south): the entrance and exit near y = -10
+  T.check(best and best.kind == 'lot' and best.whole, 'lot: chosen whole (' .. tostring(best and best.kind) .. ')')
   local lay = best.layout
   T.check(lay.lane[1][2] < -5 and lay.lane[#lay.lane][2] < -5, 'lot: in and out from the road')
-  T.check(count(lay, 'tcIn') == 2 and count(lay, 'tcOut') == 2, 'layout: two Service in and two Service out boards')
-  T.check(count(lay, 'tcWarnIn') == 1 and count(lay, 'tcWarnOut') == 1, 'layout: a warning before each')
+  T.check(lay.combined and count(lay, 'tcInOut') == 2 and count(lay, 'tcIn') == 0,
+    'lot: one way in, one combined control (' .. count(lay, 'tcInOut') .. ')')
+  T.check(count(lay, 'tcWarnIn') == 1, 'layout: a warning before the way in')
   T.check(count(lay, 'tent', function(it) return it.own end) == 1, 'layout: one tent is yours')
-  T.check(count(lay, 'tent') >= 5, 'layout: other crews fill the park (' .. count(lay, 'tent') .. ' tents)')
-  T.check(lay.stops.bay and sp.inside(best.rect, lay.stops.bay.cx, lay.stops.bay.cy), 'layout: your bay in the park')
-  T.check(lay.stops.inAt and lay.stops.outAt, 'layout: the in and out places')
-  -- every tent inside the park
-  local all = true
-  for _, it in ipairs(lay.items) do
-    if it.kind == 'tent' and not sp.inside(best.rect, it.x, it.y) then all = false end
-  end
-  T.check(all, 'layout: every tent inside the park')
+  -- 96 stalls, three to a crew: the whole lot filled
+  T.check(count(lay, 'tent') == 32, 'layout: crews fill the whole lot (' .. count(lay, 'tent') .. ' tents)')
+  local R = sp.lotsFromStalls(w.stalls)[1].rect
+  T.check(lay.stops.bay and sp.inside(R, lay.stops.bay.cx, lay.stops.bay.cy, -1), 'layout: your bay in the lot')
+  T.check(lay.stops.inAt == lay.stops.outAt, 'layout: in and out at the same place')
 
-  -- a building over the lot: not the lot any more
-  w.buildings = { square(0, 10, 25) }
-  local b2, cands = sp.generate(w)
-  T.check(b2 and b2.kind ~= 'lot', 'building: the lot not used (' .. tostring(b2 and b2.kind) .. ')')
+  -- a road on the far side too: in by one, out by the other
+  w.roads[2] = road(-400, 32, 400, 32)
+  local b2 = sp.generate(w)
+  T.check(b2 and not b2.layout.combined and count(b2.layout, 'tcIn') == 2 and count(b2.layout, 'tcOut') == 2,
+    'two roads: Service in and Service out apart')
+
+  -- a building over the lot: its places gone, the lot not used
+  w.roads[2] = nil
+  w.buildings = { square(0, 10, 35) }
+  local b3, cands = sp.generate(w)
+  T.check(b3 and b3.kind ~= 'lot', 'building: the lot not used (' .. tostring(b3 and b3.kind) .. ')')
   local why
   for _, c in ipairs(cands) do if c.kind == 'lot' then why = c.why end end
-  T.check(why == 'a building in the way', 'building: why (' .. tostring(why) .. ')')
+  T.check(why and why:find('too small'), 'building: why (' .. tostring(why) .. ')')
 end
 
 do
-  -- an L-shaped lot: its rectangle takes in the grass inside the L; the park stays on the paving
+  -- the lot's outline and its driveway, as the map has them: the way in where the driveway crosses it
+  local poly = { { -32, -6 }, { 32, -6 }, { 32, 25 }, { -32, 25 } }
+  local w = { roads = { road(-400, -30, 400, -30) }, stalls = stalls(-30, -4, 24, 2), lots = { poly }, ground = flat,
+              access = { road(-400, -30, 400, -30), road(20, -30, 20, 0, 'service', 2.5) } }
+  w.access[2].subclass = 'driveway'
+  local best = sp.generate(w)
+  T.check(best and best.whole and best.layout.combined, 'driveway: one combined control')
+  T.check(best and math.abs(best.entIn.x - 20) < 1, 'driveway: the way in at the driveway (' ..
+    tostring(best and best.entIn.x) .. ')')
+end
+
+do
+  -- an L-shaped lot: crews in both arms
   local st = stalls(0, 0, 24, 2)
   for _, s in ipairs(stalls(0, 33, 4, 3)) do st[#st + 1] = s end
   local w = { roads = { road(-400, -10, 400, -10) }, stalls = st, ground = flat }
   T.check(#sp.lotsFromStalls(st) == 1, 'L lot: one lot')
   local best = sp.generate(w)
   T.check(best and best.kind == 'lot', 'L lot: chosen (' .. tostring(best and best.kind) .. ')')
-  T.check(best and sp._pavedShare(w, best.rect) >= sp.PAVED_SHARE, 'L lot: the park on the paving')
-  T.check(best and best.rect.cy < 20, 'L lot: in the long arm')
-  local grass = sp.rect(30, 55, 1, 0, 28, 13)
-  T.check(sp._pavedShare(w, grass) < 0.5, 'L lot: the grass inside the L is not paving')
+  T.check(best and count(best.layout, 'tent', function(it) return it.y > 35 end) > 0, 'L lot: crews up the short arm')
 end
 
 do
-  -- the warning board before Service in stands by a road
+  -- a bigger lot a little further beats a small one at the point
+  local small = stalls(-12, 4, 9, 1)               -- 18 stalls: 6 crews, at the point
+  local big = stalls(60, 4, 24, 2)                 -- 32 crews, 60 m off
+  local all = {}
+  for _, s in ipairs(small) do all[#all + 1] = s end
+  for _, s in ipairs(big) do all[#all + 1] = s end
+  local best = sp.generate({ roads = { road(-400, -6, 400, -6) }, stalls = all, ground = flat })
+  T.check(best and best.kind == 'lot' and best.rect.cx > 50, 'size: the bigger lot (' ..
+    tostring(best and best.rect.cx) .. ')')
+
+  -- two lots as big: the one the organiser's own point is in, though further
+  local two = stalls(-80, 4, 24, 2)
+  for _, s in ipairs(stalls(30, 4, 24, 2)) do two[#two + 1] = s end
+  local b2 = sp.generate({ roads = { road(-400, -6, 400, -6) }, stalls = two, ground = flat, hints = { { -50, 15 } } })
+  T.check(b2 and b2.rect.cx < 0, 'hint: the lot the organiser\'s point is in (' .. tostring(b2 and b2.rect.cx) .. ')')
+end
+
+do
+  -- a parc exposé: the stop's type, else the nearest typed place round it
+  T.check(sp.purposeOf('parc_expose') == 'parc', 'purpose: parc exposé')
+  T.check(sp.purposeOf('service') == 'service', 'purpose: service')
+  T.check(sp.purposeOf('other', { { type = 'parc_expose', d = 60 }, { type = 'service', d = 110 } }) == 'parc',
+    'purpose: the nearest says parc exposé')
+  T.check(sp.purposeOf('other', { { type = 'service', d = 170 } }) == 'service', 'purpose: the nearest says service')
+  T.check(sp.purposeOf(nil) == 'service', 'purpose: none said')
   local w = { roads = { road(-400, -10, 400, -10) }, stalls = stalls(-30, -4, 24, 2), ground = flat }
-  local best = sp.generate(w)
-  local ok = false
-  for _, it in ipairs(best.layout.items) do
-    if it.kind == 'tcWarnIn' then ok = math.abs(math.abs(it.y + 10) - 4.5) < 0.01 end
-  end
-  T.check(ok, 'warning in: on the verge')
+  local best = sp.generate(w, { purpose = 'parc' })
+  T.check(best and count(best.layout, 'tent') == 0 and count(best.layout, 'car') == 32, 'parc: cars on show, no tents')
+  T.check(best and count(best.layout, 'car', function(it) return it.own end) == 1, 'parc: one place is yours')
 end
 
 do

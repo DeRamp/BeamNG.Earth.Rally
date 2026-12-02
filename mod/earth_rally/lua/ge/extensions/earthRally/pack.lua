@@ -669,7 +669,7 @@ local function stopsOf(evFile, rows)
     end
     if not pick then return nil end
     return { name = shortName(type(pick.l.name) == 'string' and pick.l.name or nil), lat = pick.l.lat,
-      lon = pick.l.lon }
+      lon = pick.l.lon, type = type(pick.l.type) == 'string' and pick.l.type or nil }
   end
   local stops, nSvc = {}, 0
   local count, lastDay, copy = 0, nil, false
