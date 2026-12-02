@@ -208,9 +208,9 @@
         <div v-if="rly.anyCancelled" class="er-muted er-help">A struck-out stage number is a pass cancelled on the day.</div>
         <!-- (only under a list with a flag on it to explain) -->
         <div v-if="anyFlag" class="er-muted er-help">
-          <b>Missing road segments</b>: part of the stage has no road on the map (no notes there) until you drive its
-          recce. <b>Recce stops short</b>: your recce ends before the finish; drive it again. <b>Recce needed</b>: drive
-          its recce.
+          <b>Missing road segments</b>: part of the stage has no road on the map (no notes there) until you drive it.
+          <b>Recce stops short</b>: the line ends before the finish; drive the stage again. <b>Recce needed</b>: drive
+          the stage.
         </div>
         <details v-if="arr(rly.report).length" class="er-report er-report-full">
           <summary>Import report</summary>
@@ -321,8 +321,8 @@
           </div>
           <div class="er-actions">
             <BngButton v-bng-ui-nav-focus="1" :accent="ACCENTS.main" :disabled="!stg.canDrive || busy" @click="action('drive', stg.eventId, stg.id)">Drive stage</BngButton>
-            <!-- (ui revamp) one primary action: Recce beside it, the rest under More -->
-            <BngButton :accent="ACCENTS.outlined" :disabled="busy" @click="recce">Recce</BngButton>
+            <!-- (ui revamp) one primary action, the rest under More. No Recce button (the owner, 2026-12-02: "lets drop
+                 the recce button entirely"): the live recce makes the line as the stage is driven -->
             <BngButton :accent="ACCENTS.outlined" @click="showMore = !showMore">More {{ showMore ? "▴" : "▾" }}</BngButton>
           </div>
           <!-- (open by itself while an auto recce runs on this stage: its Download / Stop must never be hidden) -->
@@ -343,7 +343,7 @@
                  five. A matched line goes at once (1.25 s to make again); a driven recce asks first, because it
                  cost the stage, driven, and cannot be got back. -->
             <BngButton v-else-if="stg.line === 'matched' && !stg.best" :accent="ACCENTS.outlined" :disabled="busy" @click="action('reset', stg.eventId, stg.id)">Reset</BngButton>
-            <BngButton v-else-if="stg.line && !confirmReset" :accent="ACCENTS.outlined" @click="confirmRecce = false; confirmReset = true">Reset</BngButton>
+            <BngButton v-else-if="stg.line && !confirmReset" :accent="ACCENTS.outlined" @click="confirmReset = true">Reset</BngButton>
           </div>
           <!-- The confirm: for a driven recce, and for a matched line with times on it (they stop being placed).
                A matched line with no times is not confirmed: confirming the cheap case would teach clicking
@@ -363,14 +363,6 @@
               <BngButton :accent="ACCENTS.main" :disabled="busy" @click="confirmReset = false; action('reset', stg.eventId, stg.id)">{{ stg.line === "matched" ? "Remove the line" : "Remove the recce" }}</BngButton>
             </div>
           </div>
-          <!-- A new recce over a line with times on it: said once before it starts (the new line replaces this one) -->
-          <div v-if="confirmRecce && stg.line && stg.best" class="er-card er-confirm">
-            <div><b>Drive a new recce?</b><br><span>{{ PLACED_WARN }}</span></div>
-            <div class="er-confirm-row">
-              <BngButton :accent="ACCENTS.outlined" @click="confirmRecce = false">Not now</BngButton>
-              <BngButton :accent="ACCENTS.main" :disabled="busy" @click="confirmRecce = false; action('recce', stg.eventId, stg.id)">Recce</BngButton>
-            </div>
-          </div>
           <!-- beside the row, never a tooltip: a disabled BngButton takes no pointer events and can never show one -->
           <div v-if="stg.autoWhy" class="er-msg">{{ stg.autoWhy }}</div>
           <div v-if="stg.autoLine" class="er-outcome" :class="outcomeCls(stg.autoLine.kind)">{{ stg.autoLine.text }}</div>
@@ -378,8 +370,7 @@
           <div class="er-act-help">
             <b>Drive stage</b>: takes you to the {{ stg.atc ? "time control before the start" : "start" }}, then through the stage as in a real rally.<br>
             <b>Route to start</b>: the way there on the GPS, arrows on the road. No teleport.<br>
-            <template v-if="stg.line"><b>Reset</b>: removes this stage's line, so you can make it again. Your times are kept.<br></template>
-            <b>Recce</b>: drive the stage once at your own pace; the line you drive gives the notes.
+            <template v-if="stg.line"><b>Reset</b>: removes this stage's line, so you can make it again. Your times are kept.</template>
           </div>
         </div>
         <!-- the Leaderboard card above Your runs (the user, 2026-11-14), which then shows the last two -->
@@ -897,19 +888,12 @@ const surfLine = computed(() => {
   const i = t.search(/[.,]\s/)
   return i < 0 ? { head: t, rest: "" } : { head: t.slice(0, i + 1), rest: t.slice(i + 1) }
 })
-// A new recce over a line that has times on it asks first, as Reset does: those times stop being placed.
-const confirmRecce = ref(false)
+// (Reset's confirm says this too: times on a line that is made again may stop counting)
 const PLACED_WARN = "If the new line runs differently, your times here stop counting on the leaderboards (they stay in Your runs)."
-function recce() {
-  const s = stg.value
-  if (s && s.line && s.best) { confirmReset.value = false; confirmRecce.value = true }
-  else if (s) action("recce", s.eventId, s.id)
-}
 
 function openStage(eventId, stageId) {
   sel.value = { ...sel.value, eventId, stageId, pass: null }
   confirmReset.value = false
-  confirmRecce.value = false
   showMore.value = false
   showPts.value = false
   loadStage(eventId, stageId)
