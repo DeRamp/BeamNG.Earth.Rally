@@ -334,13 +334,57 @@ function M.toggleMenu()
   end
   return M.openMenu()
 end
+-- Escape while driving (the owner, 2026-12-02: "when you press escape while doing any kind of driving in the mod, it
+-- should open the rally menu and let you back out to the main menu"): the game's pause menu ('pause', from Escape or
+-- a pad's Start) opening while a stage, a transit, a rally or a recce of ours is under way is sent on to our menu, on
+-- the run's page, the next frame. Our menu's Game menu lets the game's own through once (pausePass, until the pause
+-- menu is left); its Main menu is the game's own way back there (the level's end tidies the run and saves a rally).
+local pauseRedirect, pausePass = false, false
+local function modDriving()
+  if mpOn then return false end
+  local ok, a = pcall(rallyRun.active)
+  if ok and a and not a.done then return true end
+  local r = runner.current()
+  if r and r.state ~= 'failed' then return true end
+  return recce.active() == true
+end
+M._modDriving = modDriving
+-- The page the run belongs to: a rally's time card (openMenu's own choice with no view), a stage's page.
+local function runPage()
+  local ok, a = pcall(rallyRun.active)
+  if ok and a then return nil end
+  local r = runner.current()
+  if r and r.event and r.stage then return 'stage', r.event.id, r.stage.id end
+  return nil
+end
+local function pauseTree(st) return st == 'pause' or st:sub(1, 6) == 'pause.' end
+-- Game menu (our menu, in a level): the game's own pause menu, let through this once.
+function M.uiGameMenu()
+  pausePass = true
+  return { ok = navigate('pause') }
+end
+-- Main menu (our menu, in a level): the game's return to its main menu.
+function M.uiMainMenu()
+  local f = rawget(_G, 'returnToMainMenu') or rawget(_G, 'endActiveGameMode')
+  if type(f) ~= 'function' then return { ok = false, message = 'The game cannot go to its main menu from here.' } end
+  menuOpen = false
+  local ok, err = pcall(f)
+  if not ok then log('E', logTag, 'main menu: ' .. tostring(err)) return { ok = false, message = tostring(err) } end
+  return { ok = true }
+end
+
 -- The game's UI state. Our HUD is hidden while a menu is up: it is drawn over the pause menu otherwise, which is
 -- in the way now that the rally block sits in the top left corner where the menu draws (the user, 2026-11-13).
 -- BeamNG.Earth's own apps do the same (its credits.lua: `toState:sub(1, 4) == 'menu' or toState == 'loading'`).
 function M.onUiChangedState(toState)
   if type(toState) ~= 'string' then return end
+  local prevUi = lastUi
   lastUi = toState
   menuOpen = toState == M.ROUTE
+  -- (not from our own page: Escape there may be the game's toggle into its pause menu, and sending that back would
+  -- trap the player in our menu -- they get the game's, as Game menu gives it)
+  if toState == 'pause' and not pausePass and prevUi ~= M.ROUTE and modDriving() then pauseRedirect = true
+  elseif not pauseTree(toState) then pausePass = false end
   -- (the page closed under a time control card that is ready: taken as its Continue, #40)
   if not menuOpen then pcall(loadScreen.pageClosed) end
   -- stats: sent while the menu is up (the game is paused there); the menu left with the question still up is a No.
@@ -1705,6 +1749,7 @@ function M.uiState()
   s.importFolder = importer.folderPath()
   s.lastImport = lastImport
   s.message = message
+  s.inLevel = levelName() ~= '' or nil   -- (Game menu and Main menu shown)
   local a = rallyRun.active()
   s.rallyActive = a and { id = a.eventId, name = a.name, done = a.done or nil } or nil
   s.helperPrompt = M.helperPromptWanted() or nil
@@ -2636,6 +2681,11 @@ function M.onUpdate(dtReal, dtSim)
       if ext and ext.unload then pcall(ext.unload, 'earthRally_main') end
     end
     return
+  end
+  -- (Escape mid-drive: our menu in the pause menu's place, once it is the UI state -- above)
+  if pauseRedirect then
+    pauseRedirect = false
+    if lastUi == 'pause' and modDriving() then M.openMenu(runPage()) end
   end
   pcall(rallyRun.update, dtReal, dtSim)
   do local okS, live = pcall(runner.singleStageLive) pcall(stageResetBlock, okS and live) end

@@ -1997,6 +1997,52 @@ do
   main.onUiChangedState('earthRally')
   main.toggleMenu()
   T.check(navs[1] == 'earthRally' and navs[2] == 'play', 'Ctrl+Alt+K opens the menu page and closes it')
+  -- (the owner, 2026-12-02) Escape mid-drive: our menu, on the run's page, in the game's pause menu's place
+  do
+    main.onUiChangedState('play')
+    local hadCur = runner.current
+    runner.current = function() return { state = 'toStart', event = { id = 'test8' }, stage = { id = 'hill' } } end
+    navs = {}
+    main.onUiChangedState('pause')
+    main.onUpdate(0.016, 0.016)
+    local at = main.uiOpenAt()
+    T.check(navs[1] == 'earthRally' and at and at.view == 'stage' and at.stageId == 'hill',
+      "Escape with a stage under way: our menu on its page, not the game's (" .. tostring(navs[1]) .. ')')
+    main.onUiChangedState('earthRally')
+    T.check(main.uiState().inLevel == nil or main.uiState().inLevel == true, 'inLevel sent')
+    -- Game menu: the game's own, let through, and still through on its sub-pages and back
+    navs = {}
+    T.check(main.uiGameMenu().ok and navs[1] == 'pause', 'Game menu: the pause menu asked for')
+    main.onUiChangedState('pause') main.onUiChangedState('pause.options') main.onUiChangedState('pause')
+    main.onUpdate(0.016, 0.016)
+    T.check(#navs == 1, 'Game menu: let through, sub-pages and back too')
+    main.onUiChangedState('play')
+    -- Escape again from driving: ours again
+    navs = {}
+    main.onUiChangedState('pause') main.onUpdate(0.016, 0.016)
+    T.check(navs[1] == 'earthRally', 'Escape again after it: ours again')
+    -- from our own page into the pause menu (the game's toggle): never sent back, no trap
+    main.onUiChangedState('earthRally')
+    navs = {}
+    main.onUiChangedState('pause') main.onUpdate(0.016, 0.016)
+    T.check(#navs == 0, "from our page into the pause menu: the game's, not ours again")
+    -- nothing of ours under way: the game's pause menu, as ever
+    runner.current = function() return nil end
+    main.onUiChangedState('play')
+    navs = {}
+    main.onUiChangedState('pause') main.onUpdate(0.016, 0.016)
+    T.check(#navs == 0, "Escape with nothing under way: the game's pause menu")
+    runner.current = hadCur
+    -- Main menu: the game's own way there
+    local went = false
+    returnToMainMenu = function() went = true end
+    T.check(main.uiMainMenu().ok and went, "Main menu: the game's return to its main menu")
+    returnToMainMenu = nil
+    T.check(not main.uiMainMenu().ok, 'Main menu with no way there: refused, said why')
+    main.onUiChangedState('play')
+    main.uiOpenAt()
+    navs = {}
+  end
   -- stats: the menu opened by Ctrl+Alt+K (openMenu sets menuOpen before the UI event comes) still asks for a send,
   -- and leaving it is still seen (found in game, 2026-11-16: neither happened)
   do

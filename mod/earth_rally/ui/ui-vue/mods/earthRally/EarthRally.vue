@@ -22,7 +22,18 @@
       <div class="er-crumbs"><span v-for="(c, i) in crumbs" :key="i" :class="{ 'er-cgo': c.go }" @click="c.go && c.go()">{{ c.label }}</span></div>
       <div class="er-right">
         <BngButton v-if="!mp && view !== 'settings' && view !== 'home'" :accent="ACCENTS.outlined" @click="openSettings">Settings</BngButton>
+        <!-- (the owner, 2026-12-02) Escape mid-drive opens this page, so the way out of the level is here too -->
+        <template v-if="st.inLevel && !mp">
+          <BngButton :accent="ACCENTS.outlined" @click="gameMenu">Game menu</BngButton>
+          <BngButton :accent="ACCENTS.outlined" @click="mainMenuPress">Main menu</BngButton>
+        </template>
       </div>
+    </div>
+    <!-- Main menu with a run under way: asked once (a rally is saved; a stage's run ends) -->
+    <div v-if="leaveAsk" class="er-banner">
+      <span>{{ st.rallyActive && !st.rallyActive.done ? "Leave to the main menu? Your rally is saved and can continue later." : "Leave to the main menu? This stage run ends." }}</span>
+      <BngButton :accent="ACCENTS.main" @click="mainMenu">Leave</BngButton>
+      <BngButton :accent="ACCENTS.outlined" @click="leaveAsk = false">Cancel</BngButton>
     </div>
 
     <div class="er-content" :class="{ 'er-content-fill': view === 'home' }" v-bng-ui-nav-scroll>
@@ -456,7 +467,7 @@ import EarthRallyLoading from "./EarthRallyLoading.vue"
 import EarthRallyStageLine from "./EarthRallyStageLine.vue"
 import {
   state, season, rally, stage, busyMsg, action as luaAction, refreshState, takeOpenAt, loadSeason, loadRally, loadStage,
-  closeMenu, pickCar, keep, lastPlace, setSetting, wxIcon, helperPromptClose, namePromptLater, loadRallyStart, loadRallyCard, rallyAction, loadDrive, pointTo,
+  closeMenu, gameMenu, mainMenu, pickCar, keep, lastPlace, setSetting, wxIcon, helperPromptClose, namePromptLater, loadRallyStart, loadRallyCard, rallyAction, loadDrive, pointTo,
   arr, mmss, units, len, lenNum, riseNum, riseUnit, time, longTime, when, ord, days, ssName, STATUS, AUTO_OUTCOME, RUN_WORDS,
   surfaceText,
   SURFACE_WORD,
@@ -864,6 +875,13 @@ function openRally(id, redirect = true) {
 // it must not survive leaving the page: a confirm still up when another stage is opened would sit over a line it
 // was never asked about.
 const confirmReset = ref(false)
+// Main menu: straight there with nothing under way, else asked once (leaveAsk)
+const leaveAsk = ref(false)
+function mainMenuPress() {
+  const r = st.value
+  if (r.run || r.recce || (r.rallyActive && !r.rallyActive.done)) leaveAsk.value = true
+  else mainMenu()
+}
 // (ui revamp) the stage page's More row (Route to start, Reset) and its organisers' points, both closed to start with
 const showMore = ref(false)
 const showPts = ref(false)

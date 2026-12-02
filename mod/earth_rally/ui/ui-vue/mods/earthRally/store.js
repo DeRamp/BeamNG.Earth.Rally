@@ -183,6 +183,9 @@ export const lastPlace = { at: null }
 // Where the rally start screen was opened from, kept across the game's vehicle picker (the page is unmounted under it)
 export const keep = { startFrom: null }
 export function closeMenu() { engineLua("if earthRally_main then earthRally_main.closeMenu() end") }
+// (the owner, 2026-12-02) in a level: the game's own pause menu, and the game's way back to its main menu
+export function gameMenu() { engineLua("if earthRally_main then earthRally_main.uiGameMenu() end") }
+export function mainMenu() { engineLua("if earthRally_main then earthRally_main.uiMainMenu() end") }
 // (2026-11-26) the time card's Map: BeamNG.Earth's map, with a Rally menu button on it to come back
 export function openMap() { engineLua("if earthRally_main then earthRally_main.openMap() end") }
 
