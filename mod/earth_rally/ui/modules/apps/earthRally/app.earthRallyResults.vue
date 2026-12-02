@@ -96,7 +96,7 @@
     </div>
     <div v-else class="er-buttons">
       <BngButton v-if="next" class="er-main" :class="{ 'er-picked': ring('next') }" :accent="ACCENTS.main" @click="act('next')">
-        Next stage <small>{{ fmt.ss(next) ? fmt.ss(next) + " " : "" }}{{ next.name }} · {{ fmt.len(next.lengthM, units) }}</small>
+        <span class="er-two"><span>Next stage</span><small>{{ fmt.ss(next) ? fmt.ss(next) + " " : "" }}{{ next.name }} · {{ fmt.len(next.lengthM, units) }}</small></span>
       </BngButton>
       <BngButton :class="{ 'er-picked': ring('retry') }" :accent="ACCENTS.outlined" @click="act('retry')">Retry</BngButton>
       <BngButton :class="{ 'er-picked': ring('menu') }" :accent="ACCENTS.outlined" @click="act('menu')">Rally menu</BngButton>
@@ -391,7 +391,14 @@ function act(what) {
 /* the controller's pick (A presses it) */
 .er-picked { outline: 3px solid var(--er-ink); outline-offset: 3px; }
 .er-results:focus { outline: none; }
-.er-main { flex: 1; small { font-weight: 500; opacity: 0.85; margin-left: 8px; } }
+.er-buttons > * { flex: none; height: auto; }   /* (as tall as the two-line one, none fixed: text never spills out) */
+/* (the owner, 2026-12-02: the next stage's name ran out past its button) the main button takes the room left and
+   never more: its text kept inside, a long stage name on a second line cut with an ellipsis */
+.er-buttons > .er-main { flex: 1 1 0; min-width: 0; overflow: hidden; }
+.er-main { white-space: nowrap; }
+.er-two { display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: 100%; line-height: 1.2;
+  > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  small { font-weight: 500; opacity: 0.85; font-size: 0.8em; } }
 .er-foot { padding: 0 40px 22px; font-size: 16px; color: var(--er-muted); }
 .er-ask { padding: 4px 40px 8px; font-size: 22px; line-height: 1.5; }
 /* (rev 4) a question's head: the kicker over the question, as the mock-up's Recover? and Load the stage? */
