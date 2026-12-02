@@ -400,12 +400,12 @@ function act(what) {
 /* the controller's pick (A presses it) */
 .er-picked { outline: 3px solid var(--er-ink); outline-offset: 3px; }
 .er-results:focus { outline: none; }
-.er-buttons > * { flex: none; height: auto; }   /* (as tall as the two-line one, none fixed: text never spills out) */
+.er-results .er-buttons > * { flex: none; height: auto; }   /* (as tall as the two-line one, none fixed: text never spills out) */
 /* (the owner, 2026-12-02: the next stage's name ran out past its button) the main button takes the room left and
    never more: its text kept inside, a long stage name on a second line cut with an ellipsis */
-.er-buttons > .er-main { flex: 1 1 0; min-width: 0; overflow: hidden; }
+.er-results .er-buttons > .er-main { flex: 1 1 0; min-width: 0; }
 .er-main { white-space: nowrap; }
-.er-two { display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: 100%; line-height: 1.2;
+.er-two { display: flex; flex-direction: column; align-items: center; min-width: 0; max-width: 100%; overflow: hidden; line-height: 1.2;
   > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   small { font-weight: 500; opacity: 0.85; font-size: 0.8em; } }
 .er-foot { padding: 0 40px 22px; font-size: 16px; color: var(--er-muted); }
