@@ -304,12 +304,14 @@ const penWords = computed(() => {
 /* Under the sliver (or the off-route bar, 96 px), at the progress bar's left edge: as far from the road as the
    stage apps are. */
 .er-recce-flag {
-  position: absolute; left: 288px; top: 104px; max-width: 780px; box-sizing: border-box;
+  /* (overlap pass, 2026-12-02) ends at 728, short of the stock countdown's box (735) that is up with it on the line;
+     a long flag wraps rather than running under it */
+  position: absolute; left: 288px; top: 104px; max-width: 440px; box-sizing: border-box;
   display: flex; align-items: center; gap: 8px; padding: 5px 14px; border-radius: 0.3rem;
   background: rgba(0, 0, 0, 0.8); border-left: 4px solid var(--er-flag); color: var(--er-flag);
   font: 600 15px/1.2 "Noto Sans", sans-serif;
   svg { flex: none; }
-  span { color: var(--er-flag-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  span { color: var(--er-flag-ink); }
   &.er-lv-error { border-left-color: var(--er-slower-ink); color: var(--er-slower-ink); span { color: var(--er-slower-ink); } }
 }
 
@@ -341,13 +343,14 @@ const penWords = computed(() => {
 }
 
 .er-bigcount {
-  position: absolute; left: 0; right: 0; top: 380px; text-align: center;
+  /* (from 420: clear of the stock countdown's box, 92-392, and the pacenote cards, 189-405) */
+  position: absolute; left: 0; right: 0; top: 420px; text-align: center;
   font: 800 220px/1 "Noto Sans", sans-serif;
   text-shadow: 0 4px 30px rgba(0, 0, 0, 0.7);
   &.er-go { color: var(--er-faster); }
 }
 .er-jump {
-  position: absolute; left: 50%; transform: translateX(-50%); top: 640px; max-width: 760px; box-sizing: border-box;
+  position: absolute; left: 50%; transform: translateX(-50%); top: 670px; max-width: 760px; box-sizing: border-box;
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 14px; padding: 12px 22px; border-radius: 0.3rem;
   background: rgba(14, 15, 17, 0.88); border-left: 6px solid var(--er-slower);
   font-size: 34px; color: var(--er-slower-ink);
@@ -371,14 +374,14 @@ const penWords = computed(() => {
   .er-tick { position: absolute; top: 0; width: 3px; height: 16px; transform: translate(-50%, -50%); background: var(--er-ink); }
   .er-tick-past { background: var(--er-orange); }
 }
-/* a split just passed: under the stage clock (288 wide, its blue block's foot at ~86), clear of the visual
-   pacenotes at 17.5 % (189 px) */
+/* a split just passed: under the stage clock (288 wide), clear of the visual pacenotes at 17.5 % (189 px). The
+   clock's foot was taken for ~86 and the card covered it (the owner, 2026-12-02): now from 124, compact, to ~186 */
 .er-split {
-  position: absolute; left: 0; top: 104px; width: 288px; box-sizing: border-box; padding: 8px 14px 10px;
+  position: absolute; left: 0; top: 124px; width: 288px; box-sizing: border-box; padding: 5px 14px 6px;
   background: rgba(0, 0, 0, 0.8); border-bottom: 3px solid var(--er-orange); border-radius: 0 0 0.5rem 0;
   .er-split-l { font-size: 13px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--er-muted); }
   .er-split-row { display: flex; align-items: center; gap: 12px; margin-top: 2px; white-space: nowrap; }
-  .er-split-t { font: 700 30px/1.1 "Overpass Mono", monospace; }
+  .er-split-t { font: 700 26px/1.1 "Overpass Mono", monospace; }
   .er-split-gap { font-size: 18px; font-weight: 700; padding: 2px 9px; border-radius: 4px; }
 }
 .er-offroute {
@@ -439,7 +442,8 @@ const penWords = computed(() => {
 .er-slower { background: rgba(240, 84, 74, 0.16); color: var(--er-slower-ink); }
 
 .er-hints {
-  position: absolute; left: 20px; bottom: 20px; display: flex; gap: 18px; padding: 6px 12px; border-radius: 4px;
+  /* (from 76: above BeamNG.Earth's status strip, 64 high in the bottom left corner, when it is up) */
+  position: absolute; left: 20px; bottom: 76px; display: flex; gap: 18px; padding: 6px 12px; border-radius: 4px;
   background: rgba(0, 0, 0, 0.45); color: var(--er-ink); font-size: 14px; white-space: nowrap;
   .er-hint-k { font: 700 13px "Overpass Mono", monospace; padding: 1px 6px; margin-right: 6px; border-radius: 3px;
     background: rgba(255, 255, 255, 0.14); }
