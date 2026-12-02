@@ -23,7 +23,8 @@ export const LIMITS = {
   RECORD_SHARE: 0.15,           // a time this much ahead of the board's best ...
   RECORD_MIN_TIMES: 10,         // ... on a board with this many times: looked at before it shows
   STAGES_PER_DAY: 20,           // new stages one player can make a day
-  RESET_PENALTY_MS: 10000,      // the mod's reset penalty: on Stock, each reported reset must have been paid for
+  RESET_PENALTY_MS: 5000,       // the mod's reset penalty (5 s since 1.11.1): on Stock, each reset must have been paid for
+  RESET_SAME_MS: 1000,          // resets reported this close together are one (a held rewind is reported on press and let go)
   RESETS_SKIPPED_MAX: 10,       // jumps a run's resets may explain; past this they count as jumps
 }
 
@@ -136,7 +137,9 @@ export function checkRun(run, stage, wallMs) {
   const nearReset = ms => resets.some(r => ms >= r - 500 && ms - r <= LIMITS.RESET_JUMP_MS)
   const flags = new Set()
   // (Stock pays for its resets: a client reporting resets it did not pay for is held)
-  if (run.board === "stock" && penaltyMs < resets.length * LIMITS.RESET_PENALTY_MS) flags.add("resets")
+  let paid = 0
+  for (let i = 0; i < resets.length; i++) if (i === 0 || resets[i] - resets[i - 1] > LIMITS.RESET_SAME_MS) paid++
+  if (run.board === "stock" && penaltyMs < paid * LIMITS.RESET_PENALTY_MS) flags.add("resets")
   let skipped = 0
   let pathM = 0
   for (let i = 1; i < tr.length; i++) {

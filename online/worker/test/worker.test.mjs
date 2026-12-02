@@ -88,6 +88,10 @@ test("checks on a run", () => {
   // resets on Stock must be paid for
   assert.ok(checkRun({ timeMs: 360000, penaltyMs: 0, trace: jumpy, resets: at.map(x => x - 200), board: "stock" }, row, 400000).flags.includes("resets"))
   assert.ok(!checkRun({ timeMs: 380000, penaltyMs: 20000, trace: jumpy, resets: at.map(x => x - 200), board: "stock" }, row, 400000).flags.includes("resets"))
+  // 5 s each (the mod since 1.11.1), and a rewind's press and let go (reported 600 ms apart) paid once
+  assert.ok(!checkRun({ timeMs: 370000, penaltyMs: 10000, trace: jumpy, resets: at.map(x => x - 200), board: "stock" }, row, 400000).flags.includes("resets"))
+  assert.ok(checkRun({ timeMs: 365000, penaltyMs: 5000, trace: jumpy, resets: at.map(x => x - 200), board: "stock" }, row, 400000).flags.includes("resets"))
+  assert.ok(!checkRun({ timeMs: 370000, penaltyMs: 10000, trace: jumpy, resets: [at[0] - 200, at[0] + 400, at[1] - 200], board: "stock" }, row, 400000).flags.includes("resets"))
   // slow motion: noted (soft until tuned in game)
   assert.ok(checkRun({ timeMs: 360000, penaltyMs: 0, trace: trace(STAGE, 360000), slowMs: 60000 }, row, 400000).flags.includes("slow"))
   assert.deepEqual(checkRun({ timeMs: 360000, penaltyMs: 0, trace: trace(STAGE, 360000), slowMs: 2000 }, row, 400000).flags, [])
