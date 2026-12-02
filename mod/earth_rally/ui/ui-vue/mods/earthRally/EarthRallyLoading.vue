@@ -29,7 +29,7 @@
           <div v-else class="er-wait">
             <div class="er-w1">Due {{ wait.due || L.card.due }} — check in at your minute</div>
             <div class="er-cd">{{ mmss(wait.leftS) }}</div>
-            <div v-if="!earlyCost" class="er-w2" @click="skipWait"><span v-if="pad" class="er-k er-ky">Y</span><span v-else class="er-kbd">Shift+E</span>Skip the wait</div>
+            <div v-if="!earlyCost" class="er-w2" @click="skipWait"><span v-if="pad" class="er-gl" v-html="glyph('y')"></span><span v-else class="er-kbd">Shift+E</span>Skip the wait</div>
           </div>
         </div>
         <div class="er-r">
@@ -71,9 +71,10 @@
       </div>
     </div>
     <div class="er-load-foot">
-      <span v-if="wait && earlyCost && L.ready"><span class="er-k">A</span>Check in now · {{ earlyCost }}</span>
-      <span v-else-if="wait && !earlyCost"><span class="er-k er-ky">Y</span>Skip the wait</span>
-      <span v-else-if="L.kind === 'atc' && L.ready"><span class="er-k">A</span>Continue</span>
+      <!-- (the owner, 2026-12-02) a controller's buttons as icons, only with one in use; the keyboard's keys otherwise -->
+      <span v-if="wait && earlyCost && L.ready"><span v-if="pad" class="er-gl" v-html="glyph('a')"></span><span v-else class="er-kbd">Enter</span>Check in now · {{ earlyCost }}</span>
+      <span v-else-if="wait && !earlyCost"><span v-if="pad" class="er-gl" v-html="glyph('y')"></span><span v-else class="er-kbd">Shift+E</span>Skip the wait</span>
+      <span v-else-if="L.kind === 'atc' && L.ready"><span v-if="pad" class="er-gl" v-html="glyph('a')"></span><span v-else class="er-kbd">Enter</span>Continue</span>
       <span class="er-paused">Game paused</span>
     </div>
   </div>
@@ -85,6 +86,7 @@ import { BngButton, ACCENTS } from "@/common/components/base"
 import { vBngUiNavFocus, vBngOnUiNav } from "@/common/directives"
 import { engineLua, arr, refreshState, focusButton, mmss } from "./store.js"
 import { usePad } from "./pad.js"
+import { glyph } from "./padGlyph.js"
 
 // up: true while the screen is up (the page under it stops drawing itself, #60)
 const emit = defineEmits(["view", "up"])
@@ -173,7 +175,6 @@ onUnmounted(() => { if (timer) clearInterval(timer); window.removeEventListener(
 .er-accent { color: var(--er-orange); margin-right: 10px; }
 .er-load-mid { flex: 1; display: flex; align-items: center; justify-content: center; padding: 28px 64px; }
 .er-load-foot { height: 56px; display: flex; align-items: center; gap: 30px; padding: 0 64px; background: rgba(0, 0, 0, 0.6); color: var(--er-muted); font-size: 17px; }
-.er-k { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; font-weight: 700; font-size: 14px; color: var(--er-on-light); background: var(--er-faster); margin-right: 8px; }
 .er-paused { margin-left: auto; font-size: 15px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--er-dim); }
 .er-lcard { background: rgba(0, 0, 0, 0.6); border-radius: 10px; }
 .er-load { width: 980px; padding: 44px 52px; }
@@ -208,11 +209,10 @@ h1 { margin: 8px 0 6px; font-size: 52px; line-height: 1.05; text-transform: uppe
   span { color: var(--er-muted); } b { font-family: "Overpass Mono", monospace; font-size: 26px; } b.er-sm { font-family: inherit; font-size: 18px; font-weight: 500; } }
 .er-big { width: 100%; margin-top: 24px; font-size: 24px; }
 .er-tcrow b.er-ok { color: var(--er-faster); } .er-tcrow b.er-late { color: var(--er-flag-ink); }
-.er-ky { background: var(--er-flag); }
+.er-gl { display: inline-flex; margin-right: 8px; font-size: 20px; }
 .er-wait { margin-top: 22px; padding: 18px 20px; border-radius: 8px; background: rgba(242, 179, 61, 0.08); box-shadow: inset 4px 0 0 var(--er-flag-ink); }
 .er-w1 { font-size: 20px; font-weight: 600; }
 .er-cd { font: 700 64px "Overpass Mono", monospace; line-height: 1.1; margin: 6px 0 4px; }
 .er-w2 { font-size: 17px; color: var(--er-muted); cursor: pointer; display: flex; align-items: center; }
 .er-kbd { display: inline-block; font: 700 15px "Overpass Mono", monospace; padding: 1px 8px; border-radius: 4px; background: var(--er-ink); color: var(--er-on-light); margin-right: 8px; }
-.er-w2 .er-k { margin-left: 6px; }
 </style>

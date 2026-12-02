@@ -5,9 +5,9 @@
   <!-- (the owner, 2026-12-02) a controller's buttons only while one is in use; the keyboard's key otherwise -->
   <div class="er-prompts">
     <template v-if="pad">
-      <span><span class="er-pad a">A</span>Select</span>
-      <span><span class="er-pad b">B</span>{{ top ? "Close" : "Back" }}</span>
-      <span v-if="results"><span class="er-pad y">Y</span>Results</span>
+      <span><span class="er-gl" v-html="glyph('a')"></span>Select</span>
+      <span><span class="er-gl" v-html="glyph('b')"></span>{{ top ? "Close" : "Back" }}</span>
+      <span v-if="results"><span class="er-gl" v-html="glyph('y')"></span>Results</span>
     </template>
     <span v-else class="er-pr-right"><span class="er-k">Ctrl+Alt+K</span>Open / close</span>
   </div>
@@ -15,6 +15,7 @@
 
 <script setup>
 import { usePad } from "./pad.js"
+import { glyph } from "./padGlyph.js"
 const pad = usePad()
 defineProps({
   top: { type: Boolean, default: false },       // Home: B closes the menu
@@ -25,9 +26,7 @@ defineProps({
 <style lang="scss" scoped>
 .er-prompts { height: 56px; flex-shrink: 0; display: flex; align-items: center; gap: 30px; padding: 0 64px; background: rgba(0, 0, 0, 0.6);
   color: var(--er-muted); font-size: 17px; }
-.er-pad { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%;
-  font: 700 14px "Noto Sans", sans-serif; color: var(--er-on-light); margin-right: 8px; vertical-align: middle;
-  &.a { background: var(--er-faster); } &.b { background: var(--er-slower); } &.y { background: var(--er-flag); } }
+.er-gl { display: inline-flex; margin-right: 8px; font-size: 18px; }
 .er-pr-right { margin-left: auto; }
 .er-k { font-family: "Overpass Mono", monospace; font-size: 13px; padding: 1px 7px; margin-right: 6px; border: 1px solid var(--er-dim); border-radius: 3px; color: var(--er-ink); }
 </style>

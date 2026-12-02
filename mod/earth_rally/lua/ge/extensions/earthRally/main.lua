@@ -1392,7 +1392,7 @@ doAction = function(what, eventId, stageId, fromPanel, queued)
     --  free restart)
     local cur, rr = runner.current(), rallyRun.active()
     if cur and cur.inRally and rr and rr.mode == 'realistic' and cur.state == 'running' then
-      return res(false, 'In a Realistic rally, give the stage up with the recovery key (Backspace, D-pad right), or leave the rally from its time card.')
+      return res(false, 'In a Realistic rally, give the stage up with the recovery key, or leave the rally from its time card.')
     end
     runner.abort()
     return res(true, 'Run stopped.')
