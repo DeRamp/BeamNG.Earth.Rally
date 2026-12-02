@@ -49,7 +49,7 @@ function M.stageStatus(eventId, stage, autoRecce)
       out.status, out.note = 'ready', 'Notes from your recce.'
     end
   elseif kind == 'matched' then
-    local gap = line.gapM or 0
+    local gap = events.gapOf(line)
     if events.osmIncomplete(line) then
       out.status, out.gapM = 'osm', gap
       out.note = string.format('%.1f km of its %.1f km is on roads not on the map, with no notes there. Drive its recce.',

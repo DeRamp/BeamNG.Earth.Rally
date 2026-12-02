@@ -636,6 +636,7 @@ do
   local menu = require('earthRally/menu')
   local st = menu.stageStatus('test-event', stage)
   T.check(st.status == 'none', 'the stage stays "recce needed", not amber (' .. tostring(st.status) .. ')')
+  T.check(require('earthRally/events').noRoad(EVENT.id, stage.id, stage) == nil, 'no roads at all (roads off): not noted as missing from the map')
 end
 
 -- the same refusal one step later: roads arrived, but every one of them too far from the line to be used
@@ -646,6 +647,13 @@ do
   local res = run(EVENT, stage)
   T.check(res.ok == false and matchedFile() == nil,
     'roads present but none near the line: still nothing written (' .. tostring(res.why) .. ')')
+  -- (the same with a road the windows do hand out, too far off the line to be used: noted as Incomplete OSM data)
+  reset()
+  world.roads = { { name = 'far', pts = lineEast(1000, 100, 450) } }
+  local res2 = run(EVENT, stage)
+  local ev = require('earthRally/events')
+  T.check(res2.ok == false and matchedFile() == nil and ev.noRoad(EVENT.id, stage.id, stage) ~= nil,
+    'a road there but none on the line: noted as having no road on the map (' .. tostring(res2.why) .. ')')
 end
 
 ------------------------------------------------------------------------------------------ 8: the capability gate

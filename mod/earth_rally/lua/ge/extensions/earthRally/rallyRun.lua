@@ -75,7 +75,7 @@ M.BOARD_ARRIVE_M = 25
 M.ARRIVE_NEAR_M = 500
 M.ARRIVE_POLL_S = 0.5     -- (looked at this often)
 M.MOVE_WAIT_S = 120       -- a move to a stop: the world given this long to load there, then the stop done anyway
-M.GAP_HOLD_M = 250        -- a stage whose line has more than this of road missing on the map is held out (#30)
+M.GAP_HOLD_M = events.GAP_HOLD_M   -- (#30, now part of events.osmIncomplete)
 
 M.ui = {}
 local R = nil          -- the rally in progress (rally.lua's r), or nil
@@ -711,15 +711,6 @@ function M.stageProblem(eventId, stage, keepOsm)
   end
   if keepOsm then return nil end
   if kind == 'matched' and events.osmIncomplete(line) then return M.OSM_WHY, 'osm' end
-  if kind == 'matched' and type(line.gaps) == 'table' then
-    local gapM = 0
-    for _, g in ipairs(line.gaps) do
-      if type(g) == 'table' and type(g[1]) == 'number' and type(g[2]) == 'number' then gapM = gapM + (g[2] - g[1]) end
-    end
-    if gapM > M.GAP_HOLD_M then
-      return string.format('%.1f km of its road is missing from the map', gapM / 1000), 'osm'
-    end
-  end
   return nil
 end
 

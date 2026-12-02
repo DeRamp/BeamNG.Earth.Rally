@@ -229,21 +229,33 @@ end
 -- Incomplete OSM data: a stage whose line runs this share of its length or more off any road on the map (its line
 -- matched with that much gap, or a live recce that found no road at all: M.noRoad). The menu flags it; a full rally
 -- can drop it (rallyRun.stageProblem). OpenStreetMap lacks many timber, ranch and private roads stages run on.
+-- Also any line with more than GAP_HOLD_M off the map's roads in all (#30: a full rally held those out before this
+-- had a name), so what a rally drops is what the menu flags. Smaller gaps are "Missing road segments".
 M.OSM_INCOMPLETE_SHARE = 0.2
+M.GAP_HOLD_M = 250
+function M.gapOf(line)
+  local gap = tonumber(line.gapM)
+  if gap then return gap end
+  gap = 0
+  for _, g in ipairs(type(line.gaps) == 'table' and line.gaps or {}) do
+    if type(g) == 'table' and type(g[1]) == 'number' and type(g[2]) == 'number' then gap = gap + (g[2] - g[1]) end
+  end
+  return gap
+end
 function M.osmIncomplete(line)
   if type(line) ~= 'table' then return false end
-  local len, gap = tonumber(line.lengthM) or 0, tonumber(line.gapM) or 0
-  return len > 0 and gap / len >= M.OSM_INCOMPLETE_SHARE
+  local len, gap = tonumber(line.lengthM) or 0, M.gapOf(line)
+  return gap > M.GAP_HOLD_M or (len > 0 and gap / len >= M.OSM_INCOMPLETE_SHARE)
 end
 
 -- A live recce that read the whole stage and found no road to match it to (liveRecce.saveNoRoad): { format, mapKey,
--- recceVersion, lengthM, gapM, date }, for this map of the stage and this auto recce (a newer one may find roads).
+-- recceVersion, lengthM, gapM, date }, for this map of the stage. Kept across auto recce versions (a stage with no
+-- road on the map stays flagged after an update): a line saved later, or Reset, clears it.
 local function noRoadValid(r) return r.format == 1 end
 function M.noRoad(eventId, stageId, stage)
   local r = readOnce(M.NOROAD_DIR .. key(eventId, stageId), noRoadValid)
   if not r then return nil end
   if stage and r.mapKey and r.mapKey ~= M.mapKey(stage.line) then return nil end
-  if M.matchedStale(r) then return nil end
   return r
 end
 function M.saveNoRoad(eventId, stageId, data)

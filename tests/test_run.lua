@@ -3307,9 +3307,10 @@ do
     local rr = require('earthRally/rallyRun')
     local ver = require('earthRally/autoRecce').VERSION
     local st = evr.stages[1]
-    events.saveMatched('rst', 'am', { format = 1, recceVersion = ver, points = line, lengthM = 3000, gapM = 400,
-      gaps = { { 1000, 1400 } } })
-    T.check(menu.stageStatus('rst', st, true).status == 'recce', 'osm: 13% off the map is Missing road segments')
+    events.saveMatched('rst', 'am', { format = 1, recceVersion = ver, points = line, lengthM = 3000, gapM = 200,
+      gaps = { { 1000, 1200 } } })
+    T.check(menu.stageStatus('rst', st, true).status == 'recce', 'osm: 200 m (7%) off the map is Missing road segments')
+    T.check(rr.stageProblem('rst', st) == nil, 'osm: and not dropped from a rally')
     events.saveMatched('rst', 'am', { format = 1, recceVersion = ver, points = line, lengthM = 3000, gapM = 900,
       gaps = { { 1000, 1900 } } })
     local so = menu.stageStatus('rst', st, true)
@@ -3331,7 +3332,7 @@ do
     events.saveNoRoad('rst', 'am', { mapKey = 'another map', recceVersion = ver })
     T.check(menu.stageStatus('rst', st, true).status == 'ready', 'osm: a note from another map of the stage is not read')
     events.saveNoRoad('rst', 'am', { mapKey = events.mapKey(st.line), recceVersion = ver - 1 })
-    T.check(menu.stageStatus('rst', st, true).status == 'ready', 'osm: nor one from an older auto recce')
+    T.check(menu.stageStatus('rst', st, true).status == 'osm', 'osm: one from an older auto recce still counts')
     events.saveNoRoad('rst', 'am', { mapKey = events.mapKey(st.line), recceVersion = ver })
     matched('am')
     T.check(events.noRoad('rst', 'am', st) == nil and menu.stageStatus('rst', st, true).status == 'ready',
@@ -3339,10 +3340,9 @@ do
     events.saveNoRoad('rst', 'am', { mapKey = events.mapKey(st.line), recceVersion = ver })
     events.resetLine('rst', 'am')
     T.check(events.noRoad('rst', 'am', st) == nil, 'osm: Reset clears the note')
-    -- (the rally keeps the pick)
-    local rally = require('earthRally/rally')
-    T.check(rally.new(evr, { dropOsm = false }) == nil or rally.new(evr, { dropOsm = false }).dropOsm == false,
-      'osm: rally.new keeps Keep')
+    -- (#30's rule is the same flag now: a 300 m gap on a long stage is Incomplete OSM data too)
+    T.check(events.osmIncomplete({ lengthM = 15000, gapM = 300 }) and not events.osmIncomplete({ lengthM = 15000, gapM = 200 })
+      and events.osmIncomplete({ lengthM = 800, gapM = 200 }), 'osm: over 250 m, or 20% of the stage')
   end
 
   -- ------------------------------------------------------------ a file that will not delete is REPORTED
