@@ -979,6 +979,11 @@ do
     local back = false
     for k = said0 + 1, #messages do if tostring(messages[k]):find('Back up', 1, true) then back = true end end
     T.check(not back, 'and no "Back up behind the start line"')
+    -- then really over the line, 10 m past it, straight from there: told to back up
+    local over = require('earthRally/geo').pointAt(r3.line, r3.cum, r3.startM + 10)
+    car.lat, car.lon = toGeo(over.x, over.y)
+    frames(2)
+    T.check(r3.overLine and r3.toControlM < 0, 'really over the line: "Back up" (' .. tostring(r3.toControlM) .. ')')
     car.lat, car.lon = toGeo(ax, ay - 5)
     car.speed = 0
     frames(2)

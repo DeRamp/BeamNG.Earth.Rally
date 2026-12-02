@@ -1943,6 +1943,9 @@ local function stepToStart(dt)
   local straight = math.sqrt((p.x - sp.x) ^ 2 + (p.y - sp.y) ^ 2)
   local byStart = onLine and straight <= M.START_NEAR_M
   run.toControlM = byStart and run.startM - along or straight
+  -- (not by the start: the line followed from the start next frame, not from that later part, or it could stay
+  -- locked there once the car comes by the start -- the zone never offered)
+  if not byStart then run.prevAlong = run.startM end
   run.startTarget = run.startTarget or {}
   run.startTarget.pos = sp
   if not (run.zone and run.zone.stopped) and not gpsLeads(straight, dt) then
