@@ -519,7 +519,7 @@ function M.build(run, ctx)
   ours.where = M.whereOf(ctx)
   if ours.where then
     show.where = (show.next and 'next') or (show.timecard and 'timecard')
-      or ((s == 'running' or s == 'toStop' or s == 'waitStart') and 'sliver') or nil
+      or ((s == 'running' or s == 'toStop' or s == 'waitStart') and not show.offRoute and 'sliver') or nil
   end
 
   if s == 'finished' or s == 'failed' then M.approachLine(ours, ctx) end

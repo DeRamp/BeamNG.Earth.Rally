@@ -433,7 +433,7 @@ const dayHead = i => {
 
 <style lang="scss" scoped>
 /* (room at the bottom so the page scrolls clear of the big button in the corner) */
-.er-full { color: var(--er-ink); padding-bottom: 150px; }
+.er-full { color: var(--er-ink); padding-bottom: 260px; }   /* (overlap pass: room for the corner button and up to three warnings over it) */
 /* The main button at the lower right (#56, #57, #71; the mock-up's .cornerbtn): fixed above the prompt bar (56px),
    so a long time card scrolls under it, never takes it away. The game's button made big as Home's is: its margin
    and min-width through the hooks it reads, its own size rules beaten on specificity (.er-full first). */
