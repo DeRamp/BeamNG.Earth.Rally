@@ -82,8 +82,19 @@ do
     'lot: one way in, one combined control (' .. count(lay, 'tcInOut') .. ')')
   T.check(count(lay, 'tcWarnIn') == 1, 'layout: a warning before the way in')
   T.check(count(lay, 'tent', function(it) return it.own end) == 1, 'layout: one tent is yours')
-  -- 96 stalls, three to a crew: the whole lot filled
-  T.check(count(lay, 'tent') == 32, 'layout: crews fill the whole lot (' .. count(lay, 'tent') .. ' tents)')
+  -- 96 stalls, three to a crew: the whole lot filled, but for the places by the boards
+  T.check(count(lay, 'tent') >= 26, 'layout: crews fill the whole lot (' .. count(lay, 'tent') .. ' tents)')
+  local clear = true
+  for _, it in ipairs(lay.items) do
+    if it.kind == 'tent' and math.sqrt((it.x - lay.stops.inAt[1]) ^ 2 + (it.y - lay.stops.inAt[2]) ^ 2) < sp.BOARD_CLEAR_M - 1.5 then
+      clear = false
+    end
+  end
+  T.check(clear, 'layout: no tent on the boards')
+  -- a way through: from the road, into your place, back to the road
+  T.check(lay.route and lay.route.len > 0 and #lay.lane >= 3, 'route: found')
+  local last = lay.lane[#lay.lane]
+  T.check(math.abs(last[2] + 10) < 1, 'route: back on the road')
   local R = sp.lotsFromStalls(w.stalls)[1].rect
   T.check(lay.stops.bay and sp.inside(R, lay.stops.bay.cx, lay.stops.bay.cy, -1), 'layout: your bay in the lot')
   T.check(lay.stops.inAt == lay.stops.outAt, 'layout: in and out at the same place')
@@ -155,8 +166,31 @@ do
   T.check(sp.purposeOf(nil) == 'service', 'purpose: none said')
   local w = { roads = { road(-400, -10, 400, -10) }, stalls = stalls(-30, -4, 24, 2), ground = flat }
   local best = sp.generate(w, { purpose = 'parc' })
-  T.check(best and count(best.layout, 'tent') == 0 and count(best.layout, 'car') == 32, 'parc: cars on show, no tents')
+  T.check(best and count(best.layout, 'tent') == 0, 'parc: no tents')
   T.check(best and count(best.layout, 'car', function(it) return it.own end) == 1, 'parc: one place is yours')
+  -- as many cars as the field: 30 of the 96 stalls
+  local b30 = sp.generate(w, { purpose = 'parc', cars = 30 })
+  T.check(b30 and count(b30.layout, 'car') == 30, 'parc: the field (' .. (b30 and count(b30.layout, 'car') or 0) .. ' cars)')
+  -- a field bigger than anywhere: as many as fit
+  local b200 = sp.generate(w, { purpose = 'parc', cars = 200 })
+  T.check(b200 and count(b200.layout, 'car') >= 60, 'parc: as many as fit (' .. (b200 and count(b200.layout, 'car') or 0) .. ')')
+
+  -- on a street and nothing else: the line of cars both sides of it, long enough for the field
+  local st = sp.generate({ roads = { road(-400, 0, 400, 0) }, ground = flat, trees = { { 0, 30 } } }, { purpose = 'parc', cars = 50 })
+  T.check(st and st.kind == 'street', 'parc street: chosen (' .. tostring(st and st.kind) .. ')')
+  T.check(st and count(st.layout, 'car') == 50, 'parc street: the field (' .. (st and count(st.layout, 'car') or 0) .. ' cars)')
+end
+
+do
+  -- a lot walled in by buildings all round: no way through, so not used
+  local w = { roads = { road(-400, -19, 400, -19) }, stalls = stalls(-30, -4, 24, 2), ground = flat,
+              buildings = { { { -40, -16 }, { 40, -16 }, { 40, -12 }, { -40, -12 } }, { { -40, 30 }, { 40, 30 }, { 40, 34 }, { -40, 34 } },
+                            { { -40, -16 }, { -36, -16 }, { -36, 34 }, { -40, 34 } }, { { 36, -16 }, { 40, -16 }, { 40, 34 }, { 36, 34 } } } }
+  local best, cands = sp.generate(w)
+  T.check(best and best.kind ~= 'lot', 'walled lot: not used (' .. tostring(best and best.kind) .. ')')
+  local none = false
+  for _, c in ipairs(cands) do if c.kind == 'lot' and c.why == 'no way through' then none = true end end
+  T.check(none, 'walled lot: no way through')
 end
 
 do

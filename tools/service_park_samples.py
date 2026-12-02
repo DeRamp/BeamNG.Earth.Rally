@@ -57,6 +57,35 @@ def lua_runtime():
     return lua
 
 
+def pack_results(path):
+    """{event file name: its results (results/<same name>.json)}, where the pack has them."""
+    out = {}
+    if not path:
+        return out
+    p = Path(path)
+    if p.is_dir():
+        for f in sorted((p / 'results').glob('*.json')):
+            out[f.name] = json.loads(f.read_text(encoding='utf-8'))
+    elif zipfile.is_zipfile(p):
+        with zipfile.ZipFile(p) as z:
+            for n in z.namelist():
+                if '/results/' in n.replace('\\', '/') and n.endswith('.json'):
+                    out[n.split('/')[-1]] = json.loads(z.read(n).decode('utf-8'))
+    return out
+
+
+def field_after(results, after):
+    """The rally's field after its `after`-th stage: the cars with a time on the next one (its leaderboard)."""
+    if not results:
+        return None
+    stages = results.get('stages') or []
+    for st in stages[after:]:
+        n = sum(1 for t in (st.get('times') or []) if isinstance(t, dict) and isinstance(t.get('seconds'), (int, float)))
+        if n:
+            return n
+    return None
+
+
 def pack_events(path):
     """[(file name, text)] of the pack's event files: a folder (its events/), or a zip (any events/*.json in it)."""
     p = Path(path)
@@ -74,7 +103,7 @@ def pack_events(path):
     return out
 
 
-def stops_of(lua, events):
+def stops_of(lua, events, src=None):
     """Each place the pack's rallies stop at: {key, lat, lon, name, uses: ['01 SnoDrift: Service A', ...],
     used: [(rally, label, the place's type)], near: [{type, lat, lon, name}] (the rally's places round it)}."""
     pack = lua.eval("require('earthRally/pack')")
@@ -87,14 +116,15 @@ def stops_of(lua, events):
       local function one(s)
         if s and s.place and s.place.lat then
           out[#out + 1] = { s.label or s.kind or 'Stop', s.place.name or s.name or '', s.place.lat, s.place.lon,
-                            s.place.type or '' }
+                            s.place.type or '', s.after or 0 }
         end
       end
-      if type(start) == 'table' then one({ label = 'Start', place = start.place or start }) end
+      if type(start) == 'table' then one({ label = 'Start', place = start.place or start, after = 0 }) end
       for _, s in ipairs(stops or {}) do one(s) end
       return out
     end""")
     places = {}
+    results = pack_results(src)
     for fname, txt in events:
         rows = f(pack, txt)
         if rows is None:
@@ -106,6 +136,7 @@ def stops_of(lua, events):
         for i in range(1, len(rows) + 1):
             label, name, lat, lon = rows[i][1], rows[i][2], float(rows[i][3]), float(rows[i][4])
             typ = rows[i][5] or None
+            after = int(rows[i][6] or 0)
             key = f'{lat:.4f},{lon:.4f}'
             pl = places.setdefault(key, {'key': key, 'lat': lat, 'lon': lon, 'name': name, 'uses': [], 'used': [],
                                          'near': []})
@@ -113,6 +144,7 @@ def stops_of(lua, events):
             if use not in pl['uses']:
                 pl['uses'].append(use)
                 pl['used'].append((rally, label, typ))
+                pl.setdefault('field', {})[use] = field_after(results.get(fname), after)
             for l in locs:
                 d = dist_m(lat, lon, l['lat'], l['lon'])
                 if d <= HINT_M and not any(n['lat'] == l['lat'] and n['lon'] == l['lon'] and n['type'] == l.get('type')
@@ -148,6 +180,13 @@ def purposes(lua, sp, place):
         pur = sp.purposeOf(typ, to_lua(lua, near))
         out.setdefault(pur, []).append(use)
     return out
+
+
+def field_of(place, uses):
+    """The most cars any of these uses has (its rally's leaderboard there), or None."""
+    ns = [place.get('field', {}).get(u) for u in uses]
+    ns = [n for n in ns if n]
+    return max(ns) if ns else None
 
 
 def hints_of(place, purpose):
@@ -680,7 +719,7 @@ SKIP_SUBCLASSES = {'driveway', 'parking_aisle', 'sidewalk', 'crosswalk', 'cycle_
 FOOT = {'footway', 'path', 'cycleway', 'pedestrian', 'steps', 'bridleway'}
 
 
-def run(lua, sp, world, ground, purpose='service', hints=(), point_w=1.0):
+def run(lua, sp, world, ground, purpose='service', hints=(), point_w=1.0, cars=None):
     given = dict(world)
     given['roads'] = [r for r in world['roads'] if r['subclass'] not in SKIP_SUBCLASSES and r['class'] not in FOOT]
     # (the lots' outlines and their driveways: the game has neither yet, only the stalls; BeamNG.Earth's server has
@@ -692,7 +731,10 @@ def run(lua, sp, world, ground, purpose='service', hints=(), point_w=1.0):
                                             'hints', 'pointW')})
     w['ground'] = ground
     t0 = time.time()
-    best, cands = sp.generate(w, to_lua(lua, {'purpose': purpose}))
+    opts = {'purpose': purpose}
+    if cars:
+        opts['cars'] = cars
+    best, cands = sp.generate(w, to_lua(lua, opts))
     dt = time.time() - t0
     return from_lua(best) if best else None, from_lua(cands) or [], dt
 
@@ -713,6 +755,14 @@ def away(b):
         d = min(seg_dist(0, 0, ring[i - 1], ring[i]) for i in range(len(ring)))
         return f'{d:.0f} m'
     return f'{math.hypot(b["rect"]["cx"], b["rect"]["cy"]):.0f} m'
+
+
+def route_note(lay):
+    rt = lay.get('route')
+    if not rt:
+        return ''
+    off = f', {rt["offroad"]:.0f} m of it off the paving' if rt.get('offroad', 0) >= 3 else ''
+    return f', a {rt["len"]:.0f} m way through{off}'
 
 
 def seg_dist(x, y, a, b):
@@ -910,19 +960,28 @@ figcaption { color: var(--dim); font-size: 12px; margin-top: 4px; }
         pl, b = r['place'], r['best']
         out.append(f'<section class="card" id="p{i}"><h2>{html.escape(pl["name"])} · {PURPOSE[r["purpose"]]}</h2>'
                    f'<div class="uses">{html.escape("; ".join(r["uses"]))} · {pl["lat"]:.5f}, {pl["lon"]:.5f}</div>')
-        if b and b.get('whole'):
-            lay = b.get('layout') or {}
+        lay = (b or {}).get('layout') or {}
+        if b and r['purpose'] == 'parc':
+            n = sum(1 for it in lay.get('items') or [] if it['kind'] == 'car')
+            want = r.get('cars')
+            room = (f'all {n} cars of the field' if want and n >= want else
+                    f'<span class="none">{n} of the field\'s {want} cars</span>, the most any spot here holds' if want
+                    else f'{n} cars')
+            where = 'a whole parking lot' if b.get('whole') else KIND_NAME[b['kind']]
+            out.append(f'<div class="verdict">On <b>{where}</b>, {away(b)} from the point: {room}{route_note(lay)}.</div>')
+        elif b and b.get('whole'):
             ctl = ('one combined time control at its only way in' if lay.get('combined')
                    else 'in and out by separate ways')
             out.append(f'<div class="verdict">On <b>a whole parking lot</b>, {away(b)} from the point: '
-                       f'{lay.get("slots", 0)} crews, {ctl}'
-                       f'{", %d of the rally\'s places in it" % b["hits"] if b.get("hits") else ""}'
+                       f'{lay.get("slots", 0)} crews, {ctl}{route_note(lay)}'
+                       f'{", %d of the rally\'s places in it" % round(b["hits"] - (0.5 if in_poly(b["poly"], 0, 0) else 0)) if round(b.get("hits") or 0) >= 1 else ""}'
                        f'{", %.0f %% slope" % (b["slope"] * 100) if b.get("slope") else ""}.</div>')
         elif b:
             rr = b['rect']
             lay = b.get('layout') or {}
             out.append(f'<div class="verdict">On <b>{KIND_NAME[b["kind"]]}</b>, {math.hypot(rr["cx"], rr["cy"]):.0f} m '
                        f'from the point, {2 * rr["hl"]:.0f} x {2 * rr["hw"]:.0f} m, {lay.get("slots", 0)} crews a row'
+                       f'{route_note(lay)}'
                        f'{", near a park" if b.get("nearPark") else ""}{", " + str(b.get("trees")) + " trees" if b.get("trees") else ""}'
                        f'{", %.0f %% slope" % (b["slope"] * 100) if b.get("slope") else ""}.</div>')
         else:
@@ -953,7 +1012,7 @@ def main():
     cache = Path(args.cache)
     lua = lua_runtime()
     sp = lua.eval("require('earthRally/servicePark')")
-    places = stops_of(lua, pack_events(args.pack))
+    places = stops_of(lua, pack_events(args.pack), args.pack)
     if args.only:
         places = [p for p in places if args.only.lower() in p['name'].lower()]
     print(f'{len(places)} places', file=sys.stderr)
@@ -970,10 +1029,12 @@ def main():
         ground = ground_fn(p['lat'], p['lon'], cache)
         for purpose, uses in purposes(lua, sp, p).items():
             hints = hints_of(p, purpose)
-            best, cands, dt = run(lua, sp, world, ground, purpose, hints, GEOCODED_W if p.get('geocoded') else 1.0)
+            cars = field_of(p, uses) if purpose == 'parc' else None
+            best, cands, dt = run(lua, sp, world, ground, purpose, hints, GEOCODED_W if p.get('geocoded') else 1.0, cars)
             print(f'    {purpose}: {best["kind"] if best else "NOTHING"}  {len(cands)} tried, {dt * 1000:.0f} ms',
                   file=sys.stderr)
             rows.append({'place': p, 'purpose': purpose, 'uses': uses, 'hints': hints, 'world': world, 'best': best,
+                         'cars': cars,
                          'cands': cands, 'dt': dt})
     note = (f'<p>The service park generator run outside the game at every place {len(rows)} stops use, on Overture '
             f'map data ({RELEASE}) and open elevation tiles. Generator version {sp.VERSION}.</p>'
