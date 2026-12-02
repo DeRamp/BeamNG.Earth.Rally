@@ -638,7 +638,7 @@ end
 -- your last car is used, and BeamNG.Earth loads with it (docs/mockups-1.7.3+mainmenu/car.html). A saved rally always
 -- continues in its own car.
 M.LAST_CAR_FILE = '/earthRally/lastCar.json'
-local pickedCar = nil      -- { name, drivetrain, model, config, paints }: picked for a new rally (until a car is driven)
+local pickedCar = nil      -- { name, drivetrain, model, config, paints }: picked for a new rally or a stage (until driven)
 local pickPending = nil    -- the picker's way back, while it is open (onVehicleSelectorClosed: Back)
 
 -- A car by model and setup: its name and drivetrain from the game's vehicle data.
@@ -692,11 +692,14 @@ function M.menuCar() return pickedCar or readLastCar() end
 
 -- The game's vehicle picker, for a rally: purpose 'start' (the car for a new rally) or 'resume' (a saved rally's car
 -- found once, for a save from before cars were remembered). Back to the page either way.
-function M.uiPickCar(eventId, purpose)
+-- purpose: 'start' (a new rally's car), 'resume' (a saved rally's car found once) or 'stage' (a stage driven from
+-- the main menu: the same pick, the menu back on that stage's page, stageId).
+function M.uiPickCar(eventId, purpose, stageId)
   local vs = rawget(_G, 'ui_vehicleSelector_general')
   if not (vs and vs.openVehicleSelectorForChallenge) then
     return { ok = false, message = "The game's vehicle picker is not there." }
   end
+  if loadScreen.active() then return { ok = false, message = 'Something is loading: wait for it.' } end   -- (the car is sent already)
   local done = false
   local function back(model, config, extra)
     if done then return end
@@ -715,7 +718,8 @@ function M.uiPickCar(eventId, purpose)
         message = nil
       end
     end
-    M.openMenu(purpose == 'resume' and 'rally' or 'rallyStart', eventId)
+    if purpose == 'stage' then M.openMenu('stage', eventId, stageId)
+    else M.openMenu(purpose == 'resume' and 'rally' or 'rallyStart', eventId) end
   end
   pickPending = back
   local ok, err = pcall(vs.openVehicleSelectorForChallenge, back, 'menu.vehiclesnew')
@@ -793,6 +797,7 @@ local function loadWorldThen(kick, run, thenView, view, car)
         return
       end
       fromGame = false   -- (a level now: Close goes back to driving)
+      if car and car == pickedCar then pickedCar = nil end   -- (spawned: the pick is spent, whatever is then done)
       local okR, err = pcall(run)
       if not okR then
         log('E', logTag, 'from the menu: ' .. tostring(err))
@@ -1550,7 +1555,7 @@ function M.uiAction(what, eventId, stageId)
     local okL, why = loadWorldThen(M.WORLD_ACTIONS[what] .. ' · ' .. tostring(ev.name), function()
       local r = M.uiAction(what, eventId, stageId)
       if r and not r.ok and r.message then runner.say(r.message, 8, 'warning', tostring(stage.name)) end
-    end, nil, { 'stage', eventId, stageId })
+    end, nil, { 'stage', eventId, stageId }, M.menuCar())   -- (in the car picked on the stage's page, else your last)
     message = okL and 'Loading BeamNG.Earth...' or why
     return { ok = okL, message = message }
   end
@@ -1822,6 +1827,12 @@ function M.uiStage(eventId, stageId, pass)
   out.wxDay = rallyRun.weatherWord(sw.passWeather(e, sw.pagePass(eventId, stageId, out)))
   out.wxCan = earth.hasSceneHooks() or nil
   out.wxPresets = out.wxCan and sw.presets() or nil
+  -- (at the main menu, as on a rally's start screen: the car BeamNG.Earth loads with, picked or your last)
+  if M.needsWorld() then
+    local c = M.menuCar()
+    out.car = c and { name = c.name, drivetrain = c.drivetrain, last = (c ~= pickedCar) or nil } or nil
+    out.canPick = true
+  end
   return out
 end
 

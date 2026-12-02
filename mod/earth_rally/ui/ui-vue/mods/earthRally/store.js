@@ -133,10 +133,10 @@ export function setCodriver(key, value, cb) {
   })
 }
 
-// The game's vehicle picker for a rally at the main menu: purpose 'start' (a new rally's car) or 'resume' (a saved
-// rally's car found once). The menu comes back by itself.
-export function pickCar(eventId, purpose) {
-  engineLua(`earthRally_main and earthRally_main.uiPickCar(${q(eventId)}, ${q(purpose)}) or nil`, r => {
+// The game's vehicle picker at the main menu: purpose 'start' (a new rally's car), 'resume' (a saved rally's car
+// found once) or 'stage' (a stage's car, stageId). The menu comes back by itself.
+export function pickCar(eventId, purpose, stageId) {
+  engineLua(`earthRally_main and earthRally_main.uiPickCar(${q(eventId)}, ${q(purpose)}, ${q(stageId)}) or nil`, r => {
     busyMsg.value = (r && !r.ok && r.message) || ""
   })
 }

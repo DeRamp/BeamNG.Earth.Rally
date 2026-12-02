@@ -309,6 +309,17 @@
               <span class="er-ar" @click="wxStep(1)">›</span>
             </span>
           </div>
+          <!-- (the owner, 2026-12-02) at the main menu, as on a rally's start screen: the car BeamNG.Earth loads with,
+               picked in the game's own vehicle picker (main.lua uiPickCar 'stage'), else your last car. In the
+               world it is the car you are in, so no row. -->
+          <div v-if="stg.canPick" class="er-wxrow">
+            <span class="er-wxl">Car</span>
+            <span class="er-carpick" tabindex="0" bng-nav-item @click="pickCar(stg.eventId, 'stage', stg.id)" @keydown.enter="pickCar(stg.eventId, 'stage', stg.id)">
+              <b>{{ stg.car ? stg.car.name : "Choose a car" }}</b>
+              <span v-if="stg.car && (stg.car.drivetrain || stg.car.last)" class="er-muted">{{ [stg.car.drivetrain, stg.car.last && "your last car"].filter(Boolean).join(" · ") }}</span>
+              <span class="er-carpick-go">{{ stg.car ? "Change" : "" }} ›</span>
+            </span>
+          </div>
           <div class="er-actions">
             <BngButton v-bng-ui-nav-focus="1" :accent="ACCENTS.main" :disabled="!stg.canDrive || busy" @click="action('drive', stg.eventId, stg.id)">Drive stage</BngButton>
             <!-- (ui revamp) one primary action, the rest under More. No Recce button (the owner, 2026-12-02: "lets drop
@@ -1222,6 +1233,11 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
     border-radius: 3px; background: var(--er-orange-500); color: var(--er-ink); font-size: 18px; font-weight: 600; white-space: nowrap; cursor: pointer;
     svg { width: 20px; height: 20px; flex: none; } }
   &:focus-within { outline: 2px solid var(--er-orange); outline-offset: 2px; .er-ar { color: var(--er-ink); } } }
+.er-carpick { display: inline-flex; align-items: center; gap: 12px; min-width: 330px; padding: 10px 16px; border-radius: 0.25rem;
+  background: rgba(0, 0, 0, 0.45); font-size: 18px; cursor: pointer;
+  b { font-weight: 600; color: var(--er-ink); }
+  .er-carpick-go { margin-left: auto; color: var(--er-orange); font-weight: 600; }
+  &:hover, &:focus { outline: 2px solid var(--er-orange); outline-offset: 2px; } }
 .er-stage-ss { font-family: "Overpass Mono", monospace; font-size: 20px; color: var(--er-orange); font-weight: 700; letter-spacing: 0.05em; }
 .er-stage-name { font-size: 52px; font-weight: 700; line-height: 1.1; }
 /* (ui revamp) the surface line under the name, and the four figures as one strip rather than four boxes */
