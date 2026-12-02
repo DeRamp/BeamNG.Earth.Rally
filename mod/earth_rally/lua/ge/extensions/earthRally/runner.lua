@@ -899,8 +899,8 @@ end
 
 local buildNotes     -- (below)
 -- The stage's notebook built from run.line (game coordinates now) and run.buildIn.
-local function buildFromIn()
-  local b = run.buildIn
+local function buildFromIn(b)
+  b = b or run.buildIn
   return writer.build(run.line, { startM = run.startM, finishM = run.finishM, name = run.stage.name,
     mute = b.mute, landmarks = b.landmarks, speaks = b.speaks, ladder = b.ladder,
     -- (#47: the notes on past the finish to the stop control)
@@ -1025,8 +1025,11 @@ buildNotes = function(soft)
   if not okS then speaks, style, ladder = nil, nil, nil end
   run.checks.voiceStyle = style or 'not known (every call written)'
   -- (kept for a rebuild after a world shift, #65: the voice is locked for the run, and these are distances along)
-  run.buildIn = { mute = mute, landmarks = lms, speaks = speaks, ladder = ladder }
-  local okB, built = pcall(buildFromIn)
+  -- (kept only once the build took: a live recce's line that fails to build leaves the run on its old line, and a
+  --  rebuild after a world shift must use that line's inputs, not the failed one's)
+  local buildIn = { mute = mute, landmarks = lms, speaks = speaks, ladder = ladder }
+  local okB, built = pcall(buildFromIn, buildIn)
+  if okB then run.buildIn = buildIn end
   if not okB then
     -- (a live recce's later line: the run goes on with the notes it has)
     if soft then log('E', logTag, 'live recce: the notes could not be built again: ' .. tostring(built)) return false end
@@ -2873,7 +2876,8 @@ function M.update(dtReal, dtSim)
   if run.live and s ~= 'failed' and (s ~= 'finished' or
       (not run.live.saved and (run.sinceFinish or 0) < M.LIVE_AFTER_FINISH_S)) then liveTick() end
   if not run then return end
-  if run.notesStale and M.NOTES_STALE_STATES[s] and not earth.rebasing() then pcall(rebuildNotes) end
+  -- (held off as a live recce's new line is, round GO: a reload then drops the countdown's calls)
+  if run.notesStale and M.NOTES_STALE_STATES[s] and not earth.rebasing() and not liveHeld() then pcall(rebuildNotes) end
   if s == 'travel' then stepTravel(dtReal)
   elseif s == 'anchor' then stepAnchor(dtReal)
   elseif s == 'build' then stepBuild()
