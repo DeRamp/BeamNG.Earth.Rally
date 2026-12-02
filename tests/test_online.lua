@@ -139,7 +139,7 @@ do
     local lat = 60.1
     for i = 0, 80 do
       local t = i * 0.5
-      if t == jumpAt then lat = lat - 0.005 else lat = lat + 0.0001 end    -- (~550 m back in one step; 11 m a step)
+      if t == jumpAt then lat = lat - 0.002 else lat = lat + 0.0001 end    -- (~220 m back in one step; 11 m a step)
       O.runSample(hh, t, lat, 25.2)
     end
     return hh.resets
@@ -153,10 +153,10 @@ do
   -- a rewind moving the car back over several points in a row: one jump in the trace
   local hh = { trace = {}, resets = {} }
   local lat = 60.1
-  for i = 0, 40 do
+  for i = 0, 60 do
     local t = i * 0.5
-    if t == 10 then O.runReset(hh, t) end
-    if t > 10 and t <= 12 then lat = lat - 0.002 else lat = lat + 0.0001 end   -- (~220 m back each half second)
+    if t == 20 then O.runReset(hh, t) end
+    if t > 20 and t <= 22 then lat = lat - 0.0006 else lat = lat + 0.0001 end   -- (~67 m back each half second)
     O.runSample(hh, t, lat, 25.2)
   end
   local jumps = 0
@@ -172,6 +172,44 @@ do
   O.runSample(h2, 15, 60.12, 25.2)
   T.check(h2.resets[1] == 10000, 'a reset that explained its own jump is not moved to a later one (' .. h2.resets[1] .. ')')
   T.check(jumps == 1 and #hh.resets == 1, 'a rewind over four points: one jump, its reset enough (' .. jumps .. ', ' .. #hh.resets .. ')')
+  local function jumpsIn(tr)
+    local k = 0
+    for i = 2, #tr do
+      local a, b = tr[i - 1], tr[i]
+      local d = require('earthRally/geo').metres(a[2], a[3], b[2], b[3])
+      if d > 60 and d / (b[1] - a[1]) * 1000 > 100 then k = k + 1 end
+    end
+    return k
+  end
+  -- a rewind that stops a while (replaying the car standing still) then carries on back, landing late: one move
+  local h3 = { trace = {}, resets = {} }
+  lat = 60.1
+  for i = 0, 60 do
+    local t = i * 0.5
+    if t == 20 then O.runReset(h3, t) end
+    if t == 21 or t == 25 then lat = lat - 0.0015 elseif t > 21 and t < 25 then lat = lat + 0 else lat = lat + 0.0001 end
+    O.runSample(h3, t, lat, 25.2)
+  end
+  T.check(jumpsIn(h3.trace) <= 1 and #h3.resets == 1 and h3.resets[1] == 25000,
+    'a rewind in two parts with a stop between, landing late: one jump, the reset at its landing (' ..
+    jumpsIn(h3.trace) .. ', ' .. tostring(h3.resets[1]) .. ')')
+  -- a short recover (no jump), then a teleport forward along the stage 10 s on: not the reset's (the board flags it)
+  local h4 = { trace = {}, resets = {} }
+  lat = 60.1
+  for i = 0, 60 do
+    local t = i * 0.5
+    if t == 10 then O.runReset(h4, t) end
+    if t == 20 then lat = lat + 0.005 else lat = lat + 0.0001 end
+    O.runSample(h4, t, lat, 25.2)
+  end
+  T.check(h4.resets[1] == 10000 and jumpsIn(h4.trace) == 1, 'a jump ahead, onto road not driven: left for the board')
+  -- the client's copy of the board's limits matches checks.js
+  local f = io.open('online/worker/src/checks.js', 'r')
+  local js = f and f:read('*a') or ''
+  if f then f:close() end
+  local function lim(k) return tonumber(js:match(k .. ':%s*(%d+)')) end
+  T.check(lim('JUMP_M') == O.JUMP_M and lim('MAX_SPEED_MS') == O.JUMP_SPEED and lim('RESET_JUMP_MS') == O.RESET_JUMP_MS,
+    'JUMP_M, JUMP_SPEED and RESET_JUMP_MS as in checks.js')
 end
 
 -- the companion's state asked for again now and then (its queue)

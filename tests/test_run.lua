@@ -712,7 +712,7 @@ do
     inputs = {}
     if runner.state() == 'waitStart' and putStep < 3 then
       putStep = putStep + 1
-      if putStep == 2 then car.lat, car.lon = car.lat + 0.0001, car.lon end         -- (~11 m, in one frame)
+      if putStep == 2 then car.lat, car.lon = full[5][1], full[5][2] end   -- (put back along the line, in one frame)
     end
     frames(1)
     if runner.state() == 'waitStart' and frozen ~= true then heldAll = false end
@@ -726,7 +726,7 @@ do
   T.check(runner.state() == 'running', 'GO at the start minute (with controls)')
   T.check(math.abs(runner.clock() - r2.startAt) < 0.2, 'the stage clock from the minute itself')
   T.check(has(lines, 'countdown5') and has(lines, 'countdowngo') and not r2.jumpStart, 'counted down, no jump start')
-  T.check(putStep == 3, 'the car put 11 m away on the line, in one frame (a rewind): still no jump start')
+  T.check(putStep == 3, 'the car put back along the line in one frame (a rewind): still no jump start')
   local order = table.concat(lines, ' ')
   T.check(order:find('warningSeconds30 precountdown') ~= nil, '"30 seconds", then good luck (' .. order .. ')')
   T.check(order:find('warningSeconds10') ~= nil and order:find('countdowngo') ~= nil, '"10 seconds" ... go')

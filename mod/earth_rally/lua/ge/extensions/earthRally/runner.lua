@@ -750,6 +750,9 @@ end
 
 local function setState(s)
   run.state, run.t = s, 0
+  -- (on to the start: followed from the start, not from wherever the ATC leg left it -- a later part of the stage
+  -- passing close by would read as over the line for a frame)
+  if s == 'toStart' and run.startM then run.prevAlong = run.startM end
   log('I', logTag, 'run: ' .. s)
 end
 
@@ -2146,8 +2149,8 @@ local function stepToStart(dt)
       run.startAt = newStart
       rallyA.systemNote('rescheduled')
     else
-      say('Start time ' .. M.formatClock(run.startAt) .. '. Wait for your minute' ..
-        (run.startAt - M.clock() > M.SKIP_TO_S + 10 and ' (Interact, Shift+E: skip the wait).' or '.'), 5, 'info')
+      -- (how to skip the wait is in the HUD's strip, by the device in use)
+      say('Start time ' .. M.formatClock(run.startAt) .. '. Wait for your minute.', 5, 'info')
     end
   elseif zs == 'done' then
     -- (the co-driver from the start afresh: whatever it picked up on the way here is dropped)
@@ -2202,7 +2205,13 @@ local function stepWaitStart(dt)
   run.staged = run.staged or p
   -- (a rewind or a reset moves the car in an instant: it waits from where it was put, no jump start for it -- only a
   -- car that drives off is one)
+  -- (only where it gains nothing: behind the line and on it -- a car put ahead, or off the road, is a jump start)
+  local putOk = false
   if p and run.stagedLast and geo.dist2d(p, run.stagedLast) > M.PUT_STEP_M then
+    local along, off = geo.follow(run.line, run.cum, p, run.prevAlong, M.FOLLOW_BACK_M, M.FOLLOW_AHEAD_M, M.OFF_ROUTE_M)
+    putOk = along and off and along <= run.startM + 3 and off <= M.START_ZONE_OFF_M
+  end
+  if putOk then
     log('I', logTag, string.format('on the line: the car put %.1f m away (a rewind or a reset): waiting from there',
       geo.dist2d(p, run.stagedLast)))
     run.staged = p

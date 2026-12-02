@@ -1668,7 +1668,8 @@ local function onRoadSection()
   return cur ~= nil and (cur.kind == 'stage' or (toStop ~= nil and not rally.isServiced(R)))
 end
 local function roadCharge(sec, what)
-  if not (R and sec > 0) or settings.get('resetPenalty') == false then return end
+  -- (a timed rally only: an untimed one shows no road time, so a charge there would be a total with nothing to say why)
+  if not (R and sec > 0 and timed()) or settings.get('resetPenalty') == false then return end
   R.road = type(R.road) == 'table' and R.road or {}
   local n = 1
   while R.road['rec' .. n] do n = n + 1 end

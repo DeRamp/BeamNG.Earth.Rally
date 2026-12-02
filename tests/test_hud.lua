@@ -539,8 +539,8 @@ do
   local h = hud.hintsFor('running', { rally = true })
   T.check(h and h[1].what == 'Recover' and h[1].pad == 'dright' and h[1].keys == 'Backspace', 'a rally stage: recovery on the pad named')
   local h1 = hud.hintsFor('running', {})
-  T.check(h1 and h1[1].keys == 'Backspace' and h1[1].pad == nil and h1[3].pad == nil,
-    "a single stage: Backspace only (D-pad right is the game's own reset), no pad menu button")
+  T.check(h1 and h1[1].keys == 'Backspace' and h1[1].pad == 'dright' and h1[3].pad == 'menu',
+    'a single stage: D-pad right recovers there too, Start opens the menu')
   T.check(hud.hintsFor('finished', {}) == nil, 'no hints once the stage is over')
   local rl, ours = hud.build({ state = 'running', stage = { name = 'X', lengthM = 1000 }, startM = 0, finishM = 1000,
     clock = 30, along = 100, off = 0, inRally = true }, { now = 100 })

@@ -31,7 +31,7 @@
     </div>
     <!-- Main menu with a run under way: asked once (a rally is saved; a stage's run ends) -->
     <div v-if="leaveAsk" class="er-banner">
-      <span>{{ st.rallyActive && !st.rallyActive.done ? "Leave to the main menu? Your rally is saved and can continue later." : "Leave to the main menu? This stage run ends." }}</span>
+      <span>{{ st.rallyActive && !st.rallyActive.done ? "Leave to the main menu? You continue this rally later from the last service." : "Leave to the main menu? This stage run ends." }}</span>
       <BngButton :accent="ACCENTS.main" @click="mainMenu">Leave</BngButton>
       <BngButton :accent="ACCENTS.outlined" @click="leaveAsk = false">Cancel</BngButton>
     </div>
@@ -1276,12 +1276,14 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 /* (the owner, 2026-12-02: "sub menus can scroll, but the whole screen shouldn't need to scroll") the rally's and the
    stage's pages fit the screen: their headings stay put, and only a list or a column that runs long scrolls in its
    own place -- the stage list under its header row, the stage page's two columns each on its own */
-.er-content-fit { display: flex; flex-direction: column; overflow: hidden;
+.er-content-fit { display: flex; flex-direction: column; overflow-y: auto;
   > section, > * > section { flex: 1 1 auto; min-height: 0; } }
 .er-fit { display: flex; flex-direction: column; > * { flex: none; } }
 .er-fit > .er-stages { flex: 0 1 auto; min-height: 120px; overflow-y: auto; padding-top: 0;
   .er-hdr { position: sticky; top: 0; z-index: 1; background: var(--er-panel); padding-top: 8px; } }
 .er-fit > .er-results-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+/* (the Rules tab scrolls in its card; anything still taller, an opened report, scrolls the page as a last resort) */
+.er-fit > .er-rules { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 .er-content-fit .er-stage-page { height: 100%; align-items: stretch;
   > * { min-height: 0; overflow-y: auto; } }
 .er-rcol { display: flex; flex-direction: column; gap: 20px; min-width: 0; }

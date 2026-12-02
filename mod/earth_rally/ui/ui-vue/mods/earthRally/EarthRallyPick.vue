@@ -9,7 +9,7 @@
     <div class="er-pk-cards">
       <div v-for="(r, i) in list" :key="r.id" class="er-pk-rc" :class="{ on: cur && r.id === cur.id }" tabindex="0" bng-nav-item
         v-bng-ui-nav-focus="cur && r.id === cur.id ? 1 : undefined"
-        @focus="choose(r.id)" @click="go(r)" @keydown.enter.self="go(r)">
+        @focus="choose(r.id)" @mouseenter="choose(r.id)" @click="go(r)" @keydown.enter.self="go(r)">
         <svg class="er-pk-art" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">
           <rect width="400" height="300" :fill="ART[i % ART.length].bg"/>
           <path :d="ART[i % ART.length].road" stroke="#e8d6b0" stroke-width="5" fill="none" opacity=".85"/>

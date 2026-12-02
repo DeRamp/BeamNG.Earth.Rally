@@ -23,9 +23,10 @@ M.HELLO_EVERY_S = 10          -- the companion's state (its queue) asked for aga
 M.RESEND_EVERY_S = 30         -- runs kept because the companion did not answer in time are sent again this often
 M.TRACE_STEP_S = 0.5          -- a trace point every this much stage time
 M.TRACE_MAX = 19000           -- (the server takes 20000)
--- (the server's checks.js: a move between two points over JUMP_M faster than JUMP_MS is a jump, unless it comes within
--- RESET_JUMP_MS of a reset the client reported)
-M.JUMP_M, M.JUMP_MS, M.RESET_JUMP_MS = 60, 100, 3000
+-- (the server's checks.js: a move between two points over JUMP_M faster than JUMP_SPEED (m/s) is a jump, unless it
+-- comes within RESET_JUMP_MS of a reset the client reported; test_online checks these against checks.js)
+M.JUMP_M, M.JUMP_SPEED, M.RESET_JUMP_MS = 60, 100, 3000
+M.BACK_ON_PATH_M = 40         -- a landing this near a point already driven: back on the path (a rewind)
 M.RESET_LANDS_S = 30          -- a reset's move landing this long after it was reported (a held rewind): still the reset
 M.VERSION = nil               -- the mod's version, sent with each run (main.lua sets it)
 
@@ -460,42 +461,40 @@ function M.runStart(desc)
   return h
 end
 
--- (Cathedral, 2026-12-02: a rewind held after a crash was flagged "jump" on the board. The game says a held recover
--- once as it is pressed and once as it is let go, and moves the car back all the while: the trace showed a rewind as
--- several jumps in a row -- each one using up one of the few the board lets resets explain -- and its last could
--- land more than RESET_JUMP_MS after the reset reported. Now jumps in a row within RESET_LANDS_S of a reported reset
--- are one move (the points between dropped), and when it lands late the reset is reported at its landing instead
--- (moved, not added: Stock holds a run reporting more resets than it paid for). A jump with no reset near is sent as
--- it is.)
+-- (Cathedral, 2026-12-02: a rewind held after a crash was flagged "jump" on the board. A held rewind carries the car
+-- back the whole time it is held: the trace showed it as several jumps, and the last could land more than
+-- RESET_JUMP_MS after the reset reported. Now, within RESET_LANDS_S of a reported reset, a jump that lands back on
+-- the path already driven is that reset's move: the points since the move began are dropped (one jump), and a late
+-- landing has the reset reported at it instead (moved, not added: Stock holds a run reporting more resets than it
+-- paid for). A jump to anywhere not already driven -- ahead along the stage -- is sent as it is, for the board.)
 local function jumped(a, b)
   local d = geo.metres(a[2], a[3], b[2], b[3])
-  return d > M.JUMP_M and d / math.max(b[1] - a[1], 1) * 1000 > M.JUMP_MS
+  return d > M.JUMP_M and d / math.max(b[1] - a[1], 1) * 1000 > M.JUMP_SPEED
+end
+local function backOnPath(tr, upTo, p)
+  for i = upTo, 1, -1 do
+    if geo.metres(tr[i][2], tr[i][3], p[2], p[3]) <= M.BACK_ON_PATH_M then return true end
+  end
+  return false
 end
 function M.runSample(h, at, lat, lon)
   if not h or h.finish then return end
   local tr = h.trace
   local had = tr[#tr]
   if not M.addPoint(tr, at, lat, lon) or not had then return end
-  local p, r = tr[#tr], h.resetAt or h.resets[#h.resets]
-  if h.resetN ~= #h.resets then r, h.resetAt = h.resets[#h.resets], nil end   -- (a newer reset: its own move)
-  if not (r and p[1] - r <= M.RESET_LANDS_S * 1000 and p[1] >= r - 500 and jumped(tr[#tr - 1], p)) then
-    h.inMove = nil
+  local p, n = tr[#tr], #h.resets
+  local mv = h.move and h.move.n == n and h.move or nil
+  local r0 = mv and mv.at or h.resets[n]
+  if not r0 or p[1] < r0 - 500 or p[1] - r0 > M.RESET_LANDS_S * 1000 or not jumped(tr[#tr - 1], p) then return end
+  if not mv then
+    mv = { n = n, from = #tr - 1, at = r0 }
+    h.move = mv
+  elseif backOnPath(tr, mv.from, p) then
+    for i = #tr - 1, mv.from + 1, -1 do table.remove(tr, i) end   -- (the move so far and this jump: one move)
+  else
     return
   end
-  -- (the move goes on: one jump, from where the car was before it)
-  local goesOn = h.inMove and h.inMove == #tr - 1 and #tr > 2
-  if goesOn then
-    tr[#tr - 1] = p
-    tr[#tr] = nil
-  end
-  h.inMove = #tr
-  local late = p[1] - h.resets[#h.resets] > M.RESET_JUMP_MS
-  -- (a jump of its own the reset already explains stays explained: the reset is not moved off it)
-  if not late and not goesOn then h.spent = #h.resets end
-  if late and (goesOn or h.spent ~= #h.resets) then
-    h.resetAt, h.resetN = r, #h.resets         -- (when it was pressed: the window counts from there)
-    h.resets[#h.resets] = p[1]
-  end
+  if p[1] - h.resets[n] > M.RESET_JUMP_MS and backOnPath(tr, mv.from, p) then h.resets[n] = p[1] end
 end
 
 -- The car was reset or recovered at stage time `at` (s): its jump in the trace is that, not a teleport.

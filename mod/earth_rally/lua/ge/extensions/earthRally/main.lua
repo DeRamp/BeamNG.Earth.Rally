@@ -371,9 +371,9 @@ end
 function M.uiMainMenu()
   local f = rawget(_G, 'returnToMainMenu') or rawget(_G, 'endActiveGameMode')
   if type(f) ~= 'function' then return { ok = false, message = 'The game cannot go to its main menu from here.' } end
-  menuOpen = false
   local ok, err = pcall(f)
   if not ok then log('E', logTag, 'main menu: ' .. tostring(err)) return { ok = false, message = tostring(err) } end
+  menuOpen = false
   return { ok = true }
 end
 
@@ -1018,7 +1018,11 @@ end
 local function bookedNames()
   local out = {}
   for _, b in pairs(areaBookLoad()) do
-    if type(b) == 'table' and type(b.name) == 'string' then out[b.name] = (out[b.name] or 0) + 1 end
+    -- (cut as BeamNG.Earth cuts the names it shows, to 60: two long names alike there are two stages, not copies)
+    if type(b) == 'table' and type(b.name) == 'string' then
+      local nm = b.name:sub(1, 60)
+      out[nm] = (out[nm] or 0) + 1
+    end
   end
   return out
 end
