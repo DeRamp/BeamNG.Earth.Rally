@@ -904,7 +904,8 @@ const confirmReset = ref(false)
 const leaveAsk = ref(false)
 function mainMenuPress() {
   const r = st.value
-  if (r.run || r.recce || (r.rallyActive && !r.rallyActive.done)) leaveAsk.value = true
+  const runOn = r.run && r.run.state !== "finished" && r.run.state !== "failed"
+  if (runOn || r.recce || (r.rallyActive && !r.rallyActive.done)) leaveAsk.value = true
   else mainMenu()
 }
 // (ui revamp) the stage page's More row (Route to start, Reset) and its organisers' points, both closed to start with

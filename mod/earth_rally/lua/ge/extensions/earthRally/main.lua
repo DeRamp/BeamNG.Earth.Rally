@@ -345,10 +345,14 @@ local function modDriving()
   local ok, a = pcall(rallyRun.active)
   if ok and a and not a.done then return true end
   local r = runner.current()
-  if r and r.state ~= 'failed' then return true end
+  -- (a finished run stays current until the next: under way only while its results card is up)
+  if r and r.state ~= 'failed' and (r.state ~= 'finished' or r.resultsOpen) then return true end
   return recce.active() == true
 end
 M._modDriving = modDriving
+M.PAUSE_AFTER_PAGE_S = 0.6   -- (Escape on our page closes it; the game's toggle may open its pause menu just after)
+local pageLeftAt = -math.huge
+local function nowS() return (rawget(os, 'clockhp') or os.clock)() end
 -- The page the run belongs to: a rally's time card (openMenu's own choice with no view), a stage's page.
 local function runPage()
   local ok, a = pcall(rallyRun.active)
@@ -381,10 +385,13 @@ function M.onUiChangedState(toState)
   local prevUi = lastUi
   lastUi = toState
   menuOpen = toState == M.ROUTE
-  -- (not from our own page: Escape there may be the game's toggle into its pause menu, and sending that back would
-  -- trap the player in our menu -- they get the game's, as Game menu gives it)
-  if toState == 'pause' and not pausePass and prevUi ~= M.ROUTE and modDriving() then pauseRedirect = true
-  elseif not pauseTree(toState) then pausePass = false end
+  if prevUi == M.ROUTE and toState ~= M.ROUTE then pageLeftAt = nowS() end
+  -- Only straight from driving ('play'): a pause menu come back to from one of its own pages (options, the vehicle
+  -- picker, photo mode) is left alone. And not just after our page closed: Escape there may be the game's toggle
+  -- into its pause menu too, and sending that back would trap the player in our menu.
+  if pauseTree(toState) and prevUi == 'play' and not pausePass and nowS() - pageLeftAt > M.PAUSE_AFTER_PAGE_S
+    and modDriving() then pauseRedirect = true
+  elseif toState == 'play' or toState == M.ROUTE then pausePass = false end
   -- (the page closed under a time control card that is ready: taken as its Continue, #40)
   if not menuOpen then pcall(loadScreen.pageClosed) end
   -- stats: sent while the menu is up (the game is paused there); the menu left with the question still up is a No.
@@ -2840,7 +2847,7 @@ function M.onUpdate(dtReal, dtSim)
   -- (Escape mid-drive: our menu in the pause menu's place, once it is the UI state -- above)
   if pauseRedirect then
     pauseRedirect = false
-    if lastUi == 'pause' and modDriving() then M.openMenu(runPage()) end
+    if lastUi and pauseTree(lastUi) and modDriving() then M.openMenu(runPage()) end
   end
   pcall(rallyRun.update, dtReal, dtSim)
   pcall(resetWrapSync, redirectLive())

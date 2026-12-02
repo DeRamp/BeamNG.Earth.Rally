@@ -2185,7 +2185,8 @@ do
   -- (the owner, 2026-12-02) Escape mid-drive: our menu, on the run's page, in the game's pause menu's place
   do
     main.onUiChangedState('play')
-    local hadCur = runner.current
+    local hadCur, hadAfter = runner.current, main.PAUSE_AFTER_PAGE_S
+    main.PAUSE_AFTER_PAGE_S = -1          -- (the wait after our page closed: tested on its own below)
     runner.current = function() return { state = 'toStart', event = { id = 'test8' }, stage = { id = 'hill' } } end
     navs = {}
     main.onUiChangedState('pause')
@@ -2211,13 +2212,36 @@ do
     navs = {}
     main.onUiChangedState('pause') main.onUpdate(0.016, 0.016)
     T.check(#navs == 0, "from our page into the pause menu: the game's, not ours again")
+    -- or our page closed to driving by Escape and the game's toggle opening its pause menu right after: no trap
+    main.PAUSE_AFTER_PAGE_S = 60
+    main.onUiChangedState('earthRally') main.onUiChangedState('play')
+    navs = {}
+    main.onUiChangedState('pause') main.onUpdate(0.016, 0.016)
+    T.check(#navs == 0, "our page just closed, the pause menu right after: the game's")
+    main.PAUSE_AFTER_PAGE_S = -1
+    -- back to the pause menu from one of its own pages (options, the vehicle picker): left alone
+    main.onUiChangedState('menu.vehicleconfig') navs = {}
+    main.onUiChangedState('pause') main.onUpdate(0.016, 0.016)
+    T.check(#navs == 0, "back to the pause menu from its own pages: left alone")
+    -- a finished stage, its card put away: nothing under way, the game's; its card still up: ours
+    main.onUiChangedState('play')
+    runner.current = function() return { state = 'finished', event = { id = 'test8' }, stage = { id = 'hill' } } end
+    navs = {}
+    main.onUiChangedState('pause') main.onUpdate(0.016, 0.016)
+    T.check(#navs == 0, "a finished stage, free roam after it: the game's pause menu")
+    main.onUiChangedState('play')
+    runner.current = function() return { state = 'finished', resultsOpen = true, event = { id = 'test8' }, stage = { id = 'hill' } } end
+    navs = {}
+    main.onUiChangedState('pause') main.onUpdate(0.016, 0.016)
+    T.check(navs[1] == 'earthRally', 'its results card still up: ours')
+    main.onUiChangedState('earthRally')
     -- nothing of ours under way: the game's pause menu, as ever
     runner.current = function() return nil end
     main.onUiChangedState('play')
     navs = {}
     main.onUiChangedState('pause') main.onUpdate(0.016, 0.016)
     T.check(#navs == 0, "Escape with nothing under way: the game's pause menu")
-    runner.current = hadCur
+    runner.current, main.PAUSE_AFTER_PAGE_S = hadCur, hadAfter
     -- Main menu: the game's own way there
     local went = false
     returnToMainMenu = function() went = true end
