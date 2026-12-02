@@ -967,6 +967,22 @@ do
   car.speed = 8 frames(1) car.speed = 0 frames(3)
   T.check(r3.startAt ~= nil, 'checked in')
   frames(20)
+  -- (Cathedral, Rally Colorado) on the way to the start but by a later part of the stage: the distance is to the
+  -- start, never negative (the stock readout draws a negative one as "back"), and no "Back up" said
+  do
+    local far = full[math.floor(#full / 2)]
+    local said0 = #messages
+    car.lat, car.lon, car.speed = far[1], far[2], 6
+    frames(2)
+    T.check(runner.state() == 'toStart' and r3.toControlM > 100 and not r3.overLine,
+      'by a later part of the stage: the distance to the start, not "back" (' .. tostring(r3.toControlM) .. ')')
+    local back = false
+    for k = said0 + 1, #messages do if tostring(messages[k]):find('Back up', 1, true) then back = true end end
+    T.check(not back, 'and no "Back up behind the start line"')
+    car.lat, car.lon = toGeo(ax, ay - 5)
+    car.speed = 0
+    frames(2)
+  end
   -- arrive on the start line 3 s before the start time: not late
   while runner.clock() < r3.startAt - 3 do frames(1) end
   car.lat, car.lon, car.speed = full[9][1], full[9][2], 0
