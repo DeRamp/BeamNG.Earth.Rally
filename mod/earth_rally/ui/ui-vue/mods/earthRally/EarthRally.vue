@@ -36,7 +36,7 @@
       <BngButton :accent="ACCENTS.outlined" @click="leaveAsk = false">Cancel</BngButton>
     </div>
 
-    <div class="er-content" :class="{ 'er-content-fill': view === 'home' }" v-bng-ui-nav-scroll>
+    <div class="er-content" :class="{ 'er-content-fill': view === 'home', 'er-content-fit': FIT_VIEWS.includes(view) && !mp }" v-bng-ui-nav-scroll>
       <!-- (plan F) in a BeamMP session the menu is this one card, whatever page it was on; Close (A or B) shuts it
            (docs/mockups-rally-loop/weather.html, c) -->
       <div v-if="mp" class="er-mp">
@@ -100,7 +100,7 @@
       <EarthRallyFull v-else-if="view === 'timecard'" kind="card" @view="fullView" />
 
       <!-- ===== a rally ===== -->
-      <section v-else-if="view === 'rally' && rly">
+      <section v-else-if="view === 'rally' && rly" class="er-fit">
         <!-- the banner: the rally's photo behind, its logo (or a drawn plate), its round, dates and town -->
         <div class="er-rbanner">
           <EarthRallyPic class="er-rb-photo" bare :url="(rly.media && (rly.media.photo || rly.media.cover)) || ''" />
@@ -154,7 +154,7 @@
             <span v-for="(c, i) in fullChips" :key="i" class="er-chip" :class="{ stop: c.stop, sr: c.sr }">{{ c.label }}<span v-if="c.timeS != null" class="er-mono">{{ time(c.timeS) }}</span><i v-if="c.penS > 0">{{ roadText(c.penS) }}</i></span>
           </div>
         </div>
-        <EarthRallyResults v-if="curTab === 'results'" :r="rly.results" />
+        <EarthRallyResults v-if="curTab === 'results'" class="er-results-scroll" :r="rly.results" />
         <div v-else-if="curTab === 'rules'" class="er-card er-rules">
           <div v-for="(l, i) in arr(rly.rules)" :key="i" class="er-rule">
             <span>{{ l.label }}</span><span><span class="er-rv">{{ l.value }}</span><span v-if="l.inGame" class="er-in">IN GAME</span></span>
@@ -389,11 +389,8 @@
           <div v-if="stg.autoWhy" class="er-msg">{{ stg.autoWhy }}</div>
           <div v-if="stg.autoLine" class="er-outcome" :class="outcomeCls(stg.autoLine.kind)">{{ stg.autoLine.text }}</div>
           <div v-if="busyMsg" class="er-msg">{{ busyMsg }}</div>
-          <div class="er-act-help">
-            <b>Drive stage</b>: takes you to the {{ stg.atc ? "time control before the start" : "start" }}, then through the stage as in a real rally.<br>
-            <b>Route to start</b>: the way there on the GPS, arrows on the road. No teleport.<br>
-            <template v-if="stg.line"><b>Reset</b>: removes this stage's line, so you can make it again. Your times are kept.</template>
-          </div>
+          <!-- (no help lines under the buttons: the page fits the screen, the owner 2026-12-02, and the UI says what to
+               do, not how it works, 2026-11-19) -->
         </div>
         <!-- the Leaderboard card above Your runs (the user, 2026-11-14), which then shows the last two -->
         <div class="er-rcol">
@@ -500,6 +497,8 @@ const ssn = computed(() => (season.value && !season.value.missing && season.valu
 const rly = computed(() => (rally.value && !rally.value.missing && rally.value.id === sel.value.eventId) ? rally.value : null)
 // (the rally as well as the stage: a stage's id is its line's name, and two rallies can both have a "Wildcat")
 // the stage page's leaderboard: the rally pack's real results (offline) or players' times (online)
+// the pages that fit the screen, a long list scrolling in its own place (the owner, 2026-12-02)
+const FIT_VIEWS = ["rally", "stage"]
 const LB_TABS = [{ id: "offline", label: "Rally results" }, { id: "online", label: "Leaderboard" }]
 const lbTab = ref("offline")
 const onlineOn = computed(() => !!(state.value.settings && state.value.settings.settings && state.value.settings.settings.onlineBoard))
@@ -1274,6 +1273,17 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 }
 
 .er-stage-page { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+/* (the owner, 2026-12-02: "sub menus can scroll, but the whole screen shouldn't need to scroll") the rally's and the
+   stage's pages fit the screen: their headings stay put, and only a list or a column that runs long scrolls in its
+   own place -- the stage list under its header row, the stage page's two columns each on its own */
+.er-content-fit { display: flex; flex-direction: column; overflow: hidden;
+  > section, > * > section { flex: 1 1 auto; min-height: 0; } }
+.er-fit { display: flex; flex-direction: column; > * { flex: none; } }
+.er-fit > .er-stages { flex: 0 1 auto; min-height: 120px; overflow-y: auto; padding-top: 0;
+  .er-hdr { position: sticky; top: 0; z-index: 1; background: var(--er-panel); padding-top: 8px; } }
+.er-fit > .er-results-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+.er-content-fit .er-stage-page { height: 100%; align-items: stretch;
+  > * { min-height: 0; overflow-y: auto; } }
 .er-rcol { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
 /* (plan G) the Weather row (docs/mockups-rally-loop/weather.html, screen d) */
 .er-wxrow { display: flex; align-items: center; gap: 16px; margin-top: 22px;

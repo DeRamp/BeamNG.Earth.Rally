@@ -3,13 +3,13 @@
        full rally (an event file), a tag on one saved, under way or finished, and the picked one's panel with one big
        button: Continue for a saved rally, Time card for the one under way, else Start the rally (the start screen).
        A controller: moving onto a card picks it, A on a card presses the big button, Y opens its Results.
-       A mouse: a click picks, a double click (or the big button) goes. Data: menu.lua M.drive (store.js loadDrive),
+       A mouse: a click on a card goes, as its big button does (the owner, 2026-12-02); the pointer over a card picks it. Data: menu.lua M.drive (store.js loadDrive),
        the panel's numbers from uiRallyStart (rallyRun.startInfo), asked for as a card is picked. -->
   <section class="er-pk">
     <div class="er-pk-cards">
       <div v-for="(r, i) in list" :key="r.id" class="er-pk-rc" :class="{ on: cur && r.id === cur.id }" tabindex="0" bng-nav-item
         v-bng-ui-nav-focus="cur && r.id === cur.id ? 1 : undefined"
-        @focus="choose(r.id)" @click="e => (e.detail > 0 ? choose(r.id) : go(r))" @dblclick="go(r)" @keydown.enter.self="go(r)">
+        @focus="choose(r.id)" @click="go(r)" @keydown.enter.self="go(r)">
         <svg class="er-pk-art" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice">
           <rect width="400" height="300" :fill="ART[i % ART.length].bg"/>
           <path :d="ART[i % ART.length].road" stroke="#e8d6b0" stroke-width="5" fill="none" opacity=".85"/>
@@ -122,7 +122,7 @@ function mainLabel(r) {
 }
 // the big button (and A on a card): the time card, Continue, or the start screen
 function go(r) {
-  if (!r) return
+  if (!r || (props.busy && !isActive(r))) return   // (as the big button: not while something is busy)
   selId.value = r.id
   if (isActive(r)) emit("card")
   else if (r.saved) emit("continue", r.id)
