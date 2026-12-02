@@ -62,3 +62,13 @@ rally saved first as Save and quit does, a stage stopped, then the game's return
 our menu closes it back to driving, as now. That also gives a pad a way into our menu at any time. Files:
 `main.lua`, `menuPause.lua`, `EarthRally.vue`, `store.js`, `tests/test_run.lua`. To check in game first: that the
 pause menu's state name is stable in 0.40.6 and that sending it on doesn't flash the game's menu.
+
+## Left for a later patch (pre-release review, 2026-12-02)
+
+* **A crashed rally's kept sky and weather** (`earthAdapter.setScene`, `sceneKept`): after a crash mid-rally, the
+  player's weather kept for that rally stays in the settings file. A single stage with a weather pick taken later
+  gives that old weather back at its end. Fix: tie `sceneKept` to the rally's id and use it only on that rally's
+  resume. Not done before 1.11.1: rare (needs a crash mid-rally), and the fix touches the rally resume path.
+* **The board's own rule for rewinds** (`online/worker/src/checks.js`): already-flagged runs (Cathedral) keep their
+  flag; clearing them, or excusing a rewind on the server, needs the worker deployed. Waiting on Aidan.
+* **Escape redirect**: not yet checked in game (pause route timing, the game staying paused after our page closes).

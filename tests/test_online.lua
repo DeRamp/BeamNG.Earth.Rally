@@ -203,6 +203,16 @@ do
     O.runSample(h4, t, lat, 25.2)
   end
   T.check(h4.resets[1] == 10000 and jumpsIn(h4.trace) == 1, 'a jump ahead, onto road not driven: left for the board')
+  -- a stage coming back past itself: a jump 30 s after a reset onto road driven two minutes before is not the reset's
+  local h5 = { trace = {}, resets = {} }
+  lat = 60.1
+  for i = 0, 400 do
+    local t = i * 0.5
+    if t == 170 then O.runReset(h5, t) end
+    if t == 175 then lat = 60.1 + 0.0001 * 20 else lat = lat + 0.0001 end   -- (back onto where it was at 10 s)
+    O.runSample(h5, t, lat, 25.2)
+  end
+  T.check(h5.resets[1] == 170000, 'a jump onto road driven long before the reset: left for the board (' .. h5.resets[1] .. ')')
   -- the client's copy of the board's limits matches checks.js
   local f = io.open('online/worker/src/checks.js', 'r')
   local js = f and f:read('*a') or ''

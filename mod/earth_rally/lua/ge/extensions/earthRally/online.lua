@@ -27,6 +27,7 @@ M.TRACE_MAX = 19000           -- (the server takes 20000)
 -- comes within RESET_JUMP_MS of a reset the client reported; test_online checks these against checks.js)
 M.JUMP_M, M.JUMP_SPEED, M.RESET_JUMP_MS = 60, 100, 3000
 M.BACK_ON_PATH_M = 40         -- a landing this near a point already driven: back on the path (a rewind)
+M.REWIND_BACK_S = 60          -- ... driven at most this long before the reset (the most a rewind goes back)
 M.RESET_LANDS_S = 30          -- a reset's move landing this long after it was reported (a held rewind): still the reset
 M.VERSION = nil               -- the mod's version, sent with each run (main.lua sets it)
 
@@ -471,8 +472,11 @@ local function jumped(a, b)
   local d = geo.metres(a[2], a[3], b[2], b[3])
   return d > M.JUMP_M and d / math.max(b[1] - a[1], 1) * 1000 > M.JUMP_SPEED
 end
-local function backOnPath(tr, upTo, p)
+-- (only the road driven in the REWIND_BACK_S before the move: a stage that comes back past itself further on is not
+-- the road the car was rewound along)
+local function backOnPath(tr, upTo, p, at)
   for i = upTo, 1, -1 do
+    if tr[i][1] < at - M.REWIND_BACK_S * 1000 then return false end
     if geo.metres(tr[i][2], tr[i][3], p[2], p[3]) <= M.BACK_ON_PATH_M then return true end
   end
   return false
@@ -489,12 +493,12 @@ function M.runSample(h, at, lat, lon)
   if not mv then
     mv = { n = n, from = #tr - 1, at = r0 }
     h.move = mv
-  elseif backOnPath(tr, mv.from, p) then
+  elseif backOnPath(tr, mv.from, p, mv.at) then
     for i = #tr - 1, mv.from + 1, -1 do table.remove(tr, i) end   -- (the move so far and this jump: one move)
   else
     return
   end
-  if p[1] - h.resets[n] > M.RESET_JUMP_MS and backOnPath(tr, mv.from, p) then h.resets[n] = p[1] end
+  if p[1] - h.resets[n] > M.RESET_JUMP_MS and backOnPath(tr, mv.from, p, mv.at) then h.resets[n] = p[1] end
 end
 
 -- The car was reset or recovered at stage time `at` (s): its jump in the trace is that, not a teleport.

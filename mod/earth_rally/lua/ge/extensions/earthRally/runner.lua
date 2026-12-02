@@ -2205,11 +2205,12 @@ local function stepWaitStart(dt)
   run.staged = run.staged or p
   -- (a rewind or a reset moves the car in an instant: it waits from where it was put, no jump start for it -- only a
   -- car that drives off is one)
-  -- (only where it gains nothing: behind the line and on it -- a car put ahead, or off the road, is a jump start)
+  -- (only where it gains nothing: not past the line -- a car put ahead is a jump start; behind, on the road or off it, is
+  -- no gain)
   local putOk = false
   if p and run.stagedLast and geo.dist2d(p, run.stagedLast) > M.PUT_STEP_M then
     local along, off = geo.follow(run.line, run.cum, p, run.prevAlong, M.FOLLOW_BACK_M, M.FOLLOW_AHEAD_M, M.OFF_ROUTE_M)
-    putOk = along and off and along <= run.startM + 3 and off <= M.START_ZONE_OFF_M
+    putOk = along ~= nil and along <= run.startM + 3
   end
   if putOk then
     log('I', logTag, string.format('on the line: the car put %.1f m away (a rewind or a reset): waiting from there',
