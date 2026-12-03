@@ -33,12 +33,12 @@ Target **400-600 words**. `wc -w README.md` before committing; over 600 means so
 
 <hero screenshot from docs/media/>
 
-## What it does        5-8 one-line bullets
+## What it does        4-6 one-line bullets, written for someone deciding whether to try it
+## Two ways to play    Drive stage vs Drive rally, then Realistic vs Casual
 ## Install             3-5 numbered steps; official BeamNG.Earth first; its Add-ons page, Add from
                       GitHub: DeRamp/BeamNG.Earth.Rally, then DeRamp/earth-rally-leaderboards (Start)
+## Your first stage    3-4 numbered steps to the first stage
 ## Updating            1-3 bullets: updates come through the Add-ons page, the old zip deleted, what carries over
-## Quick start         3-4 numbered steps to the first stage
-## Known issues        5 bullets at most, the ones a player will hit
 ## Reporting bugs      what to include: versions, log path, the log lines
 ## Docs                links only
 ## License             2-3 lines, plus the rally-data note
@@ -113,7 +113,7 @@ old `docs/release-*.md` files stay as history.
 0. The version number is confirmed with the owner: patch for fixes and small improvements, minor for a major new
    feature (`CLAUDE.md`, Branches and releases).
 1. `CHANGELOG.md`: new entry at the top, within the word limit.
-2. `README.md`: no version number in it (it says alpha); update **Known issues** if they changed. Still under 600 words.
+2. `README.md`: no version number in it (it says alpha). No feature news or known issues: those go in the CHANGELOG. Still under 600 words.
 3. Grep for the old version number (`M.VERSION` in `mod/`, versioned doc names like `pacenotes-X.Y.Z.md`) and
    update what should move.
 4. Land these on `main` (see `CLAUDE.md`).
