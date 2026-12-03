@@ -38,7 +38,7 @@ Target **400-600 words**. `wc -w README.md` before committing; over 600 means so
 ## Install             3-5 numbered steps; official BeamNG.Earth first; its Add-ons page, Add from
                       GitHub: DeRamp/BeamNG.Earth.Rally, then DeRamp/earth-rally-leaderboards (Start)
 ## Your first stage    3-4 numbered steps to the first stage
-## Updating            1-3 bullets: updates come through the Add-ons page, what carries over
+## Updating            1-3 bullets: updates come through the Add-ons page, the old zip deleted, what carries over
 ## Reporting bugs      what to include: versions, log path, the log lines
 ## Docs                links only
 ## License             2-3 lines, plus the rally-data note
