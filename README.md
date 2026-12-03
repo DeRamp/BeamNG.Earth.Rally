@@ -15,7 +15,6 @@ with BeamNG.drive's own co-driver calling pacenotes worked out from the road.
 * A co-driver calls corners, hairpins, crests, jumps and cautions in the game's own voices.
 * The ARA 2026 season comes with the mod. Add other rallies by dropping in their `.kml`, `.kmz` or `.gpx` map.
 * Your times against the real crews' results, and against other players on online leaderboards.
-* Works with keyboard or controller.
 
 ## Two ways to play
 
