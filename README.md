@@ -7,7 +7,7 @@ with BeamNG.drive's own co-driver calling pacenotes worked out from the road.
 [Download](https://github.com/DeRamp/BeamNG.Earth.Rally/releases) · [Wiki](https://github.com/DeRamp/BeamNG.Earth.Rally/wiki) ·
 [Changelog](CHANGELOG.md) · [Player guide](docs/guide.md) · [Report a bug](https://github.com/DeRamp/BeamNG.Earth.Rally/issues)
 
-![On a stage: the stage clock, progress and the co-driver's pacenote cards](docs/media/hero-on-stage.jpg)
+![Dalles Mountain Road: real photo and Earth Rally](docs/media/compare-dalles-mountain.jpg)
 
 ## What it does
 
@@ -15,6 +15,16 @@ with BeamNG.drive's own co-driver calling pacenotes worked out from the road.
 * A co-driver calls corners, hairpins, crests, jumps and cautions in the game's own voices.
 * The ARA 2026 season comes with the mod. Add other rallies by dropping in their `.kml`, `.kmz` or `.gpx` map.
 * Your times against the real crews' results, and against other players on online leaderboards.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Cathedral, Colorado, at sunrise](docs/media/beauty-cathedral-sunrise.jpg) | ![Low Gap, Tennessee](docs/media/beauty-low-gap.jpg) |
+| ![Mt. Marquette, Michigan, by night](docs/media/beauty-marquette-night.jpg) | ![Sno\*Drift, Michigan](docs/media/beauty-snodrift-golden.jpg) |
+| ![Wildcat, Olympus, Washington](docs/media/beauty-olympus-mist.jpg) | ![On a stage, with the pacenote cards](docs/media/hero-on-stage.jpg) |
+
+More on the [Screenshots](https://github.com/DeRamp/BeamNG.Earth.Rally/wiki/Screenshots) page.
 
 ## Two ways to play
 
