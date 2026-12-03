@@ -74,7 +74,7 @@ local function flat() return 100 end
 do
   -- a road along y = -10; a lot of 60 x 26.5 just north of it, round the point: used whole, one way in
   local w = { roads = { road(-400, -10, 400, -10) }, stalls = stalls(-30, -4, 24, 2), ground = flat }
-  local best = sp.generate(w)
+  local best = sp.generate(w, { cars = 10 })
   T.check(best and best.kind == 'lot' and best.whole, 'lot: chosen whole (' .. tostring(best and best.kind) .. ')')
   local lay = best.layout
   T.check(lay.lane[1][2] < -5 and lay.lane[#lay.lane][2] < -5, 'lot: in and out from the road')
@@ -82,8 +82,8 @@ do
     'lot: one way in, one combined control (' .. count(lay, 'tcInOut') .. ')')
   T.check(count(lay, 'tcWarnIn') == 1, 'layout: a warning before the way in')
   T.check(count(lay, 'tent', function(it) return it.own end) == 1, 'layout: one tent is yours')
-  -- 96 stalls, three to a crew: the whole lot filled, but for the places by the boards
-  T.check(count(lay, 'tent') >= 26, 'layout: crews fill the whole lot (' .. count(lay, 'tent') .. ' tents)')
+  -- a pitch on the grid for each of the field's crews
+  T.check(count(lay, 'tent') == 10, 'layout: a tent for each crew (' .. count(lay, 'tent') .. ' tents)')
   local clear = true
   for _, it in ipairs(lay.items) do
     if it.kind == 'tent' and math.sqrt((it.x - lay.stops.inAt[1]) ^ 2 + (it.y - lay.stops.inAt[2]) ^ 2) < sp.BOARD_CLEAR_M - 1.5 then
@@ -101,14 +101,14 @@ do
 
   -- a road on the far side too: in by one, out by the other
   w.roads[2] = road(-400, 32, 400, 32)
-  local b2 = sp.generate(w)
+  local b2 = sp.generate(w, { cars = 8 })        -- (a field the lot holds with both ways in)
   T.check(b2 and not b2.layout.combined and count(b2.layout, 'tcIn') == 2 and count(b2.layout, 'tcOut') == 2,
     'two roads: Service in and Service out apart')
 
   -- a building over the lot: its places gone, the lot not used
   w.roads[2] = nil
   w.buildings = { square(0, 10, 35) }
-  local b3, cands = sp.generate(w)
+  local b3, cands = sp.generate(w, { cars = 10 })
   T.check(b3 and b3.kind ~= 'lot', 'building: the lot not used (' .. tostring(b3 and b3.kind) .. ')')
   local why
   for _, c in ipairs(cands) do if c.kind == 'lot' then why = c.why end end
@@ -121,7 +121,7 @@ do
   local w = { roads = { road(-400, -30, 400, -30) }, stalls = stalls(-30, -4, 24, 2), lots = { poly }, ground = flat,
               access = { road(-400, -30, 400, -30), road(20, -30, 20, 0, 'service', 2.5) } }
   w.access[2].subclass = 'driveway'
-  local best = sp.generate(w)
+  local best = sp.generate(w, { cars = 10 })
   T.check(best and best.whole and best.layout.combined, 'driveway: one combined control')
   T.check(best and math.abs(best.entIn.x - 20) < 1, 'driveway: the way in at the driveway (' ..
     tostring(best and best.entIn.x) .. ')')
@@ -130,21 +130,20 @@ do
   w.access[3].subclass = 'parking_aisle'
   w.access[2] = road(20, -30, 20, 9.25, 'service', 2.5)
   w.access[2].subclass = 'driveway'
-  local b2 = sp.generate(w)
+  local b2 = sp.generate(w, { cars = 10 })
   local rt = b2.layout.route
   T.check(b2.entIn and math.abs(b2.entIn.x - 20) < 1 and b2.layout.combined, 'aisle: its ends at the outline are no ways in')
   T.check(rt and rt.onLot <= 12, 'aisle: the way keeps to the driveway and aisle (' .. tostring(rt and rt.onLot) .. ' m across stalls)')
 end
 
 do
-  -- an L-shaped lot: crews in both arms
+  -- an L-shaped lot: used whole
   local st = stalls(0, 0, 24, 2)
   for _, s in ipairs(stalls(0, 33, 4, 3)) do st[#st + 1] = s end
   local w = { roads = { road(-400, -10, 400, -10) }, stalls = st, ground = flat }
   T.check(#sp.lotsFromStalls(st) == 1, 'L lot: one lot')
-  local best = sp.generate(w)
+  local best = sp.generate(w, { cars = 10 })
   T.check(best and best.kind == 'lot', 'L lot: chosen (' .. tostring(best and best.kind) .. ')')
-  T.check(best and count(best.layout, 'tent', function(it) return it.y > 35 end) > 0, 'L lot: crews up the short arm')
 end
 
 do
@@ -154,14 +153,16 @@ do
   local all = {}
   for _, s in ipairs(small) do all[#all + 1] = s end
   for _, s in ipairs(big) do all[#all + 1] = s end
-  local best = sp.generate({ roads = { road(-400, -6, 400, -6) }, stalls = all, ground = flat })
+  local best = sp.generate({ roads = { road(-400, -6, 400, -6) }, stalls = all, ground = flat },
+    { cars = 10, noYards = true, noStreets = true })
   T.check(best and best.kind == 'lot' and best.rect.cx > 50, 'size: the bigger lot (' ..
     tostring(best and best.rect.cx) .. ')')
 
   -- two lots as big: the one the organiser's own point is in, though further
   local two = stalls(-80, 4, 24, 2)
   for _, s in ipairs(stalls(30, 4, 24, 2)) do two[#two + 1] = s end
-  local b2 = sp.generate({ roads = { road(-400, -6, 400, -6) }, stalls = two, ground = flat, hints = { { -50, 15 } } })
+  local b2 = sp.generate({ roads = { road(-400, -6, 400, -6) }, stalls = two, ground = flat, hints = { { -50, 15 } } },
+    { cars = 10 })
   T.check(b2 and b2.rect.cx < 0, 'hint: the lot the organiser\'s point is in (' .. tostring(b2 and b2.rect.cx) .. ')')
 end
 
@@ -246,7 +247,7 @@ do
   local w = { roads = { road(-400, -19, 400, -19) }, stalls = stalls(-30, -4, 24, 2), ground = flat,
               buildings = { { { -40, -16 }, { 40, -16 }, { 40, -12 }, { -40, -12 } }, { { -40, 30 }, { 40, 30 }, { 40, 34 }, { -40, 34 } },
                             { { -40, -16 }, { -36, -16 }, { -36, 34 }, { -40, 34 } }, { { 36, -16 }, { 40, -16 }, { 40, 34 }, { 36, 34 } } } }
-  local best, cands = sp.generate(w)
+  local best, cands = sp.generate(w, { cars = 10 })
   T.check(best and best.kind ~= 'lot', 'walled lot: not used (' .. tostring(best and best.kind) .. ')')
   local none = false
   for _, c in ipairs(cands) do if c.kind == 'lot' and c.why == 'no way through' then none = true end end
@@ -346,6 +347,146 @@ do
   T.check(not sp.deepIn(c, { 0, -5 }), 'deep in: not a road along its edge')
   T.check(not sp.deepIn(c, { 0, 10, big = true }), 'deep in: not a big road')
   T.check(sp.deepIn(c, { 0, -5, lotWay = true }), 'deep in: an aisle anywhere in it')
+end
+
+------------------------------------------------------------------------------------------ the service grid
+
+-- (is (x, y) on one of the layout's ways (kinds: only those), within m of its middle line (default: its half width)?)
+local function onWay(lay, x, y, kinds, m)
+  for _, wy in ipairs(lay.ways or {}) do
+    if not kinds or kinds[wy.kind] then
+      local dx, dy = wy[3] - wy[1], wy[4] - wy[2]
+      local l2 = dx * dx + dy * dy
+      local t = l2 > 0 and math.max(0, math.min(1, ((x - wy[1]) * dx + (y - wy[2]) * dy) / l2)) or 0
+      if math.sqrt((wy[1] + dx * t - x) ^ 2 + (wy[2] + dy * t - y) ^ 2) <= (m or wy.half) then return true end
+    end
+  end
+  return false
+end
+-- (where a tent's open side looks onto a lane's middle line: how far in front of it, or nil)
+local function laneAhead(lay, it)
+  for d = 2, 14, 0.25 do
+    if onWay(lay, it.x + it.dx * d, it.y + it.dy * d, { lane = true }, 0.15) then return d end
+  end
+end
+local function gridChecks(lay, name)
+  local facing, clear = true, true
+  for _, it in ipairs(lay.items) do
+    if it.kind == 'tent' then
+      if not laneAhead(lay, it) then facing = false end
+      for _, q in ipairs(sp.corners(sp.rect(it.x, it.y, it.dx, it.dy, sp.TENT_D / 2, sp.TENT_W / 2))) do
+        if onWay(lay, q[1], q[2], nil, sp.GRID_LANE_W / 2 - 0.05) then clear = false end
+      end
+    end
+  end
+  T.check(facing, name .. ': every tent open to its lane')
+  T.check(clear, name .. ': no tent on a lane')
+  -- the ways all joined up (a way meets another where it comes within half a lane of its middle line)
+  local ways = lay.ways
+  local seen, stack = { [1] = true }, { 1 }
+  local function meets(a, b)
+    for _, e in ipairs({ { a[1], a[2], b }, { a[3], a[4], b }, { b[1], b[2], a }, { b[3], b[4], a } }) do
+      local w = e[3]
+      local dx, dy = w[3] - w[1], w[4] - w[2]
+      local l2 = dx * dx + dy * dy
+      local t = l2 > 0 and math.max(0, math.min(1, ((e[1] - w[1]) * dx + (e[2] - w[2]) * dy) / l2)) or 0
+      if math.sqrt((w[1] + dx * t - e[1]) ^ 2 + (w[2] + dy * t - e[2]) ^ 2) <= sp.GRID_LANE_W / 2 + 0.1 then return true end
+    end
+    return false
+  end
+  while #stack > 0 do
+    local i = table.remove(stack)
+    for j = 1, #ways do
+      if not seen[j] and meets(ways[i], ways[j]) then seen[j] = true stack[#stack + 1] = j end
+    end
+  end
+  local n = 0
+  for _ in pairs(seen) do n = n + 1 end
+  T.check(n == #ways, name .. ': its lanes all joined up (' .. n .. ' of ' .. #ways .. ')')
+  -- the way through: along the park's ways, from the road to the road
+  local off = 0
+  for q = 2, #lay.lane - 1 do
+    if not onWay(lay, lay.lane[q][1], lay.lane[q][2], nil, sp.GRID_LANE_W / 2 + 0.5) then off = off + 1 end
+  end
+  T.check(off == 0, name .. ': the way through on its lanes (' .. off .. ' points off them)')
+  -- your stop: in the lane in front of your tent
+  local own
+  for _, it in ipairs(lay.items) do if it.kind == 'tent' and it.own then own = it end end
+  local bay = lay.stops.bay
+  local d = own and laneAhead(lay, own)
+  T.check(d and bay and math.abs(own.x + own.dx * d - bay.cx) < 0.5 and math.abs(own.y + own.dy * d - bay.cy) < 0.5,
+    name .. ': your stop in the lane in front of your tent')
+end
+
+do
+  -- open ground: a grid of lanes and cross streets, the field's crews' tents either side of the lanes, on gravel
+  local w = { roads = { road(-400, 0, 400, 0) }, ground = flat }
+  local best = sp.generate(w, { cars = 30, noStreets = true })
+  local lay = best and best.layout
+  T.check(best and best.kind == 'yard' and lay.grid, 'grid: on open ground (' .. tostring(best and best.kind) .. ')')
+  T.check(count(lay, 'tent') == 30, 'grid: a tent for each of the field\'s crews (' .. count(lay, 'tent') .. ')')
+  local lanes, cross = 0, 0
+  for _, wy in ipairs(lay.ways) do
+    if wy.kind == 'lane' then lanes = lanes + 1 elseif wy.kind == 'cross' then cross = cross + 1 end
+  end
+  T.check(lanes >= 2 and cross >= 2, 'grid: lanes and cross streets (' .. lanes .. ', ' .. cross .. ')')
+  T.check(lay.surface == 'gravel', 'grid: gravel in the country (' .. tostring(lay.surface) .. ')')
+  gridChecks(lay, 'grid')
+  -- in a town: paved
+  w.buildings = {}
+  for i = 0, 59 do w.buildings[#w.buildings + 1] = square(-150 + i * 5, -150, 1.5) end
+  local town = sp.generate(w, { cars = 30, noStreets = true })
+  T.check(town and town.layout.surface == 'asphalt', 'grid: paved in a town (' .. tostring(town and town.layout.surface) .. ')')
+  -- a tree on the ground: no tent or lane on it, every tent still on a lane
+  w.buildings = nil
+  local first
+  for _, it in ipairs(lay.items) do if it.kind == 'tent' and not it.own then first = first or it end end
+  w.trees = { { first.x, first.y } }
+  local treed = sp.generate(w, { cars = 30, noStreets = true })
+  local on = false
+  for _, it in ipairs(treed.layout.items) do
+    if it.kind == 'tent' and math.abs(it.x - w.trees[1][1]) < 4 and math.abs(it.y - w.trees[1][2]) < 2.5 then on = true end
+  end
+  T.check(not on and not onWay(treed.layout, w.trees[1][1], w.trees[1][2]), 'grid: nothing on the tree')
+  gridChecks(treed.layout, 'grid by a tree')
+  -- the field's whole: a bigger field, a bigger park
+  local big = sp.generate({ roads = { road(-400, 0, 400, 0) }, ground = flat }, { cars = 70, noStreets = true })
+  T.check(big and count(big.layout, 'tent') == 70, 'grid: room for 70 (' .. tostring(big and count(big.layout, 'tent')) .. ')')
+end
+
+do
+  -- a whole lot: its grid inside its outline
+  local poly = { { -32, -6 }, { 32, -6 }, { 32, 45 }, { -32, 45 } }
+  local w = { roads = { road(-400, -30, 400, -30) }, stalls = stalls(-30, -4, 24, 3), lots = { poly }, ground = flat,
+              access = { road(-400, -30, 400, -30), road(20, -30, 20, -6, 'service', 2.5) } }
+  w.access[2].subclass = 'driveway'
+  local best = sp.generate(w, { cars = 16 })
+  T.check(best and best.whole, 'lot grid: the lot (' .. tostring(best and best.kind) .. ')')
+  local lay = best.layout
+  local inside = true
+  for _, it in ipairs(lay.items) do
+    if it.kind == 'tent' then
+      for _, q in ipairs(sp.corners(sp.rect(it.x, it.y, it.dx, it.dy, sp.TENT_D / 2, sp.TENT_W / 2))) do
+        if not sp.inPoly(poly, q[1], q[2]) then inside = false end
+      end
+    end
+  end
+  T.check(inside, 'lot grid: every tent on the lot')
+  T.check(count(lay, 'tent') == 16, 'lot grid: the field (' .. count(lay, 'tent') .. ')')
+  T.check(lay.surface == 'lot', 'lot grid: on its own paving')
+  gridChecks(lay, 'lot grid')
+  -- its lanes the lot's own aisles: between its stall rows (9.25, 25.75) and along its edge above them (42)
+  local onAisles, lanes = true, 0
+  for _, wy in ipairs(lay.ways) do
+    if wy.kind == 'lane' then
+      lanes = lanes + 1
+      local y = (wy[2] + wy[4]) / 2
+      local near = false
+      for _, ay in ipairs({ 9.25, 25.75, 42 }) do if math.abs(y - ay) < 0.5 then near = true end end
+      if math.abs(wy[2] - wy[4]) > 0.5 or not near then onAisles = false end
+    end
+  end
+  T.check(lanes > 0 and onAisles, 'lot grid: its lanes on the aisles between its stall rows')
 end
 
 T.done('test_servicepark')

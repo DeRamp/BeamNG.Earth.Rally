@@ -85,7 +85,6 @@ M.MAX_LOT_SLOPE = 0.08
 M.MAX_LOT_BUMP_M = 1.5
 M.HINT_HIT_M = 25           -- an organiser's point this near a lot is in it
 -- a lot's score: metres from the site, less these
-M.CREW_W, M.CREW_CAP = 4, 40     -- per crew it holds, up to a full entry list
 M.ROAD_W = 15                    -- per rank of the road its way in joins
 M.HINT_W = 80                    -- per organiser's point in it (the stop's own one too)
 M.POINT_W = 0.5                  -- the stop's own point: it says where, roughly; its controls say exactly
@@ -522,7 +521,7 @@ local function check(W, r, kind, opts)
   for _, t in ipairs(gridNear(W.tGrid, box, 0)) do
     if inside(box, t[1], t[2]) then trees = trees + 1 end
   end
-  if trees > (M.MAX_TREES[kind] or 4) then return string.format('%d trees', trees), trees, 0 end
+  if trees > (opts.maxTrees or M.MAX_TREES[kind] or 4) then return string.format('%d trees', trees), trees, 0 end
   local why, slope = groundOf(W, r, M.MAX_SLOPE, M.MAX_BUMP_M)
   if why then return why, trees, slope end
   return nil, trees, slope
@@ -801,7 +800,7 @@ local function streetLayout(r, half, purpose)
     if purpose == 'parc' then
       put('car', a, -(half + 1), 1, 0, { own = own, street = true })
     else
-      put('tent', a, tb, 1, 0, { own = own, street = true })
+      put('tent', a, tb, 0, 1, { own = own, street = true })     -- (open to the street)
     end
     if own then
       local bx, by = at(r, a, tb)
@@ -822,6 +821,33 @@ end
 ------------------------------------------------------------------------------------------ the candidates
 
 local function add(cands, c) cands[#cands + 1] = c end
+local gridPlan, fieldSize       -- (the service grid's: below)
+
+-- a service park's grid keeps its lanes and pitches off trees: a few clumps on its ground are no reason not to use it
+M.MAX_TREES_GRID = 40
+local function gridTrees(W) return W.purpose ~= 'parc' and M.MAX_TREES_GRID or nil end
+
+-- the sizes a yard or a lot's window is tried at, in order: a service park first at the size its whole field needs
+local function sizesFor(W)
+  local out = {}
+  if W.purpose ~= 'parc' then
+    local fs = fieldSize(W.cars or M.FIELD_DEFAULT)
+    if fs and fs[1] > M.L_PREF then out[1] = { fs[1], fs[2], false } end
+  end
+  out[#out + 1] = { M.L_PREF, M.W_PREF, false }
+  out[#out + 1] = { M.L_MIN, M.W_MIN, true }
+  return out
+end
+
+-- a service park's grid in its frame: its crews; nil, or why it has none
+local function gridFor(W, c)
+  if W.purpose == 'parc' then return nil end
+  c.grid = gridPlan(W, c.rect, nil, 'fixed')
+  c.crews, c.capacity = c.grid.count, c.grid.count
+  if c.grid.count == 0 then
+    return (c.trees or 0) > (M.MAX_TREES[c.kind] or 4) and 'no room among the trees' or 'too small'
+  end
+end
 
 -- a lot or an area's rectangle: the park's window inside it, at the preferred size or else the smallest, slid over
 -- the lot every WINDOW_STEP_M both ways and turned either way round (its road side the long side nearer a road);
@@ -834,7 +860,7 @@ local function windowIn(W, R, kind, cands, poly)
     return
   end
   local best, failed
-  for _, size in ipairs({ { M.L_PREF, M.W_PREF, false }, { M.L_MIN, M.W_MIN, true } }) do
+  for _, size in ipairs(sizesFor(W)) do
     local L, Wd = min(2 * R.hl, size[1]), min(2 * R.hw, size[2])
     local small = size[3] or L < M.L_PREF or Wd < M.W_PREF
     local sa, sb = R.hl - L / 2, R.hw - Wd / 2
@@ -852,7 +878,7 @@ local function windowIn(W, R, kind, cands, poly)
           if d > M.LOT_ACCESS_M then
             c.why, c.trees, c.slope = 'no road to it', 0, 0
           else
-            c.why, c.trees, c.slope = check(W, r, kind, { lot = true })
+            c.why, c.trees, c.slope = check(W, r, kind, { lot = true, maxTrees = gridTrees(W) })
             -- (last: the slowest check)
             if not c.why and kind == 'lot' and pavedShare(W, r, poly) < M.PAVED_SHARE then c.why = 'off the lot' end
           end
@@ -875,6 +901,7 @@ local function windowIn(W, R, kind, cands, poly)
     local _, ex, ey = nearestRoad(W, ax, ay, M.LOT_ACCESS_M + 40, false)
     local _, xx, xy = nearestRoad(W, bx, by, M.LOT_ACCESS_M + 40, false)
     c.entry, c.exit = ex and { ex, ey }, xx and { xx, xy }
+    c.why = gridFor(W, c)
   end
   add(cands, c)
 end
@@ -882,6 +909,7 @@ end
 -- open ground beside the roads within reach: a footprint on each side of the road every STATION_M
 local function yards(W, cands)
   local reach = M.RADIUS_M + M.L_PREF
+  local sizes = sizesFor(W)
   for _, rd in ipairs(W.roads) do
     local cls = rd.class or ''
     if not M.BIG_ROADS[cls] and not M.LOT_ROADS[rd.subclass or ''] and (rd.subclass or '') ~= 'driveway' then
@@ -900,12 +928,13 @@ local function yards(W, cands)
               for _, s in ipairs({ 1, -1 }) do
                 local nx, ny = -dy * s, dx * s          -- into the yard
                 local ux, uy = ny, -nx                  -- so that (-uy, ux) = (nx, ny)
-                for _, size in ipairs({ { M.L_PREF, M.W_PREF, false }, { M.L_MIN, M.W_MIN, true } }) do
+                for _, size in ipairs(sizes) do
                   local off = (rd.half or 3) + M.ROAD_GAP_M + size[2] / 2
                   local r = rect(px + nx * off, py + ny * off, ux, uy, size[1] / 2, size[2] / 2)
                   local c = { kind = 'yard', rect = r, small = size[3], road = rd }
-                  local why, trees, slope = check(W, r, 'yard', {})
+                  local why, trees, slope = check(W, r, 'yard', { maxTrees = gridTrees(W) })
                   c.why, c.trees, c.slope = why, trees, slope
+                  if not why then c.why = gridFor(W, c) why = c.why end
                   if not why then
                     c.entry = { at(r, -r.hl + M.END_M, -r.hw - M.ROAD_GAP_M - (rd.half or 3)) }
                     c.exit = { at(r, r.hl - M.END_M, -r.hw - M.ROAD_GAP_M - (rd.half or 3)) }
@@ -1140,6 +1169,858 @@ local function segCross(px, py, qx, qy, rx, ry, sx, sy)
   return px + (qx - px) * t, py + (qy - py) * t
 end
 
+------------------------------------------------------------------------------------------ the service grid
+
+-- A service park is laid out like a small town of tents: straight lanes, a row of crews' pitches either side of each
+-- (the next lane's pitches backing on to them), and cross streets at both ends of the lanes and every GRID_BLOCK
+-- pitches, so every tent stands on a lane and every lane leads to every other. A pitch: the crew's tent at its back,
+-- opening onto the lane, their car's bay in front of it. The lanes, cross streets and ways in are the park's own
+-- (gravel, or paved in a town) where the ground has none; on a lot they are its aisles, marked out.
+M.PITCH_W, M.PITCH_D = 7, 9     -- a crew's pitch: along its lane (a 6 m tent and a metre), back from it (tent and bay)
+M.GRID_LANE_W = 6               -- a lane, a cross street, a way in
+M.GRID_BLOCK = 6                -- pitches along a lane between two cross streets
+M.GRID_BLOCKS_LOT = { 6, 4 }    -- (on a whole lot: either, whichever fits it better)
+M.GRID_MAX_L = 220              -- a park on open ground sized to the field: at most this long
+M.GRID_TENT_BACK_M = 0.5        -- a tent's back this far in from its pitch's
+M.ACCESS_HALF = 3               -- a way in: half its width
+M.ACCESS_ALIGN_COST = 40        -- a way in that is not square to the lanes: as bad as this many metres more of it
+M.ACCESS_PITCH_COST = 25        -- per pitch a way in runs over
+M.LOOP_MAX_M = 250              -- the way on past your tent and round to the way out: at most this much further
+M.TOWN_BUILDINGS = 40           -- this many buildings within TOWN_M of the park: in a town, its own ways paved
+M.TOWN_M = 200
+
+local function gridModule() return 2 * M.PITCH_D + M.GRID_LANE_W end
+local function gridBlockL(per) return per * M.PITCH_W + M.GRID_LANE_W end
+
+-- a park on open ground with room for the whole field (its lanes along the road): { L along it, W into the ground },
+-- or nil
+fieldSize = function(cars)
+  local best
+  for k = 1, 4 do
+    local nb = math.ceil(cars / (2 * k * M.GRID_BLOCK))
+    local L = M.GRID_LANE_W + nb * gridBlockL(M.GRID_BLOCK) + 2 * M.BOARD_ROOM_GRID_M + 1
+    local Wd = k * gridModule()
+    -- (the squarest: the shortest way round)
+    if L <= M.GRID_MAX_L and L >= Wd and (not best or L + Wd < best[1] + best[2]) then best = { L, Wd } end
+  end
+  return best
+end
+M._fieldSize = fieldSize
+
+-- the ground a piece of the grid stands on: inside the lot's outline (area) or the frame, clear of buildings, water
+-- and trees; a pitch also off any road but the lot's own aisles (a road is crossed by a lane, not built on)
+local function gridOk(W, r, area, F, pitch)
+  local na = max(1, math.ceil(2 * r.hl / 6))
+  local nb = max(1, math.ceil(2 * r.hw / 6))
+  for i = 0, na do
+    for j = 0, nb do
+      -- (a few cm in: a pitch along the lot's edge is on it)
+      local x, y = at(r, (-1 + 2 * i / na) * (r.hl - 0.05), (-1 + 2 * j / nb) * (r.hw - 0.05))
+      if area then
+        if not inPoly(area, x, y) then return false end
+      elseif not inside(F, x, y, -0.05) then
+        return false
+      end
+    end
+  end
+  for _, poly in ipairs(gridNear(W.bGrid, r, 0)) do if polyHits(r, poly, 0.1) then return false end end
+  for _, e in ipairs(gridNear(W.wGrid, r, 0)) do if segHits(r, e[1], e[2], e[3], e[4], 0) then return false end end
+  for _, t in ipairs(gridNear(W.tGrid, r, 2)) do
+    if inside(r, t[1], t[2], pitch and -M.TREE_R_M or -0.5) then return false end
+  end
+  if pitch then
+    for _, p in ipairs(gridNear(W.roadGrid, r, 4)) do
+      local rd = p.road
+      if not (M.LOT_ROADS[rd.subclass or ''] or M.LOT_THROUGH[rd.class or ''])
+        and segHits(r, p[1], p[2], p[3], p[4], -(rd.half or 3)) then
+        return false
+      end
+    end
+    -- (off a lot: nor on a driveway the map has)
+    if not area then
+      for _, p in ipairs(gridNear(W.accessGrid, r, 4)) do
+        local rd = p.way
+        if rd and not M.LOT_ROADS[rd.subclass or ''] and segHits(r, p[1], p[2], p[3], p[4], -(rd.half or 2.5)) then
+          return false
+        end
+      end
+    end
+  end
+  return true
+end
+
+-- A stretch of the grid from the cross street at a0 to the one at a1 (its pitches m0, m1 further off them: room for a
+-- way in's boards), cut by more cross streets into as many blocks as give it the most pitches a row (the fewest for
+-- as many), each { a0 (its first pitch's start), n (pitches) }
+local function spanBlocks(a0, a1, m0, m1, as_, blocks)
+  local LW, PW = M.GRID_LANE_W, M.PITCH_W
+  local L = a1 - a0 + LW - m0 - m1
+  local nb, most = 1, 0
+  for n = 1, max(1, math.ceil((L - LW) / gridBlockL(M.GRID_BLOCK))) + 1 do
+    local p = min(floor((L - LW * (n + 1)) / (n * PW)), M.GRID_BLOCK + 2)
+    if p >= 1 and n * p > most then nb, most = n, n * p end
+  end
+  local s0, s1 = a0 + m0, a1 - m1              -- (the blocks share this out; the margins on the end ones)
+  local step = (s1 - s0) / nb
+  for q = 1, nb do
+    local c0 = s0 + (q - 1) * step
+    if q > 1 then as_[#as_ + 1] = c0 end
+    local room = step - LW
+    local n = max(0, min(floor(room / PW), M.GRID_BLOCK + 2))
+    blocks[#blocks + 1] = { a0 = c0 + LW / 2 + (room - n * PW) / 2, n = n }
+  end
+  as_[#as_ + 1] = a1
+end
+M.BOARD_ROOM_GRID_M = 1.5   -- the pitches by a cross street a way in comes along: this much further off it (its boards)
+
+-- The grid's lines in frame F (u along the lanes): bs the lanes' middles across, as the cross streets' along, blocks
+-- the pitches between each cross street and the next. 'fixed' (open ground, a window of a lot, the organiser's area,
+-- or a lot's own rectangle: the frame is the park, its road side at b = -hw): the first row of pitches backs on to the
+-- road side, a cross street at each end and through each of musts (where a way in comes, along), the blocks between
+-- sharing the length out; 'lot' (a whole lot): lines over the whole frame from offsets pa, pb, kept where they fall
+-- on the lot.
+-- (the cross streets of a frame: one at each end and through each of musts, more between as spanBlocks shares out)
+local function crossLines(F, musts)
+  local LW, PW = M.GRID_LANE_W, M.PITCH_W
+  local as_, blocks = {}, {}
+  local aL, aR = -F.hl + LW / 2, F.hl - LW / 2
+  if aR - aL >= LW + PW then
+    -- (one near an end is that end's: a lot's aisle round its edge)
+    local ms = {}
+    local L0, R0 = aL, aR
+    for _, m in ipairs(musts or {}) do
+      if m > L0 and m <= L0 + LW + PW then aL = max(aL, m)
+      elseif m < R0 and m >= R0 - LW - PW then aR = min(aR, m)
+      elseif m > L0 and m < R0 then ms[#ms + 1] = m end
+    end
+    local cuts = { aL }
+    table.sort(ms)
+    for _, m in ipairs(ms) do
+      if m - cuts[#cuts] >= LW + PW and aR - m >= LW + PW then cuts[#cuts + 1] = m end
+    end
+    cuts[#cuts + 1] = aR
+    as_[1] = aL
+    local m = M.BOARD_ROOM_GRID_M
+    for q = 2, #cuts do spanBlocks(cuts[q - 1], cuts[q], m, m, as_, blocks) end
+  end
+  return as_, blocks
+end
+
+local function gridLines(F, mode, pa, pb, musts, per)
+  local LW, PD = M.GRID_LANE_W, M.PITCH_D
+  local MOD = gridModule()
+  local bs, as_, blocks = {}, {}, {}
+  if mode == 'fixed' then
+    local b = -F.hw + PD + LW / 2
+    while b + LW / 2 <= F.hw + 1e-6 do bs[#bs + 1] = b b = b + MOD end
+    as_, blocks = crossLines(F, musts)
+  else
+    per = per or M.GRID_BLOCK
+    local BL = gridBlockL(per)
+    local b = -F.hw - MOD + pb + PD + LW / 2
+    while b - LW / 2 - PD < F.hw do bs[#bs + 1] = b b = b + MOD end
+    local a = -F.hl - BL + pa + LW / 2
+    while a - LW / 2 < F.hl + BL do
+      as_[#as_ + 1] = a
+      blocks[#blocks + 1] = { a0 = a + LW / 2, n = per }
+      a = a + BL
+    end
+  end
+  return { F = F, bs = bs, as = as_, blocks = blocks, mode = mode }
+end
+
+local function gid(k, j) return k * 1000 + j end
+
+-- where along lane b (frame F, from a0 to a1) a lane can be: its runs { { a0, a1 } }, on the lot (area) or the
+-- frame, clear of buildings, trees and water, found GRID_CELL_M at a time
+M.GRID_CELL_M = 2
+local function laneRuns(W, F, area, b, a0, a1)
+  local LW = M.GRID_LANE_W
+  local cx, cy = at(F, (a0 + a1) / 2, b)
+  local big = rect(cx, cy, F.ux, F.uy, (a1 - a0) / 2, LW / 2)
+  local bl, tl, wl = gridNear(W.bGrid, big, 0), gridNear(W.tGrid, big, 2), gridNear(W.wGrid, big, 0)
+  local n = max(1, math.ceil((a1 - a0) / M.GRID_CELL_M))
+  local h = (a1 - a0) / n / 2
+  local runs, cur = {}, nil
+  for i = 0, n - 1 do
+    local ca = a0 + (2 * i + 1) * h
+    local x, y = at(F, ca, b)
+    local r = rect(x, y, F.ux, F.uy, h, LW / 2)
+    local ok = true
+    for _, q in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
+      local px, py = at(r, q[1] * (h - 0.05), q[2] * (LW / 2 - 0.05))
+      if area then ok = inPoly(area, px, py) else ok = inside(F, px, py, -0.05) end
+      if not ok then break end
+    end
+    if ok then
+      for _, poly in ipairs(bl) do if polyHits(r, poly, 0.1) then ok = false break end end
+    end
+    if ok then
+      for _, t in ipairs(tl) do if inside(r, t[1], t[2], -0.5) then ok = false break end end
+    end
+    if ok then
+      for _, e in ipairs(wl) do if segHits(r, e[1], e[2], e[3], e[4], 0) then ok = false break end end
+    end
+    if ok then
+      if cur and abs(cur[2] - (ca - h)) < 1e-6 then cur[2] = ca + h
+      else cur = { ca - h, ca + h } runs[#runs + 1] = cur end
+    end
+  end
+  return runs
+end
+
+-- What of the lines can be built. Each lane where it can be, in runs (a lot's edge or a tree ends one); a node where a
+-- cross street meets a lane's run; a cross piece cp[k, j] (cross street j from lane k to k + 1) where it can be; the
+-- pitches beside a run that can be. Each run cut at its nodes into segments segs[k] { { u, v, a0, a1, key } } (u, v:
+-- the nodes or the run's ends), each pitch on one (seg). Joined up: the part with the most pitches (comp), its count.
+local function gridBuild(W, plan, area)
+  local F, bs, as_ = plan.F, plan.bs, plan.as
+  local LW, PW, PD = M.GRID_LANE_W, M.PITCH_W, M.PITCH_D
+  local function R(a, b, ha, hb) local x, y = at(F, a, b) return rect(x, y, F.ux, F.uy, ha, hb) end
+  local K, J = #bs, #as_
+  local node, cp, segs, runsOf = {}, {}, {}, {}
+  local aLo = J > 0 and as_[1] - LW / 2 or 0
+  local aHi = J > 0 and as_[J] + LW / 2 or 0
+  local nodeAt = {}                                -- (each node's lane and place along it)
+  for k = 1, K do
+    local runs = J > 1 and laneRuns(W, F, area, bs[k], aLo, aHi) or {}
+    runsOf[k] = runs
+    segs[k] = {}
+    for ri, run in ipairs(runs) do
+      -- the run's points: its ends (a little in) and the nodes on it
+      local pts = { { a = run[1] + 0.5, id = 'e' .. k .. '_' .. ri .. 'a' } }
+      for j = 1, J do
+        if as_[j] - LW / 2 >= run[1] - 1e-6 and as_[j] + LW / 2 <= run[2] + 1e-6 then
+          node[gid(k, j)] = true
+          nodeAt[gid(k, j)] = { k, as_[j] }
+          pts[#pts + 1] = { a = as_[j], id = gid(k, j), node = true }
+        end
+      end
+      pts[#pts + 1] = { a = run[2] - 0.5, id = 'e' .. k .. '_' .. ri .. 'b' }
+      -- (a run's end by a node: the node is its end)
+      if pts[2].node and pts[2].a - pts[1].a <= LW / 2 + 0.5 then table.remove(pts, 1) end
+      if pts[#pts - 1].node and pts[#pts].a - pts[#pts - 1].a <= LW / 2 + 0.5 then pts[#pts] = nil end
+      for q = 2, #pts do
+        local s = { u = pts[q - 1].id, v = pts[q].id, a0 = pts[q - 1].a, a1 = pts[q].a,
+          uNode = pts[q - 1].node, vNode = pts[q].node, key = 'L' .. k .. '_' .. ri .. '_' .. q }
+        segs[k][#segs[k] + 1] = s
+      end
+      if #pts == 1 then pts[1].lone = true end
+    end
+  end
+  for k = 1, K - 1 do
+    for j = 1, J do
+      local b0, b1 = bs[k] + LW / 2, bs[k + 1] - LW / 2
+      cp[gid(k, j)] = node[gid(k, j)] and node[gid(k + 1, j)]
+        and gridOk(W, R(as_[j], (b0 + b1) / 2, LW / 2, (b1 - b0) / 2), area, F, false) or false
+    end
+  end
+  -- (joined up: along the runs and by the cross pieces)
+  local parent = {}
+  local function find(x)
+    while parent[x] and parent[x] ~= x do x = parent[x] end
+    return x
+  end
+  local function union(x, y)
+    parent[x] = parent[x] or x
+    parent[y] = parent[y] or y
+    local rx, ry = find(x), find(y)
+    if rx ~= ry then parent[rx] = ry end
+  end
+  for k = 1, K do
+    for _, s in ipairs(segs[k]) do union(s.u, s.v) end
+  end
+  for k = 1, K - 1 do
+    for j = 1, J do if cp[gid(k, j)] then union(gid(k, j), gid(k + 1, j)) end end
+  end
+  local pitches, counts = {}, {}
+  for k = 1, K do
+    for j = 1, J - 1 do
+      local bl = plan.blocks[j]
+      for i = 1, bl.n do
+        local a = bl.a0 + (i - 0.5) * PW
+        local seg
+        for _, s in ipairs(segs[k]) do
+          if a - PW / 2 >= s.a0 - LW / 2 - 1e-6 and a + PW / 2 <= s.a1 + LW / 2 + 1e-6
+            and a >= s.a0 and a <= s.a1 then seg = s break end
+        end
+        -- (on the run: the whole pitch's width beside the lane)
+        local onRun = false
+        for _, run in ipairs(runsOf[k]) do
+          if a - PW / 2 >= run[1] - 1e-6 and a + PW / 2 <= run[2] + 1e-6 then onRun = true end
+        end
+        if seg and onRun then
+          for _, sd in ipairs({ -1, 1 }) do
+            -- (a pitch as deep as there is room for: on a lot, a row of its stalls)
+            local d = plan.depth and plan.depth[k][sd] or PD
+            local b = bs[k] + sd * (LW / 2 + d / 2)
+            local r = R(a, b, PW / 2, d / 2)
+            if d >= M.STALL_D and gridOk(W, r, area, F, true) then
+              local c = find(seg.u)
+              pitches[#pitches + 1] = { k = k, j = j, s = sd, a = a, b = b, d = d, rect = r, comp = c, seg = seg.key }
+              counts[c] = (counts[c] or 0) + 1
+            end
+          end
+        end
+      end
+    end
+  end
+  local best, bc = nil, 0
+  for c, n in pairs(counts) do
+    if n > bc or (n == bc and best and tostring(c) < tostring(best)) then best, bc = c, n end
+  end
+  plan.node, plan.cp, plan.segs, plan.find, plan.pitches, plan.comp, plan.count = node, cp, segs, find, pitches, best,
+    bc
+  return plan
+end
+
+-- A whole lot's own aisles, its lanes where it has them: the way they run (the mapped aisles' most length, else
+-- across its stall rows), and where. Their lines across the frame (bs): the mapped aisles', else between two stall
+-- rows with room to drive between them (and beyond the outer rows, where the lot goes on that far); the cross aisles'
+-- along it (musts). nil when it has none.
+M.AISLE_MIN_M = 4           -- two stall rows' edges this far apart or more: an aisle between them
+M.EDGE_AISLE_M = 4          -- a lot's aisle this near its outline is its own
+M.AISLE_SHARE = 0.8         -- a lot's own aisles its lanes when they hold the field, or this share of what else would
+local function lotAisles(W, lot)
+  local poly = lot.poly
+  local segs = {}
+  for _, p in ipairs(gridNear(W.accessGrid, lot.R, 2)) do
+    local rd = p.way
+    -- (an aisle round the lot's edge may run along its outline: within a few metres of it)
+    -- (and a service road through it, as its aisles often are; not a driveway in)
+    local own = rd and (M.LOT_ROADS[rd.subclass or ''] or (M.LOT_THROUGH[rd.class or ''] and rd.subclass ~= 'driveway'))
+    if own and polyDist(poly, (p[1] + p[3]) / 2, (p[2] + p[4]) / 2) <= M.EDGE_AISLE_M then
+      segs[#segs + 1] = { p[1], p[2], p[3], p[4] }
+    end
+  end
+  -- (the way most of them run: by 5 degree bins, then the mean of those near it)
+  local function mainWay(items)
+    local bins = {}
+    for _, it in ipairs(items) do
+      local q = floor(math.deg(math.atan2(it[2], it[1]) % math.pi) / 5) % 36
+      bins[q] = (bins[q] or 0) + it[3]
+    end
+    local bq, bw
+    for q, wt in pairs(bins) do if not bw or wt > bw or (wt == bw and q < bq) then bq, bw = q, wt end end
+    if not bq then return nil end
+    local mid = math.rad(bq * 5 + 2.5)
+    local sx, sy = 0, 0
+    for _, it in ipairs(items) do
+      local ang = math.atan2(it[2], it[1]) % math.pi
+      if abs(((ang - mid + math.pi / 2) % math.pi) - math.pi / 2) <= math.rad(7.5) then
+        sx, sy = sx + math.cos(2 * ang) * it[3], sy + math.sin(2 * ang) * it[3]
+      end
+    end
+    local a = math.atan2(sy, sx) / 2
+    return math.cos(a), math.sin(a)
+  end
+  local items, total = {}, 0
+  for _, sg in ipairs(segs) do
+    local l = len(sg[3] - sg[1], sg[4] - sg[2])
+    items[#items + 1] = { sg[3] - sg[1], sg[4] - sg[2], l }
+    total = total + l
+  end
+  local mapped = total >= 20
+  if not mapped then
+    items = {}
+    for _, st in ipairs(lot.stalls or {}) do
+      local h = math.rad(st.heading or 0)
+      items[#items + 1] = { -math.sin(h), math.cos(h), 1 }      -- (a row runs across its cars' heading)
+    end
+  end
+  local ux, uy = mainWay(items)
+  if not ux then return nil end
+  -- the frame: round the lot's outline, along that way
+  local a0, a1, b0, b1 = math.huge, -math.huge, math.huge, -math.huge
+  for _, q in ipairs(poly) do
+    local a, b = q[1] * ux + q[2] * uy, -q[1] * uy + q[2] * ux
+    a0, a1, b0, b1 = min(a0, a), max(a1, a), min(b0, b), max(b1, b)
+  end
+  local am, bm = (a0 + a1) / 2, (b0 + b1) / 2
+  local F = rect(ux * am - uy * bm, uy * am + ux * bm, ux, uy, (a1 - a0) / 2, (b1 - b0) / 2)
+  -- (offsets within `near` of the next as one line, at their weighed mean; lines weighing minW or more)
+  local function lines(list, near, minW)
+    table.sort(list, function(p, q) return p[1] < q[1] end)
+    local groups, cur = {}, nil
+    for _, it in ipairs(list) do
+      if cur and it[1] - cur.last <= near then
+        cur.s, cur.w, cur.last = cur.s + it[1] * it[2], cur.w + it[2], it[1]
+      else
+        cur = { s = it[1] * it[2], w = it[2], last = it[1] }
+        groups[#groups + 1] = cur
+      end
+    end
+    local out = {}
+    for _, g in ipairs(groups) do if g.w >= minW then out[#out + 1] = g.s / g.w end end
+    return out
+  end
+  local bs, musts = {}, {}
+  if mapped then
+    local along, across = {}, {}
+    for _, sg in ipairs(segs) do
+      local dx, dy = sg[3] - sg[1], sg[4] - sg[2]
+      local l = len(dx, dy)
+      local c = abs(dx * ux + dy * uy) / max(l, 1e-6)
+      local ma, mb = local_(F, (sg[1] + sg[3]) / 2, (sg[2] + sg[4]) / 2)
+      if c >= 0.97 then along[#along + 1] = { mb, l } elseif c <= 0.25 then across[#across + 1] = { ma, l } end
+    end
+    bs = lines(along, 3, 15)
+    musts = lines(across, 3, 8)
+  else
+    local rows = {}
+    for _, st in ipairs(lot.stalls or {}) do
+      local _, b = local_(F, st.x, st.y)
+      rows[#rows + 1] = { b, 1 }
+    end
+    local rl = lines(rows, 1.5, 3)
+    for q = 2, #rl do
+      if rl[q] - rl[q - 1] - M.STALL_D >= M.AISLE_MIN_M then bs[#bs + 1] = (rl[q] + rl[q - 1]) / 2 end
+    end
+    if #rl > 0 then
+      local LW = M.GRID_LANE_W
+      if rl[1] - M.STALL_D / 2 + F.hw >= M.AISLE_MIN_M then table.insert(bs, 1, rl[1] - M.STALL_D / 2 - LW / 2) end
+      if F.hw - rl[#rl] - M.STALL_D / 2 >= M.AISLE_MIN_M then bs[#bs + 1] = rl[#rl] + M.STALL_D / 2 + LW / 2 end
+    end
+  end
+  if #bs == 0 then return nil end
+  return F, bs, musts
+end
+M._lotAisles = function(world, lot) return lotAisles(prepare(world), lot) end
+
+-- the grid on a lot's own aisles: each a lane, its pitches as deep as the room to the next (a row of stalls)
+local function aislePlan(W, lot, ents)
+  local F, bs, musts = lotAisles(W, lot)
+  if not F then return nil end
+  local LW = M.GRID_LANE_W
+  for q, e in ipairs(ents or {}) do
+    local ea, eb = local_(F, e.x, e.y)
+    if q <= M.ENTRANCE_TRIES and abs(eb) > F.hw - M.PITCH_D then musts[#musts + 1] = ea end
+  end
+  local as_, blocks = crossLines(F, musts)
+  local depth = {}
+  for k = 1, #bs do
+    local lo = k > 1 and (bs[k] - bs[k - 1] - LW) / 2 or bs[k] - LW / 2 + F.hw
+    local hi = k < #bs and (bs[k + 1] - bs[k] - LW) / 2 or F.hw - bs[k] - LW / 2
+    depth[k] = { [-1] = min(M.PITCH_D, lo), [1] = min(M.PITCH_D, hi) }
+  end
+  return gridBuild(W, { F = F, bs = bs, as = as_, blocks = blocks, mode = 'aisle', depth = depth }, lot.poly)
+end
+
+M._aislePlan = function(world, lot, ents) return aislePlan(prepare(world), lot, ents) end
+
+-- The grid for a park: in a fixed frame its one way; on a whole lot the lines turned either way and slid across it,
+-- the one with the most pitches joined up kept
+gridPlan = function(W, F, area, mode, ents, lot)
+  if mode == 'fixed' then return gridBuild(W, gridLines(F, 'fixed', 0, 0), area) end
+  -- (each kept by its pitches less those the ways in from the first two entrances would run over, straight in to
+  -- the nearest lane)
+  local function net(plan)
+    local lost = {}
+    for q = 1, min(2, #(ents or {})) do
+      local ea, eb = local_(plan.F, ents[q].x, ents[q].y)
+      local lb
+      for _, b in ipairs(plan.bs) do if not lb or abs(b - eb) < abs(lb - eb) then lb = b end end
+      for _, p in ipairs(plan.pitches) do
+        if lb and p.comp == plan.comp and abs(p.a - ea) < M.PITCH_W / 2 + M.ACCESS_HALF + 1.2
+          and (p.b - eb) * (p.b - lb) < 0 then
+          lost[p] = true
+        end
+      end
+    end
+    local n = plan.count
+    for _ in pairs(lost) do n = n - 1 end
+    plan.net = n
+    return n
+  end
+  local best
+  local MOD = gridModule()
+  local BL = gridBlockL(M.GRID_BLOCK)
+  for _, G in ipairs({ F, rect(F.cx, F.cy, -F.uy, F.ux, F.hw, F.hl) }) do
+    -- (fitted to the lot's rectangle, from either long side; then slid over it)
+    for _, H in ipairs({ G, rect(G.cx, G.cy, -G.ux, -G.uy, G.hl, G.hw) }) do
+      -- (a cross street through each way in on a long side, so it leads straight in between the pitches)
+      local musts = {}
+      for q, e in ipairs(ents or {}) do
+        local ea, eb = local_(H, e.x, e.y)
+        if q <= M.ENTRANCE_TRIES and abs(eb) > H.hw - M.PITCH_D then musts[#musts + 1] = ea end
+      end
+      local plan = gridBuild(W, gridLines(H, 'fixed', 0, 0, musts), area)
+      if net(plan) > (best and best.net or -1) then best = plan end
+    end
+    for _, per in ipairs(M.GRID_BLOCKS_LOT) do
+      local BLp = gridBlockL(per)
+      for pb = 0, 3 do
+        for pa = 0, 2 do
+          local plan = gridBuild(W, gridLines(G, 'lot', pa * BLp / 3, pb * MOD / 4, nil, per), area)
+          if net(plan) > (best and best.net or -1) then best = plan end
+        end
+      end
+    end
+  end
+  -- (a lot's own aisles, where it has them: they are its lanes, unless another way round holds far more)
+  local aisle = lot and aislePlan(W, lot, ents)
+  if aisle and aisle.count > 0 and net(aisle) >= min(W.cars or M.FIELD_DEFAULT, M.AISLE_SHARE * best.net) then
+    return aisle
+  end
+  return best
+end
+M._gridPlan = function(world, F, area, mode, ents) return gridPlan(prepare(world), F, area, mode, ents) end
+
+-- the park's own ways: on a lot its paving; elsewhere gravel, or asphalt in a town
+local function surfaceOf(W, c)
+  if c.whole or c.kind == 'lot' then return 'lot' end
+  local n, T = 0, M.TOWN_M
+  for _, poly in ipairs(gridNear(W.bGrid, rect(c.rect.cx, c.rect.cy, 1, 0, T, T), 0)) do
+    local p = poly[1]
+    if p and len(p[1] - c.rect.cx, p[2] - c.rect.cy) <= T then n = n + 1 end
+  end
+  return n >= M.TOWN_BUILDINGS and 'asphalt' or 'gravel'
+end
+M._surfaceOf = function(world, c) return surfaceOf(prepare(world), c) end
+
+-- shortest ways over a small graph (nodes P, edges E { u, v, key }): dist and prev from s, ignoring node `skip`
+local function graphDist(P, E, s, skip)
+  local adj = {}
+  for _, e in ipairs(E) do
+    if e.u ~= skip and e.v ~= skip then
+      local l = len(P[e.u][1] - P[e.v][1], P[e.u][2] - P[e.v][2])
+      adj[e.u] = adj[e.u] or {}
+      adj[e.v] = adj[e.v] or {}
+      table.insert(adj[e.u], { e.v, l, e })
+      table.insert(adj[e.v], { e.u, l, e })
+    end
+  end
+  local dist, prev, done = { [s] = 0 }, {}, {}
+  while true do
+    local u, du
+    for n, d in pairs(dist) do
+      if not done[n] and (not du or d < du) then u, du = n, d end
+    end
+    if not u then break end
+    done[u] = true
+    for _, q in ipairs(adj[u] or {}) do
+      local nd = du + q[2]
+      if not dist[q[1]] or nd < dist[q[1]] - 1e-9 then dist[q[1]], prev[q[1]] = nd, { u, q[3] } end
+    end
+  end
+  return dist, prev
+end
+local function graphPath(prev, s, t)
+  local nodes, edges = { t }, {}
+  local n = t
+  while n ~= s do
+    local p = prev[n]
+    if not p then return nil end
+    table.insert(nodes, 1, p[1])
+    edges[#edges + 1] = p[2]
+    n = p[1]
+  end
+  return nodes, edges
+end
+
+-- A service park on its grid: the crews' pitches filled nearest the way in, up to the field (cars), yours the one
+-- on the shortest way from in to out; your stop in the lane in front of your tent, the way on past it and round to
+-- the way out by the lanes. Its lanes and cross streets kept where they serve a tent or the way through.
+local function gridLayout(W, c, cars)
+  local plan = c.grid
+  local F, bs, as_ = plan.F, plan.bs, plan.as
+  local LW, PW, PD = M.GRID_LANE_W, M.PITCH_W, M.PITCH_D
+  local items, stops, blocks, ways, pitchesOut = {}, {}, {}, {}, {}
+  local function put(kind, x, y, dx, dy, extra)
+    local it = { kind = kind, x = x, y = y, dx = dx, dy = dy }
+    for k, v in pairs(extra or {}) do it[k] = v end
+    items[#items + 1] = it
+    return it
+  end
+  local fail = { items = items, stops = stops, slots = 0, blocks = blocks, grid = true }
+  if not plan.comp then return fail end
+  -- the graph: nodes P (x, y and a, b in the frame), edges E (each its piece's key)
+  local P, E = {}, {}
+  local segOf = {}
+  for k = 1, #bs do
+    for _, sg in ipairs(plan.segs[k]) do
+      if plan.find(sg.u) == plan.comp then
+        for _, q in ipairs({ { sg.u, sg.a0 }, { sg.v, sg.a1 } }) do
+          local x, y = at(F, q[2], bs[k])
+          P[q[1]] = { x, y, a = q[2], b = bs[k], k = k }
+        end
+        E[#E + 1] = { u = sg.u, v = sg.v, key = sg.key }
+        segOf[sg.key] = sg
+      end
+    end
+  end
+  for k = 1, #bs - 1 do
+    for j = 1, #as_ do
+      local n = gid(k, j)
+      if P[n] and plan.cp[n] and P[gid(k + 1, j)] then E[#E + 1] = { u = n, v = gid(k + 1, j), key = 'C' .. n } end
+    end
+  end
+  local function split(e, name, x, y)
+    local a, b = local_(F, x, y)
+    P[name] = { x, y, a = a, b = b }
+    for i, q in ipairs(E) do
+      if q == e then table.remove(E, i) break end
+    end
+    E[#E + 1] = { u = e.u, v = name, key = e.key }
+    E[#E + 1] = { u = name, v = e.v, key = e.key }
+  end
+  local pitches = {}
+  for _, p in ipairs(plan.pitches) do if p.comp == plan.comp then pitches[#pitches + 1] = p end end
+  -- the ways in: from the lot's entrance (a whole lot) or the frame's road side at its first / last cross street
+  local ents = {}
+  if c.whole then
+    ents[1] = c.entIn
+    ents[2] = not c.combined and c.entOut or nil
+  else
+    -- (each at the cross street nearest its end that meets the first lane: straight in from the road side)
+    local function endAt(j0, j1, step, skip)
+      for j = j0, j1, step do
+        if j ~= skip and P[gid(1, j)] then
+          local x, y = at(F, as_[j], -F.hw)
+          local d, rx, ry = nearestRoad(W, x, y, M.LOT_ACCESS_M + 20, false)
+          if rx and d <= M.LOT_ACCESS_M then return { x = x, y = y, rx = rx, ry = ry }, j end
+        end
+      end
+    end
+    local e1, j1 = endAt(1, #as_, 1)
+    if not e1 then return fail end
+    ents[1], ents[2] = e1, endAt(#as_, j1 + 1, -1)       -- (one way in and out where only one cross street serves)
+    if c.flip then ents[1], ents[2] = ents[2], ents[1] end
+  end
+  local function blocked(ar)
+    for _, poly in ipairs(gridNear(W.bGrid, ar, 0)) do if polyHits(ar, poly, 0.3) then return true end end
+    for _, t in ipairs(gridNear(W.tGrid, ar, 2)) do if inside(ar, t[1], t[2], 0.3) then return true end end
+    for _, e in ipairs(gridNear(W.wGrid, ar, 0)) do if segHits(ar, e[1], e[2], e[3], e[4], 0) then return true end end
+    return false
+  end
+  local gone = {}
+  local function attach(e, name)
+    local best
+    local function try(fx, fy, edge, node)
+      local L = len(fx - e.x, fy - e.y)
+      local cost = L
+      if L > 0.5 then
+        local dx, dy = (fx - e.x) / L, (fy - e.y) / L
+        local ar = rect((e.x + fx) / 2, (e.y + fy) / 2, dx, dy, L / 2, M.ACCESS_HALF)
+        if blocked(ar) then return end
+        local cu = abs(dx * F.ux + dy * F.uy)
+        if max(cu, sqrt(max(0, 1 - cu * cu))) < 0.97 then cost = cost + M.ACCESS_ALIGN_COST end
+        for _, p in ipairs(pitches) do
+          if segHits(p.rect, e.x, e.y, fx, fy, -M.ACCESS_HALF + 0.2) then cost = cost + M.ACCESS_PITCH_COST end
+        end
+      end
+      if not best or cost < best.cost then best = { cost = cost, x = fx, y = fy, edge = edge, node = node } end
+    end
+    for n, p in pairs(P) do try(p[1], p[2], nil, n) end
+    for _, q in ipairs(E) do
+      local d, px, py = segDist(e.x, e.y, P[q.u][1], P[q.u][2], P[q.v][1], P[q.v][2])
+      if len(px - P[q.u][1], py - P[q.u][2]) > 1 and len(px - P[q.v][1], py - P[q.v][2]) > 1 then try(px, py, q) end
+    end
+    if not best then return nil end
+    local node = best.node
+    if best.edge then split(best.edge, name, best.x, best.y) node = name end
+    for _, p in ipairs(pitches) do
+      if segHits(p.rect, e.x, e.y, best.x, best.y, -M.ACCESS_HALF + 0.2) then gone[p] = true end
+    end
+    ways[#ways + 1] = { e.rx, e.ry, e.x, e.y, half = M.ACCESS_HALF, kind = 'access' }
+    ways[#ways + 1] = { e.x, e.y, best.x, best.y, half = M.ACCESS_HALF, kind = 'access' }
+    return node
+  end
+  local nIn = attach(ents[1], 'in')
+  if not nIn then return fail end
+  local nOut = nIn
+  if ents[2] then
+    nOut = attach(ents[2], 'out')
+    if not nOut then return fail end
+  end
+  -- the boards: either side of each way in, a few metres in from the lot's edge
+  local function boards(kind, e, n)
+    local dx, dy = P[n][1] - e.x, P[n][2] - e.y
+    local L = len(dx, dy)
+    if L < 1e-6 then dx, dy, L = F.cx - e.x, F.cy - e.y, 1 end
+    dx, dy = dx / max(1e-6, len(dx, dy)), dy / max(1e-6, len(dx, dy))
+    local t = L >= 10 and 4 or L / 2
+    local bx, by = e.x + dx * t, e.y + dy * t
+    local o = M.ACCESS_HALF + 0.7
+    put(kind, bx - dy * o, by + dx * o, dx, dy)
+    put(kind, bx + dy * o, by - dx * o, dx, dy)
+    for _, p in ipairs(pitches) do
+      if inside(p.rect, bx - dy * o, by + dx * o, -0.5) or inside(p.rect, bx + dy * o, by - dx * o, -0.5) then
+        gone[p] = true
+      end
+    end
+    return { bx, by }
+  end
+  if ents[2] then
+    stops.inAt = boards('tcIn', ents[1], nIn)
+    stops.outAt = boards('tcOut', ents[2], nOut)
+  else
+    stops.inAt = boards('tcInOut', ents[1], nIn)
+    stops.outAt = stops.inAt
+  end
+  -- the pitches filled nearest the way in, along the lanes
+  local dIn, prevIn = graphDist(P, E, nIn)
+  local dOut = graphDist(P, E, nOut)
+  local function onLane(p, dist)
+    local best = math.huge
+    for _, e in ipairs(E) do
+      if e.key == p.seg then
+        for _, n in ipairs({ e.u, e.v }) do
+          if dist[n] then best = min(best, dist[n] + abs(P[n].a - p.a)) end
+        end
+      end
+    end
+    return best
+  end
+  local free = {}
+  for _, p in ipairs(pitches) do
+    if not gone[p] then
+      p.dIn, p.dOut = onLane(p, dIn), onLane(p, dOut)
+      if p.dIn < math.huge and p.dOut < math.huge then free[#free + 1] = p end
+    end
+  end
+  table.sort(free, function(a, b)
+    if abs(a.dIn - b.dIn) > 1e-6 then return a.dIn < b.dIn end
+    if a.k ~= b.k then return a.k < b.k end
+    return a.a < b.a or (a.a == b.a and a.s < b.s)
+  end)
+  local filled = {}
+  for i = 1, min(#free, cars) do filled[i] = free[i] end
+  if #filled == 0 then return fail end
+  local own
+  for _, p in ipairs(filled) do
+    if not own or p.dIn + p.dOut < own.dIn + own.dOut - 1e-6 then own = p end
+  end
+  -- your stop: in the lane in front of your tent
+  local sx, sy = at(F, own.a, bs[own.k])
+  local se
+  for _, e in ipairs(E) do
+    if e.key == own.seg then
+      local a0, a1 = min(P[e.u].a, P[e.v].a), max(P[e.u].a, P[e.v].a)
+      if own.a > a0 + 0.5 and own.a < a1 - 0.5 then se = e break end
+    end
+  end
+  if not se then return fail end
+  split(se, 'stop', sx, sy)
+  -- the way through: in, along the lanes to your stop, on past it and round to the way out
+  dIn, prevIn = graphDist(P, E, nIn)
+  local p1, e1 = graphPath(prevIn, nIn, 'stop')
+  if not p1 then return fail end
+  local from = P[p1[#p1 - 1] or nIn]
+  local fx, fy = sx - from[1], sy - from[2]
+  local ahead
+  for _, e in ipairs(E) do
+    local o = e.u == 'stop' and e.v or e.v == 'stop' and e.u or nil
+    if o and (P[o][1] - sx) * fx + (P[o][2] - sy) * fy > 0 then ahead = o end
+  end
+  local p2, e2
+  if ahead then
+    local dA, prevA = graphDist(P, E, ahead, 'stop')
+    local dS = graphDist(P, E, 'stop')
+    if dA[nOut] and dA[nOut] + len(P[ahead][1] - sx, P[ahead][2] - sy) <= (dS[nOut] or math.huge) + M.LOOP_MAX_M then
+      local q, qe = graphPath(prevA, ahead, nOut)
+      if q then
+        p2 = { 'stop' }
+        for _, n in ipairs(q) do p2[#p2 + 1] = n end
+        e2 = qe
+        for _, e in ipairs(E) do
+          if (e.u == 'stop' and e.v == ahead) or (e.v == 'stop' and e.u == ahead) then e2[#e2 + 1] = e end
+        end
+      end
+    end
+  end
+  if not p2 then
+    local _, prevS = graphDist(P, E, 'stop')
+    p2, e2 = graphPath(prevS, 'stop', nOut)
+    if not p2 then return fail end
+  end
+  -- the lanes kept: those with a tent, the way through, the ways from the way in to each tent's lane, and the cross
+  -- streets between two kept lanes
+  local keep = {}
+  for _, e in ipairs(e1) do keep[e.key] = true end
+  for _, e in ipairs(e2) do keep[e.key] = true end
+  local dAll, prevAll = graphDist(P, E, nIn)
+  for _, p in ipairs(filled) do
+    keep[p.seg] = true
+    local tgt, td
+    for _, e in ipairs(E) do
+      if e.key == p.seg then
+        for _, n in ipairs({ e.u, e.v }) do
+          if dAll[n] and (not td or dAll[n] < td) then tgt, td = n, dAll[n] end
+        end
+      end
+    end
+    if tgt then
+      local _, es = graphPath(prevAll, nIn, tgt)
+      for _, e in ipairs(es or {}) do keep[e.key] = true end
+    end
+  end
+  local touched = {}
+  for key, sg in pairs(segOf) do
+    if keep[key] then touched[sg.u], touched[sg.v] = true, true end
+  end
+  for k = 1, #bs - 1 do
+    for j = 1, #as_ do
+      local n = gid(k, j)
+      if plan.cp[n] and touched[n] and touched[gid(k + 1, j)] and P[n] and P[gid(k + 1, j)] then keep['C' .. n] = true end
+    end
+  end
+  -- (each kept piece from end to end, run on over the junctions; in one order every time)
+  local keys = {}
+  for key in pairs(segOf) do keys[#keys + 1] = key end
+  table.sort(keys)
+  for _, key in ipairs(keys) do
+    local sg = segOf[key]
+    if keep[key] then
+      local b = P[sg.u].b
+      local ax, ay = at(F, sg.a0 - (sg.uNode and LW / 2 or 0.5), b)
+      local bx, by = at(F, sg.a1 + (sg.vNode and LW / 2 or 0.5), b)
+      ways[#ways + 1] = { ax, ay, bx, by, half = LW / 2, kind = 'lane' }
+    end
+  end
+  for k = 1, #bs - 1 do
+    for j = 1, #as_ do
+      local n = gid(k, j)
+      if keep['C' .. n] then
+        local ax, ay = at(F, as_[j], bs[k] - LW / 2)
+        local bx, by = at(F, as_[j], bs[k + 1] + LW / 2)
+        ways[#ways + 1] = { ax, ay, bx, by, half = LW / 2, kind = 'cross' }
+      end
+    end
+  end
+  -- the tents: at the back of their pitch, open to the lane
+  local vx, vy = -F.uy, F.ux
+  for _, p in ipairs(filled) do
+    local mine = p == own
+    local tb = bs[p.k] + p.s * (LW / 2 + p.d - M.GRID_TENT_BACK_M - M.TENT_D / 2)
+    local tx, ty = at(F, p.a, tb)
+    put('tent', tx, ty, -p.s * vx, -p.s * vy, { own = mine })
+    local r = p.rect
+    pitchesOut[#pitchesOut + 1] = { cx = r.cx, cy = r.cy, ux = r.ux, uy = r.uy, hl = r.hl, hw = r.hw, own = mine }
+    blocks[#blocks + 1] = rect(r.cx, r.cy, r.ux, r.uy, r.hl - 0.3, r.hw - 0.3)
+  end
+  -- your stop's box, along the lane the way you drive
+  local fl = max(1e-6, len(fx, fy))
+  stops.bay = rect(sx, sy, fx / fl, fy / fl, M.BAY_D / 2, M.BAY_W / 2)
+  put('bay', sx, sy, fx / fl, fy / fl, { inLane = true })
+  -- (the warnings: placed on the ways in and out once they are known)
+  put('tcWarnIn', ents[1].rx, ents[1].ry, 1, 0)
+  if ents[2] then put('tcWarnOut', stops.outAt[1], stops.outAt[2], 1, 0) end
+  local function pts(list, first, last)
+    local out = { first }
+    for _, n in ipairs(list) do out[#out + 1] = { P[n][1], P[n][2] } end
+    if last then out[#out + 1] = last end
+    return out
+  end
+  local mid = { pts(p1, stops.inAt), pts(p2, nil, stops.outAt) }
+  local eIn, eOut = ents[1], ents[2] or ents[1]
+  return { items = items, stops = stops, slots = #filled, blocks = blocks, ways = ways, pitches = pitchesOut,
+    surface = surfaceOf(W, c), combined = ents[2] == nil, purpose = 'service', grid = true, mid = mid,
+    lane = { { eIn.rx, eIn.ry }, stops.inAt, { sx, sy }, stops.outAt, { eOut.rx, eOut.ry } },
+    ends = { { eIn.rx, eIn.ry }, { eOut.rx, eOut.ry } } }
+end
+M._gridLayout = function(world, c, cars) return gridLayout(prepare(world), c, cars) end
+
 -- the stalls in rows (the same way, one line, each within ROW_GAP_M of the next), then each row in crews' places
 -- of STALLS_PER_CREW: { { x, y, fx, fy (the car's nose), w (along the row) } }
 local function slotsOf(stalls, per)
@@ -1329,9 +2210,10 @@ local function wholeLot(W, lot, purpose, cands)
   local c = { kind = 'lot', rect = lot.R, poly = lot.poly, whole = true, trees = 0, slope = 0 }
   c.dist = siteDist(W, lot.poly)
   if c.dist > M.RADIUS_M then c.why = 'too far from the point' add(cands, c) return end
-  -- the crews' places that are clear (no building, no tree, not across a road the game keeps)
+  -- the cars' places that are clear (no building, no tree, not across a road the game keeps); a service park's
+  -- crews are on its grid (below)
   local slots = {}
-  for _, s in ipairs(slotsOf(lot.stalls, purpose == 'parc' and 1 or M.STALLS_PER_CREW)) do
+  for _, s in ipairs(purpose == 'parc' and slotsOf(lot.stalls, 1) or {}) do
     local r = slotRect(s)
     local bad = false
     for _, poly in ipairs(gridNear(W.bGrid, r, 0)) do
@@ -1345,8 +2227,8 @@ local function wholeLot(W, lot, purpose, cands)
     if not bad then slots[#slots + 1] = s end
   end
   c.crews, c.capacity = #slots, #slots
-  if #slots < (purpose == 'parc' and M.MIN_CARS or M.MIN_CREWS) then
-    c.why = string.format('too small (%d %s)', #slots, purpose == 'parc' and 'cars' or 'crews') add(cands, c) return
+  if purpose == 'parc' and #slots < M.MIN_CARS then
+    c.why = string.format('too small (%d cars)', #slots) add(cands, c) return
   end
   -- the ground over the whole lot
   local why, slope = groundOf(W, lot.R, M.MAX_LOT_SLOPE, M.MAX_LOT_BUMP_M)
@@ -1361,6 +2243,13 @@ local function wholeLot(W, lot, purpose, cands)
   c.combined = c.entOut == nil
   c.entOut = c.entOut or c.entIn
   c.slots = slots
+  if purpose ~= 'parc' then
+    c.grid = gridPlan(W, lot.R, lot.poly, 'lot', ents, lot)
+    c.crews, c.capacity = c.grid.count, c.grid.count
+    if c.grid.count < M.MIN_CREWS then
+      c.why = string.format('too small (%d crews)', c.grid.count) add(cands, c) return
+    end
+  end
   c.hits = hitsOf(W, lot.poly)
   c.entrances = ents
   add(cands, c)
@@ -1484,7 +2373,12 @@ local function scoreOf(W, c)
   local cost = (W.purpose == 'parc' and M.KIND_COST_PARC or M.KIND_COST)[c.kind] or 100
   -- a parc exposé: room for the whole field matters, not more than it
   local short = 0
-  if W.purpose == 'parc' then
+  if W.purpose ~= 'parc' then
+    -- a service park: room for the whole field's crews (a street's tents along one verge)
+    local cap = c.capacity
+    if c.kind == 'street' then cap = streetLayout(c.rect, c.road.half or 3, 'service').slots end
+    short = max(0, W.cars - (cap or 0)) * M.SHORT_W
+  else
     local cap = c.capacity
     if c.kind == 'street' then
       cap = parcStreetLayout(c.rect, c.road.half or 3, math.huge, c.gaps, W).slots   -- (only the places clear of trees)
@@ -1495,8 +2389,7 @@ local function scoreOf(W, c)
     short = max(0, W.cars - cap) * M.SHORT_W
   end
   if c.whole then
-    local room = W.purpose == 'parc' and 0 or min(c.crews, M.CREW_CAP) * M.CREW_W
-    return cost + c.dist - room - c.entIn.rank * M.ROAD_W - c.hits * M.HINT_W
+    return cost + c.dist - c.entIn.rank * M.ROAD_W - c.hits * M.HINT_W
       + (c.slope or 0) * 100 * M.SLOPE_COST + short
   end
   local s = cost + len(c.rect.cx, c.rect.cy) + c.trees * M.TREE_COST + (c.slope or 0) * 100 * M.SLOPE_COST
@@ -1617,6 +2510,8 @@ local function routeOf(W, best, layout)
   local ways = gridNear(W.accessGrid, box, 0)
   for _, p in ipairs(ways) do stampSeg(p[1], p[2], p[3], p[4], 2.5, 2) end
   for _, p in ipairs(gridNear(W.roadGrid, box, 0)) do stampSeg(p[1], p[2], p[3], p[4], p.road.half or 3, 2); ways[#ways + 1] = p end
+  -- (and the park's own: a service grid's lanes, cross streets and ways in)
+  for _, p in ipairs(layout.ways or {}) do stampSeg(p[1], p[2], p[3], p[4], p.half or 3, 2); ways[#ways + 1] = p end
   -- walls, grown by CLEAR_M so the car's middle keeps clear of them
   local function wallRect(r)
     local grown = rect(r.cx, r.cy, r.ux, r.uy, r.hl + M.CLEAR_M, r.hw + M.CLEAR_M)
@@ -1765,7 +2660,10 @@ local function routeOf(W, best, layout)
   local legs = {}
   for q = 1, #stopsAt - 1 do
     local mid = q > 1 and q < #stopsAt - 1             -- (from the boards in to the boards out)
-    local leg = astar(stopsAt[q][1], stopsAt[q][2], stopsAt[q + 1][1], stopsAt[q + 1][2], mid and park or nil)
+    -- (a service grid's: along its lanes, as laid out)
+    local given = mid and layout.mid and layout.mid[q - 1]
+    local leg = given and { pts = given } or astar(stopsAt[q][1], stopsAt[q][2], stopsAt[q + 1][1], stopsAt[q + 1][2],
+      mid and park or nil)
     if not leg then return nil end
     legs[#legs + 1] = leg
   end
@@ -1784,38 +2682,45 @@ local function routeOf(W, best, layout)
   end
   local out, offroad, total, onLot, grass = {}, 0, 0, 0, 0
   for li, cells in ipairs(legs) do
-    local keep = { cells[1] }
-    local a = 1
-    while a < #cells do
-      local b = #cells
-      while b > a + 1 and not clear(cells[a], cells[b]) do b = b - 1 end
-      keep[#keep + 1] = cells[b]
-      a = b
-    end
-    for qi, k in ipairs(keep) do
-      if not (li > 1 and qi == 1) then
-        local x, y = cx(k % nx), cy(floor(k / nx))
-        -- (on a way, and not one of the stops: onto the way's middle line)
-        if g[k] == 2 and qi > 1 and qi < #keep then
-          local bd, ox, oy = M.SNAP_M, x, y
-          for _, w in ipairs(ways) do
-            local d, px, py = segDist(ox, oy, w[1], w[2], w[3], w[4])
-            if d < bd then bd, x, y = d, px, py end
-          end
-        end
-        out[#out + 1] = { x, y }
+    if cells.pts then
+      for qi, p in ipairs(cells.pts) do
+        if not (li > 1 and qi == 1) then out[#out + 1] = { p[1], p[2] } end
+        if qi > 1 then total = total + len(p[1] - cells.pts[qi - 1][1], p[2] - cells.pts[qi - 1][2]) end
       end
+    else
+      local keep = { cells[1] }
+      local a = 1
+      while a < #cells do
+        local b = #cells
+        while b > a + 1 and not clear(cells[a], cells[b]) do b = b - 1 end
+        keep[#keep + 1] = cells[b]
+        a = b
+      end
+      for qi, k in ipairs(keep) do
+        if not (li > 1 and qi == 1) then
+          local x, y = cx(k % nx), cy(floor(k / nx))
+          -- (on a way, and not one of the stops: onto the way's middle line)
+          if g[k] == 2 and qi > 1 and qi < #keep then
+            local bd, ox, oy = M.SNAP_M, x, y
+            for _, w in ipairs(ways) do
+              local d, px, py = segDist(ox, oy, w[1], w[2], w[3], w[4])
+              if d < bd then bd, x, y = d, px, py end
+            end
+          end
+          out[#out + 1] = { x, y }
+        end
+      end
+      local legOff = 0
+      for q = 2, #cells do
+        local a1, b1 = cells[q - 1], cells[q]
+        local l = len((b1 % nx) - (a1 % nx), floor(b1 / nx) - floor(a1 / nx)) * C
+        total = total + l
+        if g[b1] == 0 then offroad, legOff = offroad + l, legOff + l elseif g[b1] == 1 then onLot = onLot + l end
+      end
+      -- (from the road in and out to it: a lot's edge short of the road where the map has no driveway is allowed)
+      local endLeg = li == 1 or li == #legs
+      grass = grass + (endLeg and max(0, legOff - M.ACCESS_GRASS_M) or legOff)
     end
-    local legOff = 0
-    for q = 2, #cells do
-      local a1, b1 = cells[q - 1], cells[q]
-      local l = len((b1 % nx) - (a1 % nx), floor(b1 / nx) - floor(a1 / nx)) * C
-      total = total + l
-      if g[b1] == 0 then offroad, legOff = offroad + l, legOff + l elseif g[b1] == 1 then onLot = onLot + l end
-    end
-    -- (from the road in and out to it: a lot's edge short of the road where the map has no driveway is allowed)
-    local endLeg = li == 1 or li == #legs
-    grass = grass + (endLeg and max(0, legOff - M.ACCESS_GRASS_M) or legOff)
   end
   out[1] = { ends[1][1], ends[1][2] }
   out[#out] = { ends[2][1], ends[2][2] }
@@ -2191,6 +3096,8 @@ function M.generate(world, opts)
     if c.kind == 'street' then
       return purpose == 'parc' and parcStreetLayout(c.rect, c.road.half or 3, W.cars, c.gaps, W)
         or streetLayout(c.rect, c.road.half or 3, purpose)
+    elseif c.grid then
+      return gridLayout(W, c, W.cars)
     elseif c.whole then
       return lotLayout(c, purpose, W.cars, W)
     end
@@ -2340,7 +3247,7 @@ function M.generate(world, opts)
       if c.whole then c.allSlots = c.slots0 end
       local l = layoutOf(c)
       if l.stops.bay then
-        if c.whole then
+        if c.whole and not c.grid then
           laneKept(c, l)
           l = layoutOf(c)
         end
@@ -2350,12 +3257,12 @@ function M.generate(world, opts)
           l.lane, l.route = rt.pts, { len = rt.len, offroad = rt.offroad, onLot = rt.onLot }
           -- (over the grass: more than MAX_OFFROAD_M, but the organisers' own area is theirs to reach)
           local grass = (rt.grass > M.MAX_OFFROAD_M and c.kind ~= 'area') and rt.grass or 0
-          local short = 0
-          if purpose == 'parc' then
-            local placed = 0
-            for _, it in ipairs(l.items) do if it.kind == 'car' then placed = placed + 1 end end
-            short = max(0, W.cars - placed)
+          -- (the field's cars on show, or its crews' tents)
+          local placed = 0
+          for _, it in ipairs(l.items) do
+            if it.kind == (purpose == 'parc' and 'car' or 'tent') then placed = placed + 1 end
           end
+          local short = max(0, W.cars - placed)
           local res = { fn = r.fn, layout = l, roads = r.roads, misses = r.misses, grass = grass, short = short,
             single = r.single, d = r.d, turned = c.turned, slots = c.allSlots }
           if better(res, bestR, true) then bestR = res end
@@ -2379,7 +3286,11 @@ function M.generate(world, opts)
         if not results[c] then order[#order + 1] = c end
         if better(res, results[c], true) then results[c] = res end
         c.why, c.score = nil, c.score or c.score0
-        if res.short == 0 and res.grass == 0 and res.misses == 0 then results[c] = res return c end
+        -- (the organiser's own area: theirs, however many it holds)
+        if (res.short == 0 or c.kind == 'area') and res.grass == 0 and res.misses == 0 then
+          results[c] = res
+          return c
+        end
       elseif not results[c] then
         c.why, c.score0, c.score = why, c.score, nil
       end

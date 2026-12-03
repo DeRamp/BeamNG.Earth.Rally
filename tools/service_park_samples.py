@@ -947,6 +947,15 @@ def svg(world, best, cands, cx, cy, half, px, zoom, hints=()):
                       stroke_width=2))
         lay = best.get('layout') or {}
         if zoom:
+            # a service park's own lanes and pitches: gravel, paving, or marked out on the lot's
+            surf = lay.get('surface')
+            way_col = {'gravel': '#a08f6c', 'asphalt': '#5a5e64', 'lot': '#62666d'}.get(surf, '#62666d')
+            pitch_col = {'gravel': '#7d7158', 'asphalt': '#46494e', 'lot': '#53575d'}.get(surf, '#53575d')
+            for p in lay.get('pitches') or []:
+                o.append(poly(corners(p), fill=pitch_col, stroke='#2b3127', stroke_width=.6))
+            for w in lay.get('ways') or []:
+                o.append(line([(w[1], w[2]), (w[3], w[4])], stroke=way_col,
+                              stroke_width=f'{max(1.0, 2 * w.get("half", 3) * s):.1f}', stroke_linecap='butt'))
             if lay.get('lane'):
                 o.append(line(lay['lane'], stroke='#f26b1d', stroke_width=max(1.5, .8 * s), stroke_dasharray='6 4'))
             for it in lay.get('items') or []:
@@ -960,6 +969,8 @@ def svg(world, best, cands, cx, cy, half, px, zoom, hints=()):
                            (it['x'] - hx - fx, it['y'] - hy - fy), (it['x'] + hx - fx, it['y'] + hy - fy)]
                     o.append(poly(pts, fill='#1f3b73' if it.get('own') else '#5b5f66',
                                   stroke='#9fb4dd' if it.get('own') else '#9aa0a8', stroke_width=1))
+                    # (its open side)
+                    o.append(line([pts[0], pts[1]], stroke='#f4f6fa', stroke_width=f'{max(1.2, .5 * s):.1f}'))
                 elif k == 'car':
                     dx, dy = it['dx'], it['dy']           # the car's nose (dx, dy): 4.4 x 1.9 m
                     hx, hy = -dy * .95, dx * .95
@@ -1036,8 +1047,11 @@ figcaption { color: var(--dim); font-size: 12px; margin-top: 4px; }
            f'content="width=device-width, initial-scale=1"><title>{html.escape(title)}</title><style>{css}</style>'
            f'</head><body><header><h1>{html.escape(title)}</h1>{note}'
            '<div class="key"><span><i style="background:#f26b1d"></i>the park</span>'
-           '<span><i style="background:#1f3b73"></i>your tent</span><span><i style="background:#5b5f66"></i>'
-           'other crews</span><span><i style="background:#e5533d"></i>time control boards</span>'
+           '<span><i style="background:#1f3b73;border-top:3px solid #f4f6fa"></i>your tent (white: its open side)'
+           '</span><span><i style="background:#5b5f66"></i>other crews</span>'
+           '<span><i style="background:#a08f6c"></i>gravel lanes laid</span>'
+           '<span><i style="background:#5a5e64"></i>paved lanes laid</span>'
+           '<span><i style="background:#62666d"></i>lanes marked on a lot</span><span><i style="background:#e5533d"></i>time control boards</span>'
            '<span><i style="background:#c9ccd2"></i>cars on show (parc exposé)</span>'
            '<span><i style="border:2px solid #5fd3e6;transform:rotate(45deg);width:9px;height:9px"></i>the rally\'s '
            'other places there</span>'
@@ -1059,7 +1073,20 @@ figcaption { color: var(--dim); font-size: 12px; margin-top: 4px; }
         out.append(f'<section class="card" id="p{i}"><h2>{html.escape(pl["name"])} · {PURPOSE[r["purpose"]]}</h2>'
                    f'<div class="uses">{html.escape("; ".join(r["uses"]))} · {pl["lat"]:.5f}, {pl["lon"]:.5f}</div>')
         lay = (b or {}).get('layout') or {}
-        if b and r['purpose'] == 'parc':
+        if b and r['purpose'] == 'service' and lay.get('pitches') is not None:
+            n = sum(1 for it in lay.get('items') or [] if it['kind'] == 'tent')
+            want = r.get('cars')
+            room = (f'all {n} crews of the field' if want and n >= want else
+                    f'<span class="none">{n} of the field\'s {want} crews</span>, the most any spot here holds' if want
+                    else f'{n} crews')
+            where = 'a whole parking lot' if b.get('whole') else KIND_NAME[b['kind']]
+            lanes = {'gravel': ', on gravel lanes laid for it', 'asphalt': ', on paved lanes laid for it'}.get(
+                lay.get('surface'), '')
+            ctl = ('one combined time control at its way in' if lay.get('combined')
+                   else 'in and out by separate ways')
+            out.append(f'<div class="verdict">On <b>{where}</b>, {away(b)} from the point: {room}{lanes}, {ctl}'
+                       f'{route_note(lay)}{", %.0f %% slope" % (b["slope"] * 100) if b.get("slope") else ""}.</div>')
+        elif b and r['purpose'] == 'parc':
             n = sum(1 for it in lay.get('items') or [] if it['kind'] == 'car')
             want = r.get('cars')
             room = (f'all {n} cars of the field' if want and n >= want else
@@ -1129,7 +1156,7 @@ def main():
         ground = ground_fn(p['lat'], p['lon'], cache)
         for purpose, uses in purposes(lua, sp, p).items():
             hints = hints_of(p, purpose)
-            cars = field_of(p, uses) if purpose == 'parc' else None
+            cars = field_of(p, uses)
             from_, to = ways_of(p, uses)
             best, cands, dt = run(lua, sp, world, ground, purpose, hints, GEOCODED_W if p.get('geocoded') else 1.0, cars,
                                   from_, to)
