@@ -207,8 +207,14 @@ do
   for _, it in ipairs(we.layout.items) do if it.kind == 'bay' then bay = it end end
   T.check(bay and bay.inLane and math.abs(bay.y) < 1.5, 'parc street: your stop in the lane (' .. tostring(bay and bay.y) .. ')')
   -- in and out both from the east on a lone road: the cars turn round, the gate out missed but the park kept
-  local both = sp.generate(streetW, { purpose = 'parc', cars = 50, from = { { 3000, 0 } }, to = { { 3000, 50 } } })
-  T.check(both and both.gatesMissed == 1, 'reach: one gate missed, not all dropped (' .. tostring(both and both.gatesMissed) .. ')')
+  -- (a service park: a yard beside the road meets both: in, out, and back past it on the road, not through it)
+  local both = sp.generate(streetW, { from = { { 3000, 0 } }, to = { { 3000, 50 } } })
+  T.check(both and both.kind == 'yard' and not both.gatesMissed, 'reach: in and out the same way: a yard beside the road (' ..
+    tostring(both and both.kind) .. ')')
+  -- (a parc exposé, the whole field on the street rather than half of it in a yard: the cars turning round, the
+  -- gate out missed but the park kept)
+  local both2 = sp.generate(streetW, { purpose = 'parc', cars = 50, from = { { 3000, 0 } }, to = { { 3000, 50 } } })
+  T.check(both2 and both2.gatesMissed == 1, 'reach: one gate missed, not all dropped (' .. tostring(both2 and both2.gatesMissed) .. ')')
 
   -- a narrow street: cars on the right only, leaving a lane
   local narrow = { roads = { road(-400, 0, 400, 0, 'residential', 3.0) }, ground = flat }
@@ -217,6 +223,14 @@ do
   for _, it in ipairs(nb and nb.layout.items or {}) do if it.kind == 'car' and it.y > 0 then left = left + 1 end end
   T.check(nb and nb.kind == 'street' and nb.layout.sides == 1 and left == 0, 'narrow street: one side only')
   T.check(sp.parcSides(2.0) == 0, 'too narrow: no line of cars')
+  -- a tree on the verge: no car stands on it
+  local treed = { roads = { road(-400, 0, 400, 0) }, ground = flat, trees = { { 0, -6.2 } } }
+  local tb = sp.generate(treed, { purpose = 'parc', cars = 50 })
+  local onTree = false
+  for _, it in ipairs(tb and tb.layout.items or {}) do
+    if it.kind == 'car' and not it.empty and math.abs(it.x) < 1.5 and math.abs(it.y + 6.2) < 2.5 then onTree = true end
+  end
+  T.check(tb and tb.kind == 'street' and not onTree, 'parc street: no car on a tree')
 
   -- a dead-end street off a trunk road (no parc on it): its far end leads nowhere, so no line of cars on it
   local de = { roads = { road(-200, 0, 100, 0), road(100, -400, 100, 400, 'trunk', 6) }, ground = flat }
@@ -297,6 +311,16 @@ do
   local best, cands = sp.generate({ roads = { road(1000, -400, 1000, 400) }, ground = flat })
   T.check(best == nil, 'far: nothing')
   T.check(type(cands) == 'table', 'far: the candidates list')
+end
+
+
+do
+  -- a lot with a dead-end road on its far side: in and out by the near road, one combined control
+  local w = { roads = { road(-400, -10, 400, -10), road(-20, 32, 20, 32) }, stalls = stalls(-30, -4, 24, 2), ground = flat }
+  local best = sp.generate(w, { noYards = true, noStreets = true })
+  T.check(best and best.whole and best.layout.combined and best.entIn.y < 0,
+    'lot: the dead end not used, one combined control (' .. tostring(best and best.layout.combined) .. ')')
+
 end
 
 T.done('test_servicepark')
