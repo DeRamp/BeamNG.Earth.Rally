@@ -323,4 +323,13 @@ do
 
 end
 
+do
+  -- a whole lot's ways through its crews: any road well inside its outline (not one along its edge, not a big road)
+  local c = { whole = true, poly = { { -32, -6 }, { 32, -6 }, { 32, 25 }, { -32, 25 } } }
+  T.check(sp.deepIn(c, { 0, 10 }), 'deep in: a road through the middle of the lot')
+  T.check(not sp.deepIn(c, { 0, -5 }), 'deep in: not a road along its edge')
+  T.check(not sp.deepIn(c, { 0, 10, big = true }), 'deep in: not a big road')
+  T.check(sp.deepIn(c, { 0, -5, lotWay = true }), 'deep in: an aisle anywhere in it')
+end
+
 T.done('test_servicepark')

@@ -1101,6 +1101,20 @@ local function segDist(x, y, ax, ay, bx, by)
   return len(px - x, py - y), px, py
 end
 
+-- the distance from (x, y) to the polygon's outline, inside or out
+local function edgeDist(poly, x, y)
+  local best = math.huge
+  local n = #poly
+  for i = 1, n do
+    local a, b = poly[i], poly[i % n + 1]
+    local dx, dy = b[1] - a[1], b[2] - a[2]
+    local l2 = dx * dx + dy * dy
+    local t = l2 > 0 and max(0, min(1, ((x - a[1]) * dx + (y - a[2]) * dy) / l2)) or 0
+    best = min(best, len(a[1] + dx * t - x, a[2] + dy * t - y))
+  end
+  return best
+end
+
 local function polyDist(poly, x, y)
   if inPoly(poly, x, y) then return 0 end
   local best = math.huge
@@ -1832,7 +1846,7 @@ M.EDGE_M = 3
 function M.deepIn(c, n)
   if n.lotWay then return true end
   if n.big then return false end
-  return inPoly(c.poly, n[1], n[2]) and polyDist(c.poly, n[1], n[2]) > M.EDGE_M
+  return inPoly(c.poly, n[1], n[2]) and edgeDist(c.poly, n[1], n[2]) > M.EDGE_M
 end
 
 -- inside the park: a whole lot by its outline (an L-shaped lot's rectangle takes in the road round it), else its
@@ -2274,33 +2288,53 @@ function M.generate(world, opts)
   -- a street's way through: straight down its lane (or, for tents, in to your place on the verge and out again)
   local function streetRoute(l)
     local st = l.stops
-    local pts = { l.ends[1], st.inAt, { st.bay.cx, st.bay.cy }, st.outAt, l.ends[2] }
+    local a, b = st.inAt, st.outAt
+    local dx, dy = b[1] - a[1], b[2] - a[2]
+    local L = max(1e-6, len(dx, dy))
+    dx, dy = dx / L, dy / L
+    -- (along the lane to 8 m short of your place, in, out, and on 8 m past it: clear of the places either side)
+    local t = (st.bay.cx - a[1]) * dx + (st.bay.cy - a[2]) * dy
+    local function lanePt(u) u = max(0, min(L, u)) return { a[1] + dx * u, a[2] + dy * u } end
+    local pts = { l.ends[1], a, lanePt(t - 8), { st.bay.cx, st.bay.cy }, lanePt(t + 8), b, l.ends[2] }
     local total = 0
     for q = 2, #pts do total = total + len(pts[q][1] - pts[q - 1][1], pts[q][2] - pts[q - 1][2]) end
     return { pts = pts, len = total, offroad = 0, onLot = 0, grass = 0 }
   end
-  -- One candidate tried: each way it can be laid out that the cars can reach by road (fewest gates missed, then the
-  -- shortest drive; a whole lot's single way in only where no two serve), until one has a way through. Its result
-  -- { fn (sets the way), layout, roads, misses, grass (over MAX_OFFROAD_M), short (cars of the field with no place) }
-  -- or nil.
+  -- (the better of two results: more of the field, then fewer gates missed, then less grass, then two ways in over
+  -- one, then (for one candidate's own ways) the shorter drive by road)
+  local function better(a, b, sameOne)
+    if not b then return true end
+    if a.short ~= b.short then return a.short < b.short end
+    if a.misses ~= b.misses then return a.misses < b.misses end
+    if a.grass ~= b.grass then return a.grass < b.grass end
+    if a.single ~= b.single then return not a.single end
+    return sameOne and a.d < b.d or false     -- (between two candidates, a tie keeps the better scored)
+  end
+  -- One candidate tried: each way it can be laid out that the cars can reach by road, in order (fewest gates missed,
+  -- then two ways in, then the shortest drive), each with a way through scored, the best kept; it stops at one with
+  -- nothing against it. Its result { fn (sets the way), layout, roads, misses, grass (over MAX_OFFROAD_M), short (cars
+  -- of the field with no place), single, d } or nil.
   local function evaluate(c, from, to, lenient)
     local vs = variants(c)
     if c.whole then c.slots0 = c.slots0 or c.allSlots or c.slots end
-    local function ranked(list)
-      local out = {}
+    local order = {}
+    local function ranked(list, single)
       for _, fn in ipairs(list) do
         fn()
         if c.whole then c.allSlots = c.slots0 end
         local d, w, m = reachOf(W, c, layoutOf(c), from, to, lenient)
-        if d then out[#out + 1] = { fn = fn, d = d, roads = w, misses = m } end
+        if d then order[#order + 1] = { fn = fn, d = d, roads = w, misses = m, single = single } end
       end
-      table.sort(out, function(a, b) return a.misses < b.misses or (a.misses == b.misses and a.d < b.d) end)
-      return out
     end
-    local order = ranked(vs)
-    for _, r in ipairs(ranked(vs.single or {})) do order[#order + 1] = r end
+    ranked(vs, false)
+    ranked(vs.single or {}, true)
     if #order == 0 then return nil, 'no road to its controls' end
-    local why = 'no way through'
+    table.sort(order, function(a, b)
+      if a.misses ~= b.misses then return a.misses < b.misses end
+      if a.single ~= b.single then return not a.single end
+      return a.d < b.d
+    end)
+    local bestR
     for _, r in ipairs(order) do
       r.fn()
       if c.whole then c.allSlots = c.slots0 end
@@ -2322,24 +2356,30 @@ function M.generate(world, opts)
             for _, it in ipairs(l.items) do if it.kind == 'car' then placed = placed + 1 end end
             short = max(0, W.cars - placed)
           end
-          return { fn = r.fn, layout = l, roads = r.roads, misses = r.misses, grass = grass, short = short,
-            turned = c.turned, slots = c.allSlots }
+          local res = { fn = r.fn, layout = l, roads = r.roads, misses = r.misses, grass = grass, short = short,
+            single = r.single, d = r.d, turned = c.turned, slots = c.allSlots }
+          if better(res, bestR, true) then bestR = res end
+          -- (nothing against it: as good as any later one can be)
+          if short == 0 and grass == 0 and r.misses == order[1].misses and r.single == order[1].single then
+            break
+          end
         end
       end
     end
-    return nil, why
+    if not bestR then return nil, 'no way through' end
+    return bestR
   end
-  -- Every gate met, on the paving, room for the whole field: the first such in score order. Else, of all, the one
-  -- that holds the most of the field, then misses fewest gates (the cars turning round), then has least grass.
+  -- Every gate met, on the paving, room for the whole field: the first such in score order. Else, of all, the best by
+  -- the rule above.
   local results, order = {}, {}
   local function pass(from_, to_, lenient)
     for _, c in ipairs(trials) do
       local res, why = evaluate(c, from_, to_, lenient)
       if res then
         if not results[c] then order[#order + 1] = c end
-        results[c] = res
+        if better(res, results[c], true) then results[c] = res end
         c.why, c.score = nil, c.score or c.score0
-        if res.short == 0 and res.grass == 0 and res.misses == 0 then return c end
+        if res.short == 0 and res.grass == 0 and res.misses == 0 then results[c] = res return c end
       elseif not results[c] then
         c.why, c.score0, c.score = why, c.score, nil
       end
@@ -2349,11 +2389,7 @@ function M.generate(world, opts)
   if not best and (#from > 0 or #to > 0) then best = pass(from, to, true) end
   if not best then
     for _, c in ipairs(order) do
-      local r, b = results[c], best and results[best]
-      if not b or r.short < b.short or (r.short == b.short and (r.misses < b.misses
-          or (r.misses == b.misses and r.grass < b.grass))) then
-        best = c
-      end
+      if better(results[c], best and results[best]) then best = c end
     end
   end
   if best then
