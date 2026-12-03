@@ -289,6 +289,22 @@ do
   if b2 then
     T.check(count(b2.layout, 'tent', function(it) return it.own end) == 1, 'street: one tent is yours')
     T.check(b2.layout.stops.bay ~= nil, 'street: your bay')
+    -- the way in to your place on the verge and out again: never through another crew's tent
+    local through = false
+    local lane = b2.layout.lane
+    for _, it in ipairs(b2.layout.items) do
+      if it.kind == 'tent' and not it.own then
+        local r = sp.rect(it.x, it.y, it.dx, it.dy, sp.TENT_D / 2, sp.TENT_W / 2)
+        for q = 2, #lane do
+          for t = 0, 20 do
+            local x = lane[q - 1][1] + (lane[q][1] - lane[q - 1][1]) * t / 20
+            local y = lane[q - 1][2] + (lane[q][2] - lane[q - 1][2]) * t / 20
+            if sp.inside(r, x, y) then through = true end
+          end
+        end
+      end
+    end
+    T.check(lane and #lane >= 5 and not through, 'street: the way to your place clear of the other tents')
   end
 
   -- a big road only: no street park on it, and no yard beside it
