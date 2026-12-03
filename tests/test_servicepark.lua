@@ -198,6 +198,25 @@ do
   T.check(we and xOf(we.layout, 'tcIn') < xOf(we.layout, 'tcOut'), 'reach: in from the west')
   local ew = sp.generate(streetW, { purpose = 'parc', cars = 50, from = { { 3000, 0 } }, to = { { -3000, 50 } } })
   T.check(ew and xOf(ew.layout, 'tcIn') > xOf(ew.layout, 'tcOut'), 'reach: in from the east')
+  -- the yellow warning on the way the cars come in, before Service in
+  T.check(we and xOf(we.layout, 'tcWarnIn') < xOf(we.layout, 'tcIn') - 15, 'warning: before the way in, from the west')
+  T.check(ew and xOf(ew.layout, 'tcWarnIn') > xOf(ew.layout, 'tcIn') + 15, 'warning: before the way in, from the east')
+  -- a way to drive down the street between the lines of cars, and your stop in it
+  T.check(we and we.layout.route and we.layout.route.len > 0, 'parc street: a way down it between the cars')
+  local bay
+  for _, it in ipairs(we.layout.items) do if it.kind == 'bay' then bay = it end end
+  T.check(bay and bay.inLane and math.abs(bay.y) < 1.5, 'parc street: your stop in the lane (' .. tostring(bay and bay.y) .. ')')
+  -- in and out both from the east on a lone road: the cars turn round, the gate out missed but the park kept
+  local both = sp.generate(streetW, { purpose = 'parc', cars = 50, from = { { 3000, 0 } }, to = { { 3000, 50 } } })
+  T.check(both and both.gatesMissed == 1, 'reach: one gate missed, not all dropped (' .. tostring(both and both.gatesMissed) .. ')')
+
+  -- a narrow street: cars on the right only, leaving a lane
+  local narrow = { roads = { road(-400, 0, 400, 0, 'residential', 3.0) }, ground = flat }
+  local nb = sp.generate(narrow, { purpose = 'parc', cars = 30 })
+  local left = 0
+  for _, it in ipairs(nb and nb.layout.items or {}) do if it.kind == 'car' and it.y > 0 then left = left + 1 end end
+  T.check(nb and nb.kind == 'street' and nb.layout.sides == 1 and left == 0, 'narrow street: one side only')
+  T.check(sp.parcSides(2.0) == 0, 'too narrow: no line of cars')
 
   -- a dead-end street off a trunk road (no parc on it): its far end leads nowhere, so no line of cars on it
   local de = { roads = { road(-200, 0, 100, 0), road(100, -400, 100, 400, 'trunk', 6) }, ground = flat }
@@ -234,6 +253,14 @@ do
   local best = sp.generate(w)
   T.check(best and best.kind == 'yard', 'yard: chosen on open ground (' .. tostring(best and best.kind) .. ')')
   T.check(best and math.abs(best.rect.cy) >= 3.5 + sp.ROAD_GAP_M + best.rect.hw - 0.01, 'yard: off the road')
+  -- coming from the west or the east: Service in at that end
+  local function xOf(lay, kind)
+    for _, it in ipairs(lay.items) do if it.kind == kind then return it.x end end
+  end
+  local yw = sp.generate(w, { noStreets = true, from = { { -3000, 0 } }, to = { { 3000, 50 } } })
+  local ye = sp.generate(w, { noStreets = true, from = { { 3000, 0 } }, to = { { -3000, 50 } } })
+  T.check(yw and yw.kind == 'yard' and xOf(yw.layout, 'tcIn') < xOf(yw.layout, 'tcOut'), 'yard: in from the west')
+  T.check(ye and ye.kind == 'yard' and xOf(ye.layout, 'tcIn') > xOf(ye.layout, 'tcOut'), 'yard: turned, in from the east')
 
   -- woods both sides, the verge clear: a street park
   w.trees = {}

@@ -842,8 +842,9 @@ def compass(p):
 def ways_note(r, b):
     """Which way the cars come in and go out, by road."""
     if b.get('gatesMissed'):
-        return ('<span class="none">No way by road in from the stage before and on to the next without driving '
-                'through it:</span> the controls only lead out of the map.')
+        n = int(b['gatesMissed'])
+        return (f'<span class="none">{"One way" if n == 1 else f"{n} ways"} by road to or from the stages either side '
+                'only by driving through it</span> (the cars turn round); the rest drawn.')
     fr, to = r.get('from') or [], r.get('to') or []
     parts = []
     if fr:
@@ -965,7 +966,10 @@ def svg(world, best, cands, cx, cy, half, px, zoom, hints=()):
                     fx, fy = dx * 2.2, dy * 2.2
                     pts = [(it['x'] + hx + fx, it['y'] + hy + fy), (it['x'] - hx + fx, it['y'] - hy + fy),
                            (it['x'] - hx - fx, it['y'] - hy - fy), (it['x'] + hx - fx, it['y'] + hy - fy)]
-                    o.append(poly(pts, fill='#2f6fd6' if it.get('own') else '#c9ccd2', stroke='none'))
+                    if it.get('empty'):            # (your place in the line: you stop in the lane beside it)
+                        o.append(poly(pts, fill='none', stroke='#2f6fd6', stroke_width=1.5, stroke_dasharray='3 2'))
+                    else:
+                        o.append(poly(pts, fill='#2f6fd6' if it.get('own') else '#c9ccd2', stroke='none'))
                 elif k == 'bay':
                     pass
                 else:
@@ -1064,7 +1068,7 @@ figcaption { color: var(--dim); font-size: 12px; margin-top: 4px; }
             where = 'a whole parking lot' if b.get('whole') else KIND_NAME[b['kind']]
             out.append(f'<div class="verdict">On <b>{where}</b>, {away(b)} from the point: {room}{route_note(lay)}.</div>')
         elif b and b.get('whole'):
-            ctl = ('one combined time control at its only way in' if lay.get('combined')
+            ctl = ('one combined time control at its way in' if lay.get('combined')
                    else 'in and out by separate ways')
             out.append(f'<div class="verdict">On <b>a whole parking lot</b>, {away(b)} from the point: '
                        f'{lay.get("slots", 0)} crews, {ctl}{route_note(lay)}'
