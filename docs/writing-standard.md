@@ -31,9 +31,10 @@ Target **400-600 words**. `wc -w README.md` before committing; over 600 means so
 **Alpha · BeamNG.drive <ver> · [BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases) <ver>+**
 [Download](…/releases) · [Wiki](…/wiki) · [Changelog](CHANGELOG.md) · [Player guide](docs/guide.md) · [Report a bug](…/issues)
 
-<hero screenshot from docs/media/>
+<hero screenshot from docs/media/: the real-vs-game comparison>
 
 ## What it does        4-6 one-line bullets, written for someone deciding whether to try it
+## Screenshots         a 2-column table of 4-6 shots from docs/media/, then a link to the wiki's Screenshots page
 ## Two ways to play    Drive stage vs Drive rally, then Realistic vs Casual
 ## Install             3-5 numbered steps; official BeamNG.Earth first; its Add-ons page, Add from
                       GitHub: DeRamp/BeamNG.Earth.Rally, then DeRamp/earth-rally-leaderboards (Start)
