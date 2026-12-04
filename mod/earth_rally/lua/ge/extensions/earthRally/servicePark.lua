@@ -3649,18 +3649,21 @@ function M.generate(world, opts)
     end
     -- (a grid's: beside the way where nothing else is, a crew's pitch, another way, a tree or a building, as near
     -- WARN_OUT_M back as it finds such a place)
-    local function clear(x, y)
+    local function clear(x, y, loose)
       local L = best.layout
       -- (well before the boards as the driver sees it, and inside the park)
       if len(x - out[1], y - out[2]) < M.WARN_OUT_MIN_M then return false end
       if best.poly and not inPoly(best.poly, x, y) then return false end
       if not best.poly and best.rect and not inside(best.rect, x, y, 0.5) then return false end
-      for _, rd in ipairs(gridNear(W.roadGrid, rect(x, y, 1, 0, 0.6, 0.6), 8)) do
-        if segDist(x, y, rd[1], rd[2], rd[3], rd[4]) <= (rd.road and rd.road.half or 3) + 1 then return false end
+      for _, rd in ipairs(loose and {} or gridNear(W.roadGrid, rect(x, y, 1, 0, 0.6, 0.6), 8)) do
+        local road = rd.road or {}
+        if not M.LOT_ROADS[road.subclass or ''] and segDist(x, y, rd[1], rd[2], rd[3], rd[4]) <= (road.half or 3) + 1 then
+          return false
+        end
       end
       for _, b in ipairs(L.blocks or {}) do if inside(b, x, y, -0.6) then return false end end
       for _, wy in ipairs(L.ways or {}) do
-        if segDist(x, y, wy[1], wy[2], wy[3], wy[4]) <= (wy.half or 3) + 0.9 then return false end
+        if segDist(x, y, wy[1], wy[2], wy[3], wy[4]) <= (wy.half or 3) + (loose and 0.3 or 0.9) then return false end
       end
       local r = rect(x, y, 1, 0, 0.6, 0.6)
       for _, t in ipairs(gridNear(W.tGrid, r, 2)) do if len(t[1] - x, t[2] - y) < 1.5 then return false end end
@@ -3677,32 +3680,36 @@ function M.generate(world, opts)
             local bx_, by_ = back(dd)
             if bay and len(bx_ - bay.cx, by_ - bay.cy) < 3 then toBay = dd break end
           end
-          for step = 0, 2 * M.WARN_OUT_M do
-            local dist = M.WARN_OUT_M + ((step % 2 == 0) and step / 2 or -(step + 1) / 2)
-            if not done and dist >= 6 and dist <= toBay - 4 then
-              local x, y, tx, ty = back(dist)
-              if tx then
-                for _, sg in ipairs({ 1, -1 }) do
-                  local off = M.GRID_LANE_W / 2 + 1
-                  if not done and clear(x + ty * off * sg, y - tx * off * sg) then
-                    it.x, it.y, it.dx, it.dy = x + ty * off * sg, y - tx * off * sg, tx, ty
-                    done = true
+          -- (strictly first, then with less room to the ways; nowhere at all: no warning, rather than one at the boards)
+          for _, loose in ipairs({ false, true }) do
+            for step = 0, 2 * M.WARN_OUT_M do
+              local dist = M.WARN_OUT_M + ((step % 2 == 0) and step / 2 or -(step + 1) / 2)
+              if not done and dist >= 6 and dist <= toBay - 4 then
+                local x, y, tx, ty = back(dist)
+                if tx then
+                  for _, sg in ipairs({ 1, -1 }) do
+                    local off = M.GRID_LANE_W / 2 + 1
+                    if not done and clear(x + ty * off * sg, y - tx * off * sg, loose) then
+                      it.x, it.y, it.dx, it.dy = x + ty * off * sg, y - tx * off * sg, tx, ty
+                      done = true
+                    end
                   end
                 end
               end
             end
           end
-          if not done then
-            -- (nowhere clear inside: by the Service out boards, on the way out's own verge)
-            local x, y, tx, ty = back(0.01)
-            if tx then it.x, it.y, it.dx, it.dy = x + ty * (M.ACCESS_HALF + 2.2), y - tx * (M.ACCESS_HALF + 2.2), tx, ty end
-          end
+          if not done then it.drop = true end
         else
           local x, y, tx, ty = back(M.WARN_OUT_M)
           if tx then it.x, it.y, it.dx, it.dy = x + ty * 2.5, y - tx * 2.5, tx, ty end
         end
       end
     end
+  end
+  if best and best.layout then
+    local kept = {}
+    for _, it in ipairs(best.layout.items) do if not it.drop then kept[#kept + 1] = it end end
+    best.layout.items = kept
   end
   -- (only the one chosen keeps a layout)
   for _, c in ipairs(cands) do if c ~= best then c.layout = nil end end
