@@ -35,7 +35,8 @@ M.SLICE_S = 0.004          -- the generator's share of a frame
 M.GEN_MAX_S = 60           -- ... and given up after this long in all
 M.SPAWN_PER_FRAME = 16
 M.CAR_EVERY_S = 1.0        -- the parked cars one at a time (each a whole vehicle to load)
-M.CLEAR_CAR_M = 8          -- nothing put down this near the player's car (a car spawned into it throws both) ...
+M.CLEAR_CAR_M = 3.5        -- no parked car this near the player's car (one spawned into it throws both: tried again
+                           -- later, at the queue's end) ...
 M.CLEAR_PROP_M = 3         -- ... a tent or board this near
 M.DROP_M = 450             -- a park left behind: taken away once the car is this far from its point
 M.SHOW_CARS = 6            -- parked rally cars on the places nearest yours (the owner, 2026-12-04)
@@ -70,7 +71,7 @@ function M.roadsFrom(nodes, toLocal, reach)
     local p = n.pos
     if p then
       local x, y = toLocal(p.x or p[1], p.y or p[2])
-      near[name] = { x, y, sqrt(x * x + y * y) <= reach }
+      if x and y then near[name] = { x, y, sqrt(x * x + y * y) <= reach } end
     end
   end
   for name, n in pairs(nodes or {}) do
@@ -241,7 +242,9 @@ local function say(level, msg) if log then log(level, logTag, 'park: ' .. msg) e
 -- two are an affine map: fitted from three points through lat / lon, and fitted again when the world's origin moves,
 -- so thousands of map nodes and trees cost no API call each)
 local function fit()
-  local la, lo = earth.anchor()
+  -- (the origin read once a frame, M.update: earth.anchor() asks BeamNG.Earth for the whole pose)
+  if not P.anchorNow then P.anchorNow = { earth.anchor() } end
+  local la, lo = P.anchorNow[1], P.anchorNow[2]
   if P.fit and P.fit.la == la and P.fit.lo == lo then return P.fit end
   local function g(x, y)
     local lat, lon = P.frame.toGeo(x, y)
@@ -630,7 +633,13 @@ local function spawnCar(e)
   local ok, id = pcall(function()
     local me = carGame()
     local gx, gy = toGameXY(e.c.x, e.c.y)
-    if not gx or (me and (gx - me.x) ^ 2 + (gy - me.y) ^ 2 < M.CLEAR_CAR_M ^ 2) then return nil end
+    if not gx then return nil end
+    if me and (gx - me.x) ^ 2 + (gy - me.y) ^ 2 < M.CLEAR_CAR_M ^ 2 then
+      -- (the player's car on its place: tried again after the others, a few times)
+      e.tries = (e.tries or 0) + 1
+      if e.tries <= 30 then P.carQ[#P.carQ + 1] = e end
+      return nil
+    end
     return parkCar(e.c, e.n, P.z0)
   end)
   if ok and id then P.cars[#P.cars + 1] = id
@@ -683,7 +692,7 @@ local function stepSpawn()
 end
 
 local function stepCars(dt)
-  if not (P.carQ and #P.carQ > 0) then return end
+  if not (P.carQ and #P.carQ > 0) or P.left or earth.rebasing() then return end
   P.carT = (P.carT or 0) - (dt or 0)
   if P.carT > 0 then return end
   P.carT = M.CAR_EVERY_S
@@ -707,8 +716,10 @@ end
 -- Every frame (rallyRun.update).
 function M.update(dt)
   if not P then return end
+  P.anchorNow = nil
+  if earth.rebasing() then P.sawRebase = true end
   -- (left before it was down: nothing more worked out or put down)
-  if P.left and P.phase ~= 'up' and P.phase ~= 'none' then
+  if P.left and P.phase ~= 'up' and P.phase ~= 'none' and not P.wasUp then
     say('I', P.key .. ': left before it was down, dropped')
     M.clear()
     return
@@ -722,22 +733,32 @@ function M.update(dt)
     end
   elseif P.phase == 'gather' then
     P.t = P.t + (dt or 0)
-    if P.gotBuildings or P.t > M.BUILDINGS_WAIT_S then startGen(P.zCar or 0) end
+    if P.gotBuildings or P.t > M.BUILDINGS_WAIT_S then
+      local ok, why = pcall(startGen, P.zCar or 0)
+      if not ok then
+        say('E', 'the map round the park could not be read: ' .. tostring(why))
+        P.phase = 'none'
+      end
+    end
   elseif P.phase == 'gen' then
     stepGen(dt)
   elseif P.phase == 'spawn' or P.phase == 'up' then
-    if P.phase == 'spawn' then stepSpawn() else stepCars(dt) end
-    -- (the world's origin moved: the same park put down again in the new frame; the parked cars moved with it. A
-    -- frame with no origin to read -- no car for a moment -- is no move)
+    if P.phase == 'spawn' then stepSpawn() else P.wasUp = true stepCars(dt) end
+    -- (the world's origin moved: the same park put down again in the new frame. A rebase moved the parked cars with
+    -- it; a teleport moved only the player's, so they go and come again. A frame with no origin to read -- no car
+    -- for a moment -- is no move)
     local la, lo = earth.anchor()
+    if la and not P.anchor and P.phase == 'up' then P.anchor = { la, lo } end
     if P.anchor and la and (la ~= P.anchor[1] or lo ~= P.anchor[2]) and not earth.rebasing() then
       say('I', P.key .. ': the world moved, put down again')
-      removeAll(true)
-      P.phase, P.spawnList, P.anchor = 'spawn', nil, nil
+      local kept = P.sawRebase == true
+      removeAll(kept)
+      if not kept then P.carsQueued = nil end
+      P.phase, P.spawnList, P.anchor, P.sawRebase = 'spawn', nil, nil, nil
       return
     end
   end
-  if P.left and (P.phase == 'up' or P.phase == 'none') then
+  if P.left and (P.phase == 'up' or P.phase == 'none' or P.wasUp) then
     local d = carDist()
     if d and d > M.DROP_M then
       say('I', P.key .. ': left behind, taken away')

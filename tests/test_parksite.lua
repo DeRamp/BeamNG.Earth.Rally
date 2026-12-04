@@ -39,7 +39,7 @@ local car = { x = 0, y = -400, z = 100 }
 local buildingsAsked, buildingsCb = 0, nil
 beamngEarth_api = {
   version = function() return 1, 8 end,
-  has = function(n) return n == 'transform' or n == 'buildings' end,
+  has = function(n) return n == 'transform' or n == 'buildings' or n == 'rebase' end,
   inWorld = function() return true end,
   ready = function() return true end,
   rebasing = function() return false end,
@@ -270,12 +270,15 @@ do
   frames(2)
   beamngEarth_api.pose = oldPose
   frames(2)
-  T.check(ps.up() and not ps._state().spawnList or ps.up(), 'pose gap: still up')
+  T.check(ps.up(), 'pose gap: still up')
   T.check(ps.phase() == 'up' and #spawned == math.min(ps.SHOW_CARS, tents - 1), 'pose gap: nothing put down again')
 end
 -- (a world shift: the park put down again where it was)
 local before = count('TSStatic')
 local tx, ty = toGame(s.bay.lat, s.bay.lon)
+beamngEarth_api.rebasing = function() return true end
+frames(1)
+beamngEarth_api.rebasing = function() return false end
 anchor = { lat = anchor.lat + 0.001, lon = anchor.lon }
 car.y = car.y - 111.2
 frames(1)
@@ -287,6 +290,17 @@ T.check(#spawned == math.min(ps.SHOW_CARS, tents - 1) and count('BeamNGVehicle')
   'rebase: the parked cars kept (they move with the world), none spawned again')
 T.check(ps.up() and count('TSStatic') == before and math.abs(pos2.x - tx2) < 0.01 and math.abs(pos2.y - ty2) < 0.01
   and math.abs(ty2 - ty) > 100, 'rebase: the same park in the new frame')
+-- (a teleport within the same park's reach moves the world's origin without a rebase: the parked cars, which did not
+-- move, go and come again where they belong)
+do
+  local n0 = #spawned
+  anchor = { lat = anchor.lat - 0.001, lon = anchor.lon }
+  car.y = car.y + 111.2
+  frames(1)
+  frames(60 * 10)
+  local ok = ps.up() and #spawned == n0 + math.min(ps.SHOW_CARS, tents - 1) and count('BeamNGVehicle') == math.min(ps.SHOW_CARS, tents - 1)
+  T.check(ok, 'teleport: the parked cars put down again (' .. #spawned - n0 .. ' new, ' .. count('BeamNGVehicle') .. ' there)')
+end
 -- (left: it stays while the car is near, and goes once it is DROP_M away)
 ps.leave()
 frames(5)
@@ -356,6 +370,10 @@ do
     if (v.opts.pos.x - gx) ^ 2 + (v.opts.pos.y - gy) ^ 2 < 1 then hit = true end
   end
   T.check(ps.up() and #spawned > 0 and not hit, 'no parked car spawned onto the player\'s')
+  T.check(#spawned == ps.SHOW_CARS - 1, 'the others round it still put down (' .. #spawned .. ')')
+  car.x, car.y = 0, -100
+  frames(60 * 3)
+  T.check(#spawned == ps.SHOW_CARS, 'and its own once the player has moved off it')
   ps.clear()
 end
 -- (a reload: the parked cars found by their names)

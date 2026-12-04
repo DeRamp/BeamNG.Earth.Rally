@@ -985,8 +985,8 @@ local function stopGps(ts)
       local okR, res = pcall(earth.gpsRoute, pts)
       if okR and res == true then return end
       -- (no routes on this BeamNG.Earth: straight to the bay, where the stop is done)
-      pcall(earth.gpsSet, st.bay.lat, st.bay.lon, name)
-      return
+      local okS, set = pcall(earth.gpsSet, st.bay.lat, st.bay.lon, name)
+      if okS and set ~= false then return end
     end
   end
   pcall(earth.gpsSet, ts.lat, ts.lon, name)
@@ -2012,6 +2012,8 @@ function M.update(dt, dtSim)
         local stopped = (p.speed or 0) < runner.STOPPED_MS
         local there
         toStop.bayM = nil
+        -- (this stop's park still being worked out, the car near enough for it to have started)
+        toStop.holdPark = parkSite.working() and parkSite.key() == parkKey() and parkSite.phase() ~= 'wait' or nil
         if pk then
           -- (in by its Service in boards: the time taken there; there once stopped in the bay)
           local gx, gy = earth.toGame(p.lat, p.lon, 0)
@@ -2026,7 +2028,7 @@ function M.update(dt, dtSim)
             toStop.bayM, inBay = dB, ib == true
           end
           there = inBay
-        elseif toStop.park or (parkSite.working() and parkSite.key() == parkKey() and parkSite.phase() ~= 'wait') then
+        elseif toStop.park or toStop.holdPark then
           -- (its park being put down again -- a world shift -- or still being worked out with the car at the board:
           -- not there until it is down, or found not to fit)
           there = false
@@ -2072,7 +2074,8 @@ function M.transitInfo()
   local d = dm and math.floor(dm / 10 + 0.5) * 10 or nil
   -- (#67: near the stop, the line says to stop at its board -- or near its point while its board is not down)
   local near = toStop.bayM or toStop.boardM or toStop.distM
-  local stop = near and near <= runner.STOP_HINT_M and
+  -- (its park still being worked out: no line to stop anywhere yet -- stopping at the board does nothing then)
+  local stop = not toStop.holdPark and near and near <= runner.STOP_HINT_M and
     (toStop.bayM and 'Stop in your bay to check in' or toStop.boardM and 'Stop at the board to check in'
       or 'Stop here to check in') or nil
   if not (tInfo and tInfo.item == toStop.item and tInfo.distM == d and tInfo.stop == stop) then
