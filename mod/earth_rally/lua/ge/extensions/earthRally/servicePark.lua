@@ -2578,8 +2578,14 @@ local function parcLineOf(slots, from, cars)
     local g
     for _, q in ipairs(groups) do
       local da = abs(p.ang - q.ang) % math.pi
-      if min(da, math.pi - da) <= M.PARC_ANGLE and abs(-q.dy * (p.ax - q.x0) + q.dx * (p.ay - q.y0)) <= M.PARC_ACROSS_M then
-        g = q break
+      if min(da, math.pi - da) <= M.PARC_ANGLE then
+        -- (across from the nearest of its places so far: a long row that drifts a little stays one)
+        local nq, nd
+        for _, o in ipairs(q.list) do
+          local d = len(o.ax - p.ax, o.ay - p.ay)
+          if not nd or d < nd then nq, nd = o, d end
+        end
+        if nq and abs(-q.dy * (p.ax - nq.ax) + q.dx * (p.ay - nq.ay)) <= M.PARC_ACROSS_M then g = q break end
       end
     end
     if not g then
@@ -2630,7 +2636,7 @@ local function parcLine(slots, from, cars)
   for _, sl in ipairs(slots) do
     local alone = true
     for _, o in ipairs(slots) do
-      if o ~= sl and len(o.x - sl.x, o.y - sl.y) <= (sl.w or M.STALL_W) + 1 then alone = false break end
+      if o ~= sl and len(o.x - sl.x, o.y - sl.y) <= max(M.ROW_GAP_M, sl.w or M.STALL_W) + 0.5 then alone = false break end
     end
     if alone then lone[#lone + 1] = sl else main[#main + 1] = sl end
   end

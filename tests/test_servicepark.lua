@@ -628,12 +628,24 @@ do
   for _, s in ipairs(part) do if s.x < 300 then west = west + 1 end end
   T.check(west == 5, 'parc line: both rows of an aisle side by side (' .. west .. ' of 10 on the west)')
   -- a stub of an aisle by the way in passed over for a longer one
-  local stub = { { x = 0, y = 0, fx = 0, fy = 1, w = 2.5 } }
+  local stub = { { x = 0, y = 0, fx = 0, fy = 1, w = 2.5 }, { x = 2.5, y = 0, fx = 0, fy = 1, w = 2.5 },
+    { x = 5, y = 0, fx = 0, fy = 1, w = 2.5 } }
   for i = 0, 9 do stub[#stub + 1] = { x = 20 + i * 2.5, y = 0, fx = 0, fy = 1, w = 2.5 } end
   local sl = sp._parcLine(stub, { -5, 0 }, 10)
   local stubUsed = false
-  for _, s in ipairs(sl) do if s.x == 0 then stubUsed = true end end
-  T.check(not stubUsed and #sl == 10, 'parc line: a lone place by the way in passed over')
+  for _, s in ipairs(sl) do if s.x <= 5 then stubUsed = true end end
+  T.check(not stubUsed and #sl == 10, 'parc line: three places by the way in passed over for a longer aisle')
+  -- an aisle running east and west, its rows a degree or so either side of facing north and south: one aisle
+  local ew = {}
+  for i = 0, 19 do
+    local x = 500 + i * 2.5
+    ew[#ew + 1] = { x = x, y = 200, fx = math.sin(0.02), fy = math.cos(0.02), w = 2.5 }
+    ew[#ew + 1] = { x = x, y = 211, fx = math.sin(0.02), fy = -math.cos(0.02), w = 2.5 }
+  end
+  local ewl = sp._parcLine(ew, { 490, 205 }, 10)
+  local south = 0
+  for _, s in ipairs(ewl) do if s.y < 205 then south = south + 1 end end
+  T.check(south == 5, 'parc line: an east-west aisle\'s rows side by side (' .. south .. ' of 10 on the south)')
   -- a place on its own across an aisle (the rest of its row taken by the way through): not used while others are free
   local across = {}
   for i = 0, 9 do across[#across + 1] = { x = i * 2.5, y = 0, fx = 0, fy = 1, w = 2.5 } end
