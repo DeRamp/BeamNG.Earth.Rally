@@ -19,6 +19,7 @@
 --     superRally, classBestS, addS } }, missed (stages missed so far: Super Rally), serviced = { ['<pos>'] = true }
 --     (string keys: the save is JSON),
 --     done, unclassified, traffic = 'on' | 'off' (traffic on the road sections; nil in an older save: the world left alone, as on),
+--     dropOsm (false: stages with road missing from the map kept in; nil in an older save: dropped, as true),
 --     (format 3, the rally-loop plan: a timed rally only -- nil for an untimed one, and for a format-2 save)
 --     timed = true, tz (the event's time zone), clock = { t (the rally clock: local time, worldTime.lua) },
 --     lastOut (the last stage's time out, local; nil when unknown), road = { [ss | 'stop<i>'] = { dueT, inT, kind =
@@ -232,7 +233,10 @@ function M.new(event, opts)
     car = type(opts.car) == 'table' and { name = opts.car.name, model = opts.car.model, config = opts.car.config } or nil,
     order = order, pos = 1, results = {}, missed = 0, serviced = {}, done = false, heldOut = {},
     -- (traffic on the road sections, the start screen's choice: 'on' | 'off'; nil in a save from before = on)
-    traffic = opts.traffic == 'on' and 'on' or 'off' }
+    traffic = opts.traffic == 'on' and 'on' or 'off',
+    -- (the start screen's "Incomplete OSM data" pick: false keeps those stages in, driven with no notes where the
+    --  map has no road; true / nil (a save from before) drops them, as before: rallyRun.stageProblem)
+    dropOsm = opts.dropOsm ~= false }
   -- (interface 1: timed when the event has target times, and so a start on its clock)
   if startT then
     local rules = type(event.rules) == 'table' and event.rules or {}

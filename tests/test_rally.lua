@@ -444,6 +444,12 @@ end
 
 ------------------------------------------------------------------------------------------ the rally clock (rally-loop)
 -- worldTime.lua: dates, local clocks, zones, the sun. Made-up times and places.
+-- (the owner, 2026-12-02) the start screen's Incomplete OSM data pick: Drop by default, Keep kept
+do
+  T.check(rally.new(event(), {}).dropOsm == true and rally.new(event(), { dropOsm = false }).dropOsm == false,
+    'Incomplete OSM data: Drop by default, Keep kept in the rally')
+end
+
 local wt = require('earthRally/worldTime')
 do
   T.check(wt.daysFromCivil(1970, 1, 1) == 0 and wt.daysFromCivil(2000, 3, 1) == 11017, 'days from the civil date')

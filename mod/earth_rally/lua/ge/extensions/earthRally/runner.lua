@@ -613,6 +613,7 @@ function M.start(event, stage, opts)
     pcall(liveRecce.readCache, lr)
     pcall(liveRecce.rematch, lr, true)
     pcall(liveRecce.save, lr)
+    pcall(liveRecce.saveNoRoad, lr)
     source, kind = lr.source, lr.final and 'matched' or 'live'
     events.setLive(event.id, stage.id, source)
     log('I', logTag, string.format('live recce: %s, read from the cache to %.0f m of %.0f m', stage.id,
@@ -1175,6 +1176,8 @@ local function liveTick()
   local okU, fresh = pcall(liveRecce.update, lr)
   if not okU then log('W', logTag, 'live recce: ' .. tostring(fresh)) end
   if lr.final and not lr.saved then pcall(liveRecce.save, lr) end
+  -- (not on a run that went a while with no road graph at all: the roads may have been off, not missing)
+  if lr.noRoad and not lr.noRoadSaved and not run.liveWarned then pcall(liveRecce.saveNoRoad, lr) end
   -- (no road graph round the car at all a while into the run: BeamNG.Earth's roads or traffic are off, and the
   --  co-driver would be silent with nothing said)
   -- (a flag on the HUD, hudFrame.recceFlag, held until a road graph comes)

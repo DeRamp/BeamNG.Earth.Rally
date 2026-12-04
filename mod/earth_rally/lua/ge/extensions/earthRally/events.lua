@@ -4,6 +4,8 @@
 --   earthRally/matched/<event>__<stage>.json  the stage's map line matched to BeamNG.Earth's roads, with heights
 --                                             (the auto recce: autoRecce.lua in the game, or tools/auto_recce.py):
 --                                             a stage runs on it with no recce
+--   earthRally/noroad/<event>__<stage>.json   a live recce read the whole stage and found no road to match it to
+--                                             (no line is kept for that: liveRecce.lua): the menu flags it
 --   earthRally/results/<event>__<stage>.json  the stage times
 --   earthRally/seasons/<season>.json          a season: its rounds (event ids) and standings rules (pack.lua)
 --   earthRally/boards/<event>.json            a rally's real results, trimmed to leaderboards (pack.lua)
@@ -18,6 +20,7 @@ M.RECCE_DIR = '/earthRally/recce/'
 M.MATCHED_DIR = '/earthRally/matched/'
 M.SURFACE_DIR = '/earthRally/surface/'   -- what the tyres were on, per stage (surface.lua): { parts, date }
 M.RESULTS_DIR = '/earthRally/results/'
+M.NOROAD_DIR = '/earthRally/noroad/'
 M.SEASONS_DIR = '/earthRally/seasons/'
 M.BOARDS_DIR = '/earthRally/boards/'
 M.IMPORT_INDEX = '/earthRally/importIndex.json'   -- (importer.INDEX: the import folder's last scan)
@@ -171,7 +174,7 @@ function M.matched(eventId, stageId) return readOnce(M.MATCHED_DIR .. key(eventI
 -- gone, and on the next poll it would be back.
 function M.resetLine(eventId, stageId)
   local out = {}
-  for _, k in ipairs({ { 'recce', M.RECCE_DIR }, { 'matched', M.MATCHED_DIR } }) do
+  for _, k in ipairs({ { 'recce', M.RECCE_DIR }, { 'matched', M.MATCHED_DIR }, { 'noroad', M.NOROAD_DIR } }) do
     local kind, path = k[1], k[2] .. key(eventId, stageId)
     if FS:fileExists(path) then
       pcall(FS.removeFile, FS, path)
@@ -219,7 +222,54 @@ function M.saveMatched(eventId, stageId, matched)
     jsonWriteFile(path, matched, true)
   end
   files[path] = { data = matched }
+  M.clearNoRoad(eventId, stageId)      -- (a line now: the stage has roads after all)
   return path
+end
+
+-- Incomplete OSM data: a stage whose line runs this share of its length or more off any road on the map (its line
+-- matched with that much gap, or a live recce that found no road at all: M.noRoad). The menu flags it; a full rally
+-- can drop it (rallyRun.stageProblem). OpenStreetMap lacks many timber, ranch and private roads stages run on.
+-- Also any line with more than GAP_HOLD_M off the map's roads in all (#30: a full rally held those out before this
+-- had a name), so what a rally drops is what the menu flags. Smaller gaps are "Missing road segments".
+M.OSM_INCOMPLETE_SHARE = 0.2
+M.GAP_HOLD_M = 250
+function M.gapOf(line)
+  local gap = tonumber(line.gapM)
+  if gap then return gap end
+  gap = 0
+  for _, g in ipairs(type(line.gaps) == 'table' and line.gaps or {}) do
+    if type(g) == 'table' and type(g[1]) == 'number' and type(g[2]) == 'number' then gap = gap + (g[2] - g[1]) end
+  end
+  return gap
+end
+function M.osmIncomplete(line)
+  if type(line) ~= 'table' then return false end
+  local len, gap = tonumber(line.lengthM) or 0, M.gapOf(line)
+  return gap > M.GAP_HOLD_M or (len > 0 and gap / len >= M.OSM_INCOMPLETE_SHARE)
+end
+
+-- A live recce that read the whole stage and found no road to match it to (liveRecce.saveNoRoad): { format, mapKey,
+-- recceVersion, lengthM, gapM, date }, for this map of the stage. Kept across auto recce versions (a stage with no
+-- road on the map stays flagged after an update): a line saved later, or Reset, clears it.
+local function noRoadValid(r) return r.format == 1 end
+function M.noRoad(eventId, stageId, stage)
+  local r = readOnce(M.NOROAD_DIR .. key(eventId, stageId), noRoadValid)
+  if not r then return nil end
+  if stage and r.mapKey and r.mapKey ~= M.mapKey(stage.line) then return nil end
+  return r
+end
+function M.saveNoRoad(eventId, stageId, data)
+  local path = M.NOROAD_DIR .. key(eventId, stageId)
+  data.format = 1
+  jsonWriteFile(path, data, true)
+  files[path] = { data = data }
+  return path
+end
+function M.clearNoRoad(eventId, stageId)
+  local path = M.NOROAD_DIR .. key(eventId, stageId)
+  local okE, there = pcall(FS.fileExists, FS, path)
+  if okE and there then pcall(FS.removeFile, FS, path) end
+  files[path] = nil
 end
 
 -- A stage being recced live (liveRecce.lua, through runner.lua): its matched line so far, read by landmarks,

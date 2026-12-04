@@ -239,7 +239,8 @@ function M.rematch(lr, force)
   lr.version = lr.version + 1
   if whole then
     -- (as autoRecce's own ending: a line with no road anywhere is not kept)
-    if (m.gapM or 0) < (m.lengthM or 0) - ar.OUT_STEP_M then lr.final = m end
+    if (m.gapM or 0) < (m.lengthM or 0) - ar.OUT_STEP_M then lr.final = m
+    else lr.noRoad = { lengthM = m.lengthM, gapM = m.gapM } end     -- (M.saveNoRoad: the menu flags the stage)
     lr.source = lr.final and m or M.stitch(lr, m)
     if lr.final then lr.source.live = true end
   else
@@ -269,6 +270,19 @@ function M.save(lr)
   lr.saved = true
   log('I', 'earthRally', string.format('live recce: %s saved, %.1f km, %.0f m with no road, version %d',
     tostring(lr.stage.id), (m.lengthM or 0) / 1000, m.gapM or 0, ar.VERSION))
+  return true
+end
+
+-- The whole stage read and no road found to match it to (lr.noRoad): noted once, so the menu can flag the stage
+-- (events.noRoad: Incomplete OSM data). Never once a line is kept (it clears the note). Returns true when noted now.
+function M.saveNoRoad(lr)
+  if not lr.noRoad or lr.final or lr.noRoadSaved then return false end
+  local ok, err = pcall(events.saveNoRoad, lr.event.id, lr.stage.id, { mapKey = events.mapKey(lr.stage.line),
+    recceVersion = ar.VERSION, lengthM = lr.noRoad.lengthM, gapM = lr.noRoad.gapM,
+    date = os.date('!%Y-%m-%dT%H:%M:%SZ') })
+  if not ok then log('E', 'earthRally', 'live recce: the no-road note could not be saved: ' .. tostring(err)) return false end
+  lr.noRoadSaved = true
+  log('I', 'earthRally', 'live recce: ' .. tostring(lr.stage.id) .. ' has no road on the map anywhere: noted')
   return true
 end
 

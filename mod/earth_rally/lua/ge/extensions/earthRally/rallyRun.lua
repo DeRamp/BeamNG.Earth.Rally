@@ -75,7 +75,7 @@ M.BOARD_ARRIVE_M = 25
 M.ARRIVE_NEAR_M = 500
 M.ARRIVE_POLL_S = 0.5     -- (looked at this often)
 M.MOVE_WAIT_S = 120       -- a move to a stop: the world given this long to load there, then the stop done anyway
-M.GAP_HOLD_M = 250        -- a stage whose line has more than this of road missing on the map is held out (#30)
+M.GAP_HOLD_M = events.GAP_HOLD_M   -- (#30, now part of events.osmIncomplete)
 
 M.ui = {}
 local R = nil          -- the rally in progress (rally.lua's r), or nil
@@ -697,22 +697,20 @@ end
 
 -- Why a stage cannot be driven in a rally, or nil when it can (#30): no line on the roads, or a line with stretches
 -- the map has no road for.
-function M.stageProblem(eventId, stage)
+-- keepOsm: the start screen's "Incomplete OSM data: Keep" (rally.dropOsm false): a stage with road missing from the
+-- map is no problem then (driven with no notes there). The second value: 'osm' when that is the problem.
+M.OSM_WHY = 'incomplete OSM data'
+function M.stageProblem(eventId, stage, keepOsm)
   local line, kind = events.stageLine(eventId, stage.id, stage)
   -- (no line, or a stale one: recced as it is driven, where this BeamNG.Earth hands out the roads round the car)
   if not line then
-    if require('earthRally/liveRecce').available() then return nil end
-    return 'no line on the roads'
+    if not require('earthRally/liveRecce').available() then return 'no line on the roads' end
+    -- (one a live recce found no road for at all)
+    if not keepOsm and events.noRoad(eventId, stage.id, stage) then return M.OSM_WHY, 'osm' end
+    return nil
   end
-  if kind == 'matched' and type(line.gaps) == 'table' then
-    local gapM = 0
-    for _, g in ipairs(line.gaps) do
-      if type(g) == 'table' and type(g[1]) == 'number' and type(g[2]) == 'number' then gapM = gapM + (g[2] - g[1]) end
-    end
-    if gapM > M.GAP_HOLD_M then
-      return string.format('%.1f km of its road is missing from the map', gapM / 1000), gapM
-    end
-  end
+  if keepOsm then return nil end
+  if kind == 'matched' and events.osmIncomplete(line) then return M.OSM_WHY, 'osm' end
   return nil
 end
 
@@ -733,10 +731,11 @@ function M.startInfo(id)
         seen[it.stageId] = true
         local st = select(2, menu.findStage(id, it.stageId))
         if st then
-          local why = M.stageProblem(id, st)
+          local why, what = M.stageProblem(id, st)
           -- (no stage is recced before the rally any more: one that cannot be recced as it is driven is held out)
+          -- (osm: only while the start screen's "Incomplete OSM data" pick is Drop)
           if why == 'no line on the roads' and M.PREP_RECCE then toRecce = toRecce + 1
-          elseif why then held[#held + 1] = { name = st.name, why = why } end
+          elseif why then held[#held + 1] = { name = st.name, why = why, osm = what == 'osm' or nil } end
         end
       end
     elseif it.kind == 'service' and not it.final then svc = svc + 1 end   -- (the final service is the finish)
@@ -770,7 +769,9 @@ function M.startInfo(id)
     -- (interface 7: a timed rally's real start; plan E: its weather note)
     startsAt = M.startsAt(r), weather = weather,
     -- (Traffic on road sections: the pick to show, and whether the world has traffic -- On with none: a note)
-    traffic = { pick = M.trafficChoice(), world = M.worldTraffic() } }
+    traffic = { pick = M.trafficChoice(), world = M.worldTraffic() },
+    -- (the "Incomplete OSM data" pick, last time's: 'drop' | 'keep'; shown only when a stage has road missing)
+    dropOsm = settings.get('rallyDropOsm') == false and 'keep' or 'drop' }
 end
 
 -- A timed rally's start for the start screen: { text = 'Fri 6 Feb 2026, 18:00 local', light = 'night' | 'dusk' |
@@ -810,7 +811,7 @@ local function holdOutBad()
       seen[it.stageId] = true
       local st = stageOf(it)
       local why
-      if st then why = M.stageProblem(R.eventId, st) else why = 'not on this computer any more' end
+      if st then why = M.stageProblem(R.eventId, st, R.dropOsm == false) else why = 'not on this computer any more' end
       if why then
         rally.holdOut(R, it.stageId, why)
         table.insert(names, 1, (st and st.name or it.stageId) .. ' (' .. why .. ')')
@@ -1385,10 +1386,14 @@ function M.start(id, opts)
   if not car then return false, 'get in a car first' end
   -- (traffic: the start screen's pick, kept as the default next time; none sent: the default)
   local picked = opts and (opts.traffic == 'on' or opts.traffic == 'off') and opts.traffic or nil
+  local keep = opts and opts.dropOsm == 'keep'
   local r, why = rally.new(ev, { mode = opts and opts.mode, class = opts and opts.class,
-    cancelled = opts and opts.cancelled, traffic = picked or M.trafficChoice(), car = car })
+    cancelled = opts and opts.cancelled, traffic = picked or M.trafficChoice(), car = car, dropOsm = not keep })
   if not r then return false, why end
   if picked and settings.get('rallyTraffic') ~= picked then pcall(settings.set, 'rallyTraffic', picked) end
+  if opts and (opts.dropOsm == 'keep' or opts.dropOsm == 'drop') and settings.get('rallyDropOsm') ~= not keep then
+    pcall(settings.set, 'rallyDropOsm', not keep)
+  end
   if question then pcall(runner.askLayout, false) end
   R, card, recoveredAt, question, move, toStop, skipFor = r, nil, nil, nil, nil, nil, nil
   savedResults = nil

@@ -61,8 +61,18 @@
             <span tabindex="0" bng-nav-item :class="{ on: traffic === 'off' }" @click="traffic = 'off'" @keydown.enter="traffic = 'off'">Off</span>
           </div>
           <div class="er-muted er-small">{{ traffic === "on" ? "Traffic on the roads between stages. Each stage is closed to it." : "No traffic for the whole rally." }}</div>
+          <!-- (the owner, 2026-12-02) stages with road missing from the map (rallyRun.stageProblem 'osm'): dropped from
+               the rally, or kept and driven with no notes where the map has no road. Only when there are some. -->
+          <template v-if="osmStages.length">
+            <div class="er-lbl">Incomplete OSM data</div>
+            <div class="er-seg">
+              <span tabindex="0" bng-nav-item :class="{ on: dropOsm === 'drop' }" @click="dropOsm = 'drop'" @keydown.enter="dropOsm = 'drop'">Drop</span>
+              <span tabindex="0" bng-nav-item :class="{ on: dropOsm === 'keep' }" @click="dropOsm = 'keep'" @keydown.enter="dropOsm = 'keep'">Keep</span>
+            </div>
+            <div class="er-muted er-small">{{ osmStages.map(h => h.name).join(", ") }}: {{ dropOsm === "drop" ? "left out of the rally." : "driven, with no notes where the map has no road." }}</div>
+          </template>
           <div class="er-foot">
-            <div v-if="arr(s.heldOut).length" class="er-warn er-small">Held out: {{ arr(s.heldOut).map(h => h.why ? `${h.name} (${h.why})` : h.name).join(", ") }}</div>
+            <div v-if="heldShown.length" class="er-warn er-small">Held out: {{ heldShown.map(h => h.why ? `${h.name} (${h.why})` : h.name).join(", ") }}</div>
           </div>
         </div>
       </div>
@@ -323,16 +333,21 @@ const nextDue = computed(() => {
 const mode = ref("realistic")
 const canc = ref("real")
 const traffic = ref("off")
+const dropOsm = ref("drop")
+// (the stages the "Incomplete OSM data" pick is about: its own line names them, so the held-out line names the rest)
+const osmStages = computed(() => arr(s.value && s.value.heldOut).filter(h => h.osm))
+const heldShown = computed(() => arr(s.value && s.value.heldOut).filter(h => !h.osm))
 const cls = ref("L4WD")
 watch(s, (x, was) => {
   if (x && (!was || was.id !== x.id)) {
     cls.value = x.class || "L4WD"
     traffic.value = x.traffic && x.traffic.pick === "on" ? "on" : "off"
+    dropOsm.value = x.dropOsm === "keep" ? "keep" : "drop"
   }
 }, { immediate: true })
 
 function start() {
-  rallyAction("start", props.id, { mode: mode.value, class: cls.value, cancelled: canc.value, traffic: traffic.value }, r => {
+  rallyAction("start", props.id, { mode: mode.value, class: cls.value, cancelled: canc.value, traffic: traffic.value, dropOsm: dropOsm.value }, r => {
     if (r.ok) emit("view", r.view || "timecard")
   })
 }

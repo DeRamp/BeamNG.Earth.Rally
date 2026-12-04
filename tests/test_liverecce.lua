@@ -219,4 +219,17 @@ do
   T.check(lr.final ~= nil, 'a stage all in the cache is matched whole at once')
 end
 
+-- (the owner, 2026-12-02) the whole stage read and no road found for it: noted once, for the menu's Incomplete OSM data
+do
+  local saved = {}
+  local had = events.saveNoRoad
+  events.saveNoRoad = function(e, st, d) saved[#saved + 1] = { e = e, st = st, d = d } end
+  local lr = { event = { id = 'ev' }, stage = { id = 'ss', line = { { 1, 2 }, { 1.01, 2 } } }, noRoad = { lengthM = 1100, gapM = 1100 } }
+  T.check(live.saveNoRoad(lr) == true and #saved == 1 and saved[1].d.mapKey == events.mapKey(lr.stage.line)
+    and saved[1].d.recceVersion == require('earthRally/autoRecce').VERSION, 'no road anywhere: noted, for this map and version')
+  T.check(live.saveNoRoad(lr) == false and #saved == 1, 'and only once')
+  T.check(live.saveNoRoad({ final = {}, noRoad = {} }) == false and live.saveNoRoad({}) == false, 'never with a line, or roads')
+  events.saveNoRoad = had
+end
+
 T.done('test_liverecce')

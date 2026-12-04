@@ -42,7 +42,7 @@ loadScreen.moving = function() return runner.originMoving() or earth.rebasing() 
 local M = {}
 local logTag = 'earthRally'
 local logPausedSim         -- (below, by onUpdate)
-M.VERSION = '1.11.1-alpha'
+M.VERSION = '1.11.1-alpha+osmflag'
 M.ROUTE = 'earthRally'            -- the menu page's route (ui/ui-vue/mods/earthRally/index.js)
 M.STREAM_FLOOR_S = 1             -- the HUD's streams sent when what they show changes, and at least this often
 M.STREAM_GAP_S = 0.1              -- ... the stock stream at most this often outside waitStart / running
@@ -1574,6 +1574,8 @@ doAction = function(what, eventId, stageId, fromPanel, queued)
     -- under a stage that now has no line at all
     autoLines[autoKey(ev.id, stage.id)] = nil
     if not (removed.recce or removed.matched) then
+      -- (only the note that it has no road on the map: its Incomplete OSM data flag goes; read again when driven)
+      if removed.noroad then return res(true, string.format('%s: its Incomplete OSM data flag removed.', stage.name)) end
       return res(true, string.format('%s had no line to remove.', stage.name))
     end
     local what_ = (removed.recce and removed.matched) and 'its recce and its matched line'

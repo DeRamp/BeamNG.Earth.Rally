@@ -3300,6 +3300,51 @@ do
   local r4 = events.resetLine('rst', 'no')
   T.check(r4 ~= nil and r4.recce == nil and r4.matched == nil, 'a stage with no line: reset is not an error')
 
+  -- ------------------------------------------------------------ Incomplete OSM data (the owner, 2026-12-02)
+  -- A matched line a big share off the map's roads, or a stage a live recce found no road for at all: flagged, and
+  -- dropped from a full rally unless the start screen's pick is Keep.
+  do
+    local rr = require('earthRally/rallyRun')
+    local ver = require('earthRally/autoRecce').VERSION
+    local st = evr.stages[1]
+    events.saveMatched('rst', 'am', { format = 1, recceVersion = ver, points = line, lengthM = 3000, gapM = 200,
+      gaps = { { 1000, 1200 } } })
+    T.check(menu.stageStatus('rst', st, true).status == 'recce', 'osm: 200 m (7%) off the map is Missing road segments')
+    T.check(rr.stageProblem('rst', st) == nil, 'osm: and not dropped from a rally')
+    events.saveMatched('rst', 'am', { format = 1, recceVersion = ver, points = line, lengthM = 3000, gapM = 900,
+      gaps = { { 1000, 1900 } } })
+    local so = menu.stageStatus('rst', st, true)
+    T.check(so.status == 'osm' and so.note:find('0.9 km of its 3.0 km', 1, true), 'osm: 30% off the map is Incomplete OSM data (' .. tostring(so.note) .. ')')
+    local why, what = rr.stageProblem('rst', st)
+    T.check(why == rr.OSM_WHY and what == 'osm', 'osm: held out of a full rally by default')
+    T.check(rr.stageProblem('rst', st, true) == nil, 'osm: kept with the Keep pick')
+    -- (no road anywhere: no line kept, a note instead)
+    events.resetLine('rst', 'am')
+    events.saveNoRoad('rst', 'am', { mapKey = events.mapKey(st.line), recceVersion = ver, lengthM = 3000, gapM = 3000 })
+    T.check(menu.stageStatus('rst', st, true).status == 'osm' and menu.stageStatus('rst', st, true).live == true,
+      'osm: no road anywhere is flagged, and can still be driven')
+    local lrm = require('earthRally/liveRecce')
+    local hadAvail = lrm.available
+    lrm.available = function() return true end
+    T.check(select(2, rr.stageProblem('rst', st)) == 'osm' and rr.stageProblem('rst', st, true) == nil,
+      'osm: no road anywhere held out, or kept')
+    lrm.available = hadAvail
+    events.saveNoRoad('rst', 'am', { mapKey = 'another map', recceVersion = ver })
+    T.check(menu.stageStatus('rst', st, true).status == 'ready', 'osm: a note from another map of the stage is not read')
+    events.saveNoRoad('rst', 'am', { mapKey = events.mapKey(st.line), recceVersion = ver - 1 })
+    T.check(menu.stageStatus('rst', st, true).status == 'osm', 'osm: one from an older auto recce still counts')
+    events.saveNoRoad('rst', 'am', { mapKey = events.mapKey(st.line), recceVersion = ver })
+    matched('am')
+    T.check(events.noRoad('rst', 'am', st) == nil and menu.stageStatus('rst', st, true).status == 'ready',
+      'osm: a line saved later clears the note')
+    events.saveNoRoad('rst', 'am', { mapKey = events.mapKey(st.line), recceVersion = ver })
+    events.resetLine('rst', 'am')
+    T.check(events.noRoad('rst', 'am', st) == nil, 'osm: Reset clears the note')
+    -- (#30's rule is the same flag now: a 300 m gap on a long stage is Incomplete OSM data too)
+    T.check(events.osmIncomplete({ lengthM = 15000, gapM = 300 }) and not events.osmIncomplete({ lengthM = 15000, gapM = 200 })
+      and events.osmIncomplete({ lengthM = 800, gapM = 200 }), 'osm: over 250 m, or 20% of the stage')
+  end
+
   -- ------------------------------------------------------------ a file that will not delete is REPORTED
   -- The caller tells the player their line is gone; if the file is still there it would be back on the next poll.
   matched('am')

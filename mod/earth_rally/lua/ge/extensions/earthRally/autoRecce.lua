@@ -1303,6 +1303,12 @@ local function matchAndWrite(j)
   if not m then return finish(false, nil, why or 'the stage could not be matched', M.FAILED) end
   -- the same thing one step later: roads arrived, but none of them near enough the organisers' line to be used
   if (m.gapM or 0) >= (m.lengthM or 0) - M.OUT_STEP_M then
+    -- (noted, so the menu flags the stage Incomplete OSM data: events.noRoad. Not for the empty graph above, which is
+    --  BeamNG.Earth's roads being off, not the map lacking them)
+    if j.event and j.stage then
+      pcall(events.saveNoRoad, j.event.id, j.stage.id, { mapKey = events.mapKey(j.stage.line), recceVersion = M.VERSION,
+        lengthM = m.lengthM, gapM = m.gapM, date = os.date('!%Y-%m-%dT%H:%M:%SZ') })
+    end
     return finish(false, nil, string.format(
       'no part of the stage ran on a road (%.0f m of %.0f m is gap): nothing written', m.gapM or 0, m.lengthM or 0),
       M.NODATA)
