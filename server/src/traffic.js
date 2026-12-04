@@ -231,8 +231,8 @@ export async function postReport(req, env) {
   }
   const drop = () => env.DB.prepare("DELETE FROM traffic_reports WHERE id = ?").bind(r.id).run()
   const counts = await env.DB.prepare(`SELECT
-      SUM(reporter = ?2) AS mine, SUM(ip IS NOT NULL AND ip = ?3) AS addr, COUNT(*) AS everyone,
-      SUM(status IN ('issue', 'comment', 'pending')) AS writes
+      SUM(reporter = ?2) AS mine, SUM(ip IS NOT NULL AND ip = ?3) AS addr, SUM(test = 0) AS everyone,
+      SUM(test = 0 AND status IN ('issue', 'comment', 'pending')) AS writes
     FROM traffic_reports WHERE day = ?1`).bind(day, r.reporter, ipHash).first()
   if (counts.mine > PER_REPORTER_DAY || counts.addr > PER_ADDRESS_DAY) {
     await drop()
@@ -297,7 +297,7 @@ function adminOk(req, env) {
 export async function adminReport(req, url, env) {
   if (!adminOk(req, env)) return empty(401)
   if (url.pathname === "/v1/admin/inbox") {
-    const { results } = await env.DB.prepare(`SELECT id, day, status, mod, region, category, body FROM traffic_reports
+    const { results } = await env.DB.prepare(`SELECT id, day, status, mod, region, category, test, body FROM traffic_reports
       WHERE status = 'inbox' OR (status = 'pending' AND at < ?) ORDER BY at LIMIT 200`).bind(Date.now() - 600000).all()
     return json({ inbox: results.map(x => ({ ...x, body: x.body ? JSON.parse(x.body) : null })) })
   }
@@ -337,8 +337,7 @@ export async function trafficSummary(url, env) {
          (SELECT COUNT(DISTINCT session) FROM traffic_events WHERE day >= ?1 AND test = ?2) AS sessions,
          (SELECT COALESCE(SUM(minutes), 0) FROM traffic_events WHERE day >= ?1 AND event = 'drive' AND test = ?2) AS minutes,
          (SELECT COUNT(DISTINCT region) FROM traffic_events WHERE day >= ?1 AND event = 'drive' AND test = ?2) AS regions,
-         (SELECT MAX(day) FROM traffic_events WHERE test = ?2) AS last_day,
-         (SELECT COUNT(*) FROM traffic_events WHERE day >= ?1 AND test = 1) AS test_rows`, since, t),
+         (SELECT MAX(day) FROM traffic_events WHERE test = ?2) AS last_day`, since, t),
     q(`SELECT region, SUM(minutes) AS minutes, COUNT(DISTINCT session) AS sessions,
          SUM(CASE WHEN grade = 'real' THEN minutes ELSE 0 END) AS real,
          SUM(CASE WHEN grade = 'nearby' THEN minutes ELSE 0 END) AS nearby,
