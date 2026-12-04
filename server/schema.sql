@@ -38,7 +38,8 @@ CREATE TABLE IF NOT EXISTS traffic_events (
   region TEXT,                  -- drive: ISO 3166-2 (US-UT, DE-BY) or a country (FI)
   grade TEXT,                   -- drive: real | nearby | model | none (how good the traffic data was there)
   minutes INTEGER,              -- drive: minutes on highways in that region at that grade
-  code TEXT, module TEXT, message TEXT
+  code TEXT, module TEXT, message TEXT,
+  test INTEGER NOT NULL DEFAULT 0  -- 1: from the maintainer's own PC (helper tester switch), not a player
 );
 CREATE INDEX IF NOT EXISTS traffic_events_day ON traffic_events (day, event);
 CREATE INDEX IF NOT EXISTS traffic_events_session ON traffic_events (session);
@@ -47,6 +48,7 @@ CREATE INDEX IF NOT EXISTS traffic_events_err ON traffic_events (event, code, mo
 -- players, as installs (one row per install number and day, nothing linking it to a session)
 CREATE TABLE IF NOT EXISTS traffic_installs (
   install TEXT NOT NULL, day TEXT NOT NULL, mod TEXT, game TEXT, earth TEXT,
+  test INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (install, day)
 ) WITHOUT ROWID;
 
@@ -63,7 +65,8 @@ CREATE TABLE IF NOT EXISTS traffic_reports (
   issue INTEGER,                -- the GitHub issue it made or was added to
   bundle INTEGER NOT NULL DEFAULT 0,
   mod TEXT, region TEXT, category TEXT,
-  body TEXT                     -- inbox only: the cleaned report, kept until it is turned into an issue
+  body TEXT,                    -- inbox only: the cleaned report, kept until it is turned into an issue
+  test INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS traffic_reports_day ON traffic_reports (day, reporter);
 CREATE INDEX IF NOT EXISTS traffic_reports_status ON traffic_reports (status, at);

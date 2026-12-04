@@ -48,7 +48,7 @@ async function readJson(req, max) {
 // ---- stats
 
 const EVENTS = { session_start: [], drive: ["region", "grade", "minutes"], error: ["code", "module", "message"], install_seen: [] }
-const COLUMNS = ["day", "event", "session", "mod", "game", "earth", "region", "grade", "minutes", "code", "module", "message"]
+const COLUMNS = ["day", "event", "session", "mod", "game", "earth", "region", "grade", "minutes", "code", "module", "message", "test"]
 
 export function cleanTraffic(e) {
   if (!e || typeof e !== "object" || !EVENTS[e.event]) return null
@@ -72,12 +72,14 @@ export function cleanTraffic(e) {
 
 export async function postTrafficEvents(body, env) {
   if (!Array.isArray(body.events) || body.events.length > MAX_EVENTS) return empty(400)
-  const rows = body.events.map(cleanTraffic).filter(Boolean)
+  // test: the maintainer's own PCs (the helper's tester switch), kept apart from players on the dashboard
+  const test = body.test === true ? 1 : 0
+  const rows = body.events.map(cleanTraffic).filter(Boolean).map(r => ({ ...r, test }))
   const sql = `INSERT INTO traffic_events (${COLUMNS.join(", ")}) VALUES (${COLUMNS.map(() => "?").join(", ")})`
   const installs = [], bySession = new Map(), inserts = []
   for (const r of rows) {
-    if (r.event === "install_seen") installs.push(env.DB.prepare("INSERT OR IGNORE INTO traffic_installs (install, day, mod, game, earth) VALUES (?, ?, ?, ?, ?)")
-      .bind(r.install, r.day, r.mod ?? null, r.game ?? null, r.earth ?? null))
+    if (r.event === "install_seen") installs.push(env.DB.prepare("INSERT OR IGNORE INTO traffic_installs (install, day, mod, game, earth, test) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(r.install, r.day, r.mod ?? null, r.game ?? null, r.earth ?? null, r.test))
     else bySession.set(r.session, [...(bySession.get(r.session) || []), r])
   }
   for (const [session, mine] of bySession) {
@@ -149,13 +151,13 @@ export function cleanReport(b) {
     situation: { speed_kmh: num(s.speed_kmh, 0, 1000), fps: num(s.fps, 0, 1000), physics: num(s.physics, 0, 100),
       models: num(s.models, 0, 100000), tier: s.tier ? field(s.tier, 40) : null },
     errors: (Array.isArray(b.errors) ? b.errors : []).slice(0, 20).map(e => safeText(e, 300).replace(/\n/g, " ")).filter(Boolean),
-    gps: b.gps === true, screenshot: b.screenshot === true,
+    gps: b.gps === true, screenshot: b.screenshot === true, test: b.test === true,
   }
 }
 
 export function issueText(r, hasBundle) {
   const cat = CATEGORIES[r.category]
-  const title = "[In-game] " + cat + ": " + r.text.split("\n")[0].replace(/^[>#\s-]+/, "").slice(0, 60)
+  const title = (r.test ? "[Test] " : "[In-game] ") + cat + ": " + r.text.split("\n")[0].replace(/^[>#\s-]+/, "").slice(0, 60)
   const sit = r.situation, parts = []
   if (sit.speed_kmh != null) parts.push(sit.speed_kmh + " km/h")
   if (sit.fps != null) parts.push(sit.fps + " FPS")
@@ -170,7 +172,7 @@ export function issueText(r, hasBundle) {
     "### Situation", "", parts.length ? parts.join(" · ") : "not sent", "",
   ]
   if (r.errors.length) lines.push("### Errors", "", "```text", ...r.errors, "```", "")
-  lines.push("### Reporter", "", "In-game player (anonymous)", "",
+  lines.push("### Reporter", "", r.test ? "The maintainer's test PC" : "In-game player (anonymous)", "",
     "### Report", "", `Report \`${r.id}\`` + (hasBundle ? ` · private bundle: logs${r.gps ? ", GPS" : ""}${r.screenshot ? ", screenshot" : ""}` : " · no bundle"),
     "", "<!-- hwtraffic-report:" + r.id + " -->")
   return { title: safeText(title, 120).replace(/\n/g, " "), body: lines.join("\n") }
@@ -220,17 +222,19 @@ export async function postReport(req, env) {
   // open a second issue. It starts 'pending' with the issue text kept, so one the Worker never finished stays visible
   // in the inbox. Limits count it at once, so reports that arrive together can't all slip under them.
   const claim = await env.DB.prepare(`INSERT INTO traffic_reports (id, day, at, reporter, ip, sig, status, issue, bundle,
-    mod, region, category, body) VALUES (?, ?, ?, ?, ?, ?, 'pending', NULL, 0, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
-    .bind(r.id, day, Date.now(), r.reporter, ipHash, sig, r.mod, r.region, r.category, JSON.stringify({ title, body: text0 })).run()
+    mod, region, category, body, test) VALUES (?, ?, ?, ?, ?, ?, 'pending', NULL, 0, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
+    .bind(r.id, day, Date.now(), r.reporter, ipHash, sig, r.mod, r.region, r.category, JSON.stringify({ title, body: text0 }),
+      r.test ? 1 : 0).run()
   if (!claim.meta || claim.meta.changes !== 1) {
     const seen = await env.DB.prepare("SELECT status, issue FROM traffic_reports WHERE id = ?").bind(r.id).first()
     return json({ ok: true, status: seen ? seen.status : "pending", issue: seen && seen.issue != null ? seen.issue : null, repeat: true })
   }
   const drop = () => env.DB.prepare("DELETE FROM traffic_reports WHERE id = ?").bind(r.id).run()
   const counts = await env.DB.prepare(`SELECT
-      SUM(reporter = ?2) AS mine, SUM(ip IS NOT NULL AND ip = ?3) AS addr, COUNT(*) AS everyone,
-      SUM(status IN ('issue', 'comment', 'pending')) AS writes
-    FROM traffic_reports WHERE day = ?1`).bind(day, r.reporter, ipHash).first()
+      SUM(reporter = ?2) AS mine, SUM(ip IS NOT NULL AND ip = ?3) AS addr, SUM(test = ?4) AS everyone,
+      SUM(test = ?4 AND status IN ('issue', 'comment', 'pending')) AS writes
+    FROM traffic_reports WHERE day = ?1`).bind(day, r.reporter, ipHash, r.test ? 1 : 0).first()
+  // (the daily caps are kept per pool: tests never use up the players' quota, and "test" can't dodge it either)
   if (counts.mine > PER_REPORTER_DAY || counts.addr > PER_ADDRESS_DAY) {
     await drop()
     return json({ ok: false, error: "three reports a day: this one is kept and sent tomorrow", later: true }, 429)
@@ -251,7 +255,7 @@ export async function postReport(req, env) {
   // the same error already has an open issue from the last 30 days: added there as a comment
   if (sig) {
     const prev = await env.DB.prepare(`SELECT issue FROM traffic_reports WHERE sig = ? AND day >= ? AND status IN ('issue', 'comment')
-      AND issue IS NOT NULL ORDER BY at DESC LIMIT 1`).bind(sig, daysAgo(30)).first()
+      AND issue IS NOT NULL AND test = ? ORDER BY at DESC LIMIT 1`).bind(sig, daysAgo(30), r.test ? 1 : 0).first()
     if (prev) {
       const st = await github(env, "GET", `/repos/${TRAFFIC_REPO}/issues/${prev.issue}`)
       if (st.status === 200 && st.data && st.data.state === "open") {
@@ -266,7 +270,7 @@ export async function postReport(req, env) {
   }
   // Player text, though the token makes the maintainer its author (in-game marks it as a player's). "Something else"
   // may be an idea, not a bug: it gets no type label, and triage decides between bug and suggestion.
-  const labels = [...(r.category === "other" ? [] : ["bug"]), "from-player", "in-game", "needs-triage"]
+  const labels = [...(r.category === "other" ? [] : ["bug"]), r.test ? "from-agent" : "from-player", "in-game", "needs-triage"]
   const made = await github(env, "POST", `/repos/${TRAFFIC_REPO}/issues`, { title, body, labels })
   if (made.status === 201 && made.data && made.data.number) {
     await done("issue", made.data.number)
@@ -294,7 +298,7 @@ function adminOk(req, env) {
 export async function adminReport(req, url, env) {
   if (!adminOk(req, env)) return empty(401)
   if (url.pathname === "/v1/admin/inbox") {
-    const { results } = await env.DB.prepare(`SELECT id, day, status, mod, region, category, body FROM traffic_reports
+    const { results } = await env.DB.prepare(`SELECT id, day, status, mod, region, category, test, body FROM traffic_reports
       WHERE status = 'inbox' OR (status = 'pending' AND at < ?) ORDER BY at LIMIT 200`).bind(Date.now() - 600000).all()
     return json({ inbox: results.map(x => ({ ...x, body: x.body ? JSON.parse(x.body) : null })) })
   }
@@ -319,38 +323,41 @@ export async function adminReport(req, url, env) {
 export async function trafficSummary(url, env) {
   const days = Math.min(Math.max(Number(url.searchParams.get("days")) || 30, 1), KEEP_DAYS)
   const since = daysAgo(days - 1)
+  // the maintainer's tests (test = 1) are left out unless asked for: ?tests=1 shows only them
+  const tests = url.searchParams.get("tests") === "1"
+  const t = tests ? 1 : 0
   const q = (sql, ...b) => env.DB.prepare(sql).bind(...b)
   const [players, perDay, tot, regions, daily, mods, games, earths, errors, reports, reportDays] = await env.DB.batch([
     q(`SELECT
-         (SELECT COUNT(DISTINCT install) FROM traffic_installs) AS all_time,
-         (SELECT COUNT(DISTINCT install) FROM traffic_installs WHERE day >= ?1) AS in_range,
-         (SELECT COUNT(DISTINCT install) FROM traffic_installs WHERE day >= ?2) AS last7,
-         (SELECT COUNT(DISTINCT install) FROM traffic_installs WHERE day = ?3) AS today`, since, daysAgo(6), today()),
-    q("SELECT day, COUNT(*) AS players FROM traffic_installs WHERE day >= ? GROUP BY day ORDER BY day", since),
+         (SELECT COUNT(DISTINCT install) FROM traffic_installs WHERE test = ?4) AS all_time,
+         (SELECT COUNT(DISTINCT install) FROM traffic_installs WHERE day >= ?1 AND test = ?4) AS in_range,
+         (SELECT COUNT(DISTINCT install) FROM traffic_installs WHERE day >= ?2 AND test = ?4) AS last7,
+         (SELECT COUNT(DISTINCT install) FROM traffic_installs WHERE day = ?3 AND test = ?4) AS today`, since, daysAgo(6), today(), t),
+    q("SELECT day, COUNT(*) AS players FROM traffic_installs WHERE day >= ? AND test = ? GROUP BY day ORDER BY day", since, t),
     q(`SELECT
-         (SELECT COUNT(DISTINCT session) FROM traffic_events WHERE day >= ?1) AS sessions,
-         (SELECT COALESCE(SUM(minutes), 0) FROM traffic_events WHERE day >= ?1 AND event = 'drive') AS minutes,
-         (SELECT COUNT(DISTINCT region) FROM traffic_events WHERE day >= ?1 AND event = 'drive') AS regions,
-         (SELECT MAX(day) FROM traffic_events) AS last_day`, since),
+         (SELECT COUNT(DISTINCT session) FROM traffic_events WHERE day >= ?1 AND test = ?2) AS sessions,
+         (SELECT COALESCE(SUM(minutes), 0) FROM traffic_events WHERE day >= ?1 AND event = 'drive' AND test = ?2) AS minutes,
+         (SELECT COUNT(DISTINCT region) FROM traffic_events WHERE day >= ?1 AND event = 'drive' AND test = ?2) AS regions,
+         (SELECT MAX(day) FROM traffic_events WHERE test = ?2) AS last_day`, since, t),
     q(`SELECT region, SUM(minutes) AS minutes, COUNT(DISTINCT session) AS sessions,
          SUM(CASE WHEN grade = 'real' THEN minutes ELSE 0 END) AS real,
          SUM(CASE WHEN grade = 'nearby' THEN minutes ELSE 0 END) AS nearby,
          SUM(CASE WHEN grade = 'model' THEN minutes ELSE 0 END) AS model,
          SUM(CASE WHEN grade = 'none' THEN minutes ELSE 0 END) AS none
-         FROM traffic_events WHERE day >= ? AND event = 'drive' GROUP BY region ORDER BY minutes DESC LIMIT 200`, since),
+         FROM traffic_events WHERE day >= ? AND event = 'drive' AND test = ? GROUP BY region ORDER BY minutes DESC LIMIT 200`, since, t),
     q(`SELECT day, COUNT(DISTINCT session) AS sessions, SUM(CASE WHEN event = 'drive' THEN minutes ELSE 0 END) AS minutes
-         FROM traffic_events WHERE day >= ? GROUP BY day ORDER BY day`, since),
-    q("SELECT mod AS v, COUNT(DISTINCT session) AS n FROM traffic_events WHERE day >= ? GROUP BY mod ORDER BY n DESC", since),
-    q("SELECT game AS v, COUNT(DISTINCT session) AS n FROM traffic_events WHERE day >= ? GROUP BY game ORDER BY n DESC", since),
-    q("SELECT earth AS v, COUNT(DISTINCT session) AS n FROM traffic_events WHERE day >= ? GROUP BY earth ORDER BY n DESC", since),
+         FROM traffic_events WHERE day >= ? AND test = ? GROUP BY day ORDER BY day`, since, t),
+    q("SELECT mod AS v, COUNT(DISTINCT session) AS n FROM traffic_events WHERE day >= ? AND test = ? GROUP BY mod ORDER BY n DESC", since, t),
+    q("SELECT game AS v, COUNT(DISTINCT session) AS n FROM traffic_events WHERE day >= ? AND test = ? GROUP BY game ORDER BY n DESC", since, t),
+    q("SELECT earth AS v, COUNT(DISTINCT session) AS n FROM traffic_events WHERE day >= ? AND test = ? GROUP BY earth ORDER BY n DESC", since, t),
     q(`SELECT code, module, mod, COUNT(*) AS times, COUNT(DISTINCT session) AS sessions, MAX(day) AS last,
          substr(MAX(printf('%012d', id) || message), 13) AS message
-         FROM traffic_events WHERE event = 'error' AND day >= ? GROUP BY code, module, mod ORDER BY sessions DESC LIMIT 100`, since),
-    q(`SELECT id, day, status, issue, mod, region, category FROM traffic_reports WHERE day >= ? ORDER BY at DESC LIMIT 100`, since),
-    q(`SELECT day, COUNT(*) AS n, SUM(status = 'inbox') AS inbox FROM traffic_reports WHERE day >= ? GROUP BY day ORDER BY day`, since),
+         FROM traffic_events WHERE event = 'error' AND day >= ? AND test = ? GROUP BY code, module, mod ORDER BY sessions DESC LIMIT 100`, since, t),
+    q(`SELECT id, day, status, issue, mod, region, category FROM traffic_reports WHERE day >= ? AND test = ? ORDER BY at DESC LIMIT 100`, since, t),
+    q(`SELECT day, COUNT(*) AS n, SUM(status = 'inbox') AS inbox FROM traffic_reports WHERE day >= ? AND test = ? GROUP BY day ORDER BY day`, since, t),
   ])
   return json({
-    days, since, repo: TRAFFIC_REPO, mode: env.REPORT_MODE || "github",
+    days, since, tests, repo: TRAFFIC_REPO, mode: env.REPORT_MODE || "github",
     players: { ...players.results[0], daily: perDay.results }, totals: tot.results[0],
     regions: regions.results, daily: daily.results,
     versions: { mod: mods.results, game: games.results, earth: earths.results },
