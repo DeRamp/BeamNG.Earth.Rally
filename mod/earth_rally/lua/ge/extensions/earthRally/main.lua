@@ -1919,14 +1919,18 @@ function M.uiHelperPrompt(what, dontShow)
 end
 
 -- The Leaderboards helper installed from the game (helperInstall.lua): for the pop-up and the leaderboard card.
--- { can (BeamNG.Earth's add-ons are there), step, text, error, notice, manual }
+-- { can (BeamNG.Earth's add-ons are there), installed, running (its card on BeamNG.Earth's list), step, text, error,
+-- notice, manual }
 local function helperConnected()
   local ok, st = pcall(online.status)
   return ok and type(st) == 'table' and st.connected == true
 end
 function M.helperInstallState()
   local job = helperInstall.state()
-  return { can = helperInstall.available(), step = job and job.step or nil, text = job and job.text or nil,
+  local okC, c = pcall(helperInstall.card)
+  c = okC and c or nil
+  return { can = helperInstall.available(), installed = c and c.installed or false, running = c and c.running or false,
+    step = job and job.step or nil, text = job and job.text or nil,
     error = job and job.error or nil, notice = helperInstall.NOTICE, manual = helperInstall.MANUAL }
 end
 

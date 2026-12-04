@@ -6,10 +6,10 @@
   <EarthRallyDialog :width="720">
     <h1>Add Earth Rally Leaderboards</h1>
     <template v-if="auto">
-      <p>{{ install.notice }}</p>
-      <p v-if="busy" class="er-dlg-small">{{ install.text }}</p>
-      <p v-else-if="install.step === 'done'" class="er-dlg-small">{{ install.text }}</p>
-      <p v-else-if="install.step === 'failed'" class="er-dlg-small er-bad">{{ install.text }}</p>
+      <p v-if="!install.installed">{{ install.notice }}</p>
+      <p v-else>The Leaderboards helper is installed but not running.</p>
+      <p v-if="!onlineOn && !started" class="er-dlg-small">Sent when Leaderboards are on: your board name, the stage, the car, the time and where the car went.</p>
+      <p v-if="started" class="er-dlg-small" :class="{ 'er-bad': install.step === 'failed' || install.step === 'quiet' }">{{ install.text }}</p>
     </template>
     <template v-else>
       <p>Leaderboards compare your stage times with other players. They need a small helper add-on beside the game.</p>
@@ -22,12 +22,13 @@
       <p v-if="!onlineOn" class="er-dlg-small">Then turn on <b>Settings › Leaderboards</b> here.</p>
     </template>
     <div class="er-dlg-btns">
-      <template v-if="auto && !started">
+      <BngButton v-if="busy" ref="main" :accent="ACCENTS.outlined" @click="close(false)">Hide</BngButton>
+      <BngButton v-else-if="install && install.step === 'done'" ref="main" :accent="ACCENTS.outlined" @click="close(false)">Close</BngButton>
+      <template v-else-if="auto">
         <BngButton :accent="ACCENTS.outlined" @click="close(true)">Don't show again</BngButton>
         <BngButton :accent="ACCENTS.outlined" @click="close(false)">Not now</BngButton>
-        <BngButton ref="main" :accent="ACCENTS.main" @click="doInstall">{{ onlineOn ? "Install" : "Install and turn on" }}</BngButton>
+        <BngButton ref="main" :accent="ACCENTS.main" @click="doInstall">{{ mainLabel }}</BngButton>
       </template>
-      <BngButton v-else-if="auto" ref="main" :accent="ACCENTS.outlined" @click="close(false)">{{ busy ? "Hide" : "Close" }}</BngButton>
       <template v-else>
         <BngButton :accent="ACCENTS.outlined" @click="close(true)">Don't show again</BngButton>
         <BngButton ref="main" :accent="ACCENTS.outlined" @click="close(false)">Got it</BngButton>
@@ -44,16 +45,21 @@ import { helperPromptClose, helperInstall, focusButton } from "./store.js"
 
 const props = defineProps({ onlineOn: Boolean, install: Object })
 const main = ref(null)
-// (the one-press install when BeamNG.Earth's add-ons are there; once pressed, its progress, or why it failed and the
-// steps by hand)
+// (the one-press install when BeamNG.Earth's add-ons are there; once pressed, its progress, then Close when the helper
+// answers, or Try again with why it did not)
 const started = computed(() => !!(props.install && props.install.step))
 const auto = computed(() => !!(props.install && props.install.can) || started.value)
-const busy = computed(() => started.value && props.install.step !== "done" && props.install.step !== "failed")
+const busy = computed(() => started.value && !["done", "quiet", "failed"].includes(props.install.step))
+const mainLabel = computed(() => {
+  const i = props.install || {}
+  if (i.step === "failed" || i.step === "quiet") return "Try again"
+  return (i.installed ? "Start" : "Install") + (props.onlineOn ? "" : " and turn on")
+})
 function close(dontShow) { helperPromptClose(dontShow) }
 function doInstall() { helperInstall() }
 // (the controller's A lands on the main button, not on the page under the pop-up; again when the buttons change)
 onMounted(() => nextTick(() => focusButton(main.value)))
-watch(started, () => nextTick(() => focusButton(main.value)))
+watch(busy, () => nextTick(() => focusButton(main.value)))
 </script>
 
 <style lang="scss" scoped>

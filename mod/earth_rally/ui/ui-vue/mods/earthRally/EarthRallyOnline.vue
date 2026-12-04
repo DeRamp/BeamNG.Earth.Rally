@@ -29,16 +29,27 @@
       <b>{{ o.install.text }}</b>
     </div>
 
-    <div v-else-if="!o.status.connected && canInstall && o.install.step !== 'failed'" class="er-empty">
+    <div v-else-if="!o.status.connected && canInstall && (o.install.step === 'failed' || o.install.step === 'quiet')" class="er-empty">
+      <b>Can't reach the leaderboard</b>
+      {{ o.install.text }}
+      <div class="er-row"><BngButton :accent="ACCENTS.main" @click="install">Try again</BngButton></div>
+      <div v-if="o.status.error" class="er-why">{{ o.status.error }}</div>
+    </div>
+
+    <div v-else-if="!o.status.connected && canInstall && !o.install.installed" class="er-empty">
       <b>Leaderboards need the helper</b>
       {{ o.install.notice }}
       <div class="er-row"><BngButton :accent="ACCENTS.main" @click="install">Install</BngButton></div>
     </div>
 
+    <div v-else-if="!o.status.connected && canInstall && !o.install.running" class="er-empty">
+      <b>The helper is not running</b>
+      <div class="er-row"><BngButton :accent="ACCENTS.main" @click="install">Start</BngButton></div>
+    </div>
+
     <div v-else-if="!o.status.connected" class="er-empty">
       <b>Can't reach the leaderboard</b>
-      <template v-if="o.install && o.install.step === 'failed'">{{ o.install.text }}</template>
-      <template v-else>
+      <template v-if="!canInstall">
         In BeamNG.Earth: <strong>Add-ons</strong> &gt; <strong>Add from GitHub</strong>, paste <i>DeRamp/earth-rally-leaderboards</i>,
         <strong>Install</strong>, then <strong>Start</strong> (tick <strong>Start with BeamNG.Earth</strong>).
       </template>
@@ -112,7 +123,7 @@ const b = computed(() => (o.value && o.value.board) || {})
 const canInstall = computed(() => !!(o.value && o.value.install && o.value.install.can))
 const installing = computed(() => {
   const st = o.value && o.value.install && o.value.install.step
-  return !!st && st !== "done" && st !== "failed"
+  return !!st && !["done", "quiet", "failed"].includes(st)
 })
 function install() { helperInstall(() => refresh(false)) }
 const data = computed(() => b.value.data || null)
