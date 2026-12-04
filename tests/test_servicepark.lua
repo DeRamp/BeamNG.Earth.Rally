@@ -411,7 +411,7 @@ local function gridChecks(lay, name)
   -- no lane ends blind: each lane's ends meet a cross street, a way in or another lane
   local blind = 0
   for i, w in ipairs(ways) do
-    if w.kind == 'lane' then
+    if w.kind == 'lane' or w.kind == 'cross' then
       for _, e in ipairs({ { w[1], w[2] }, { w[3], w[4] } }) do
         local met = false
         for j, o in ipairs(ways) do
@@ -426,7 +426,15 @@ local function gridChecks(lay, name)
       end
     end
   end
-  T.check(blind == 0, name .. ': no lane ends blind (' .. blind .. ')')
+  T.check(blind == 0, name .. ': no lane or cross street ends blind (' .. blind .. ')')
+  -- the warning before Service out: beside the way, on no crew's pitch
+  local onPitch = false
+  for _, it in ipairs(lay.items) do
+    if it.kind == 'tcWarnOut' then
+      for _, p in ipairs(lay.pitches or {}) do if sp.inside(p, it.x, it.y) then onPitch = true end end
+    end
+  end
+  T.check(not onPitch, name .. ': the warning before Service out on no pitch')
   -- the way through: along the park's ways, from the road to the road (your bay aside), never turned back on itself
   local bay = lay.stops.bay
   local off, back = 0, 0
@@ -558,6 +566,11 @@ do
   local best = sp.generate(w, { cars = 40 })
   T.check(best and best.whole and best.rect.cx < 40, 'organisers\' lot: kept over a bigger one (' ..
     tostring(best and best.rect.cx) .. ')')
+  -- their point only a guess from an address: not theirs, the bigger one
+  w.pointW = 0.6
+  local guess = sp.generate(w, { cars = 40 })
+  T.check(guess and guess.whole and guess.rect.cx > 40, 'organisers\' lot: not on a geocoded guess (' ..
+    tostring(guess and guess.rect.cx) .. ')')
 end
 
 T.done('test_servicepark')

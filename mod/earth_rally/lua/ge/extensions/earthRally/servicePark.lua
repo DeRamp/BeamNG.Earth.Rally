@@ -856,6 +856,7 @@ end
 -- the lot every WINDOW_STEP_M both ways and turned either way round (its road side the long side nearer a road);
 -- the one passing every check nearest the point is kept (or, when none passes, the nearest that failed, to show why)
 M.WINDOW_STEP_M = 4
+M.OWN_CORNER_COST = 40      -- your pitch the first past a corner: this much further, as it were (a hairpin into the bay)
 M.WINDOW_GRID_TRIES = 5     -- a service park's windows whose grid is tried, nearest first
 local function windowIn(W, R, kind, cands, poly)
   if 2 * R.hl < M.L_MIN or 2 * R.hw < M.W_MIN then
@@ -1973,14 +1974,14 @@ local function gridLayout(W, c, cars)
       best = nb
     end
     -- (where it ends up nearer the road than the way in's own point: straight from the road)
-    if e.rx and len(best.x - e.rx, best.y - e.ry) < len(e.x - e.rx, e.y - e.ry) then
+    if e.rx and len(best.x - e.rx, best.y - e.ry) + 2 < len(e.x - e.rx, e.y - e.ry)
+      and leg(e.rx, e.ry, best.x, best.y) then
       e.x, e.y = e.rx, e.ry
       best.pts = { { best.x, best.y } }
     end
     -- (where it ends up just by the way in: straight there)
-    if len(best.x - e.x, best.y - e.y) <= LW then best.pts = { { best.x, best.y } } end
+    if len(best.x - e.x, best.y - e.y) <= LW and leg(e.x, e.y, best.x, best.y) then best.pts = { { best.x, best.y } } end
     local node = best.node
-    if best.edge then opened[best.edge.key] = true end
     -- (a lane's blind end the way in meets: that lane leads somewhere after all)
     if type(node) == 'string' and node:sub(1, 1) == 'e' then
       for _, q in ipairs(E) do if q.u == node or q.v == node then opened[q.key] = true end end
@@ -2088,9 +2089,24 @@ local function gridLayout(W, c, cars)
   local filled = {}
   for i = 1, min(#free, cars) do filled[i] = free[i] end
   if #filled == 0 then return fail end
-  local own
+  -- (yours: the one nearest the ways in and out; not the first past a corner, where the bay would be a hairpin)
+  local function ownCost(p)
+    local room, bestD = math.huge, math.huge
+    for _, e in ipairs(E) do
+      if e.key == p.seg then
+        for _, n in ipairs({ e.u, e.v }) do
+          if dIn[n] and P[n].a and dIn[n] + abs(P[n].a - p.a) < bestD then
+            bestD, room = dIn[n] + abs(P[n].a - p.a), abs(P[n].a - p.a)
+          end
+        end
+      end
+    end
+    return p.dIn + p.dOut + (room < LW / 2 + M.BAY_D + 2 and M.OWN_CORNER_COST or 0)
+  end
+  local own, ownC
   for _, p in ipairs(filled) do
-    if not own or p.dIn + p.dOut < own.dIn + own.dOut - 1e-6 then own = p end
+    local cst = ownCost(p)
+    if not own or cst < ownC - 1e-6 then own, ownC = p, cst end
   end
   -- your stop: in the lane in front of your tent
   local sx, sy = at(F, own.a, bs[own.k])
@@ -2169,24 +2185,37 @@ local function gridLayout(W, c, cars)
   for i, cap in ipairs(plan.caps or {}) do
     if touched[cap.u] and touched[cap.v] then keep['K' .. i] = true end
   end
-  -- (no way kept ends blind: a kept piece's end that meets no other is carried on, a cross street first, then the
-  -- lane on, until it meets the rest)
-  for _ = 1, 200 do
+  -- (no way kept ends blind: a kept piece's end that meets no other is carried on by the shortest way to the rest)
+  local open = {}
+  for _, e in ipairs(E) do if not (segOf[e.key] and segOf[e.key].blind) then open[#open + 1] = e end end
+  local stuck = {}
+  for _ = 1, 100 do
     local deg = { [nIn] = 1, [nOut] = 1 }
     for _, e in ipairs(E) do
       if keep[e.key] then deg[e.u], deg[e.v] = (deg[e.u] or 0) + 1, (deg[e.v] or 0) + 1 end
     end
-    local pick
-    for _, e in ipairs(E) do
-      if not keep[e.key] and (deg[e.u] == 1 or deg[e.v] == 1) and not (segOf[e.key] and segOf[e.key].blind) then
-        local cross = e.key:sub(1, 1) == 'C' or e.key:sub(1, 1) == 'K'
-        if not pick or (cross and not pick.cross) or (cross == pick.cross and e.key < pick.e.key) then
-          pick = { e = e, cross = cross }
-        end
+    local dead
+    local names = {}
+    for n in pairs(deg) do names[#names + 1] = n end
+    table.sort(names, function(a, b) return tostring(a) < tostring(b) end)
+    for _, n in ipairs(names) do if deg[n] == 1 and not stuck[n] then dead = n break end end
+    if not dead then break end
+    -- (over the pieces not yet kept, to the nearest kept one)
+    local free_ = {}
+    for _, e in ipairs(open) do if not keep[e.key] then free_[#free_ + 1] = e end end
+    local dd, pv = graphDist(P, free_, dead)
+    local tgt, td
+    for n, d in pairs(dd) do
+      if n ~= dead and (deg[n] or 0) >= 1 and (not td or d < td - 1e-9 or (abs(d - td) <= 1e-9 and tostring(n) < tostring(tgt))) then
+        tgt, td = n, d
       end
     end
-    if not pick then break end
-    keep[pick.e.key] = true
+    local added = false
+    if tgt then
+      local _, es = graphPath(pv, dead, tgt)
+      for _, e in ipairs(es or {}) do if not keep[e.key] then keep[e.key] = true added = true end end
+    end
+    if not added then stuck[dead] = true end
   end
   -- (each kept piece from end to end, run on over the junctions; in one order every time)
   local keys = {}
@@ -2512,6 +2541,11 @@ local function wholeLot(W, lot, purpose, cands)
     end
   end
   c.hits = hitsOf(W, lot.poly)
+  -- (theirs: one of the organisers' points in it by GPS, not a guess from an address)
+  c.org = 0
+  for _, h in ipairs(hintsOf(W)) do
+    if h[3] >= M.POINT_W and polyDist(lot.poly, h[1], h[2]) <= M.HINT_HIT_M then c.org = c.org + 1 end
+  end
   c.entrances = ents
   add(cands, c)
 end
@@ -2659,7 +2693,7 @@ local function scoreOf(W, c)
   end
   -- (a service park on the lot the organisers put it in stays there, whatever room it has for the field: Aidan,
   -- 2026-12-03. Theirs: their stop's point in it, or one of their other places' by GPS, not a guess from an address)
-  if W.purpose ~= 'parc' and c.whole and (c.hits or 0) >= M.POINT_W then
+  if W.purpose ~= 'parc' and c.whole and (c.org or 0) > 0 then
     short = short / M.SHORT_W_SERVICE * M.SHORT_W_ORGANISED      -- (between two of theirs, the roomier)
   end
   if c.whole then
@@ -3611,7 +3645,18 @@ function M.generate(world, opts)
         end
         if tx then
           local off = best.layout.grid and M.GRID_LANE_W / 2 + 1 or 2.5   -- (beside the lane, not in it)
-          it.x, it.y, it.dx, it.dy = x + ty * off, y - tx * off, tx, ty
+          -- (on a grid, the side with no crew's pitch there; else on the lane's edge)
+          local side = 1
+          if best.layout.grid then
+            local function free(sg)
+              for _, b in ipairs(best.layout.blocks or {}) do
+                if inside(b, x + ty * off * sg, y - tx * off * sg, -0.6) then return false end
+              end
+              return true
+            end
+            if free(1) then side = 1 elseif free(-1) then side = -1 else off = M.GRID_LANE_W / 2 - 0.3 end
+          end
+          it.x, it.y, it.dx, it.dy = x + ty * off * side, y - tx * off * side, tx, ty
         end
       end
     end
