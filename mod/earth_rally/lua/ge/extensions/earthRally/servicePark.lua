@@ -82,6 +82,7 @@ M.CROSS_CLEAR_M = 10        -- a parc exposé's cars this far either side of a c
 M.FIELD_DEFAULT = 40        -- (no field given)
 M.BOARD_CLEAR_M = 9          -- crews' places this far from the time control boards
 M.WARN_OUT_M = 15            -- the yellow before Service out this far back along the way out
+M.WARN_OUT_MIN_M = 10        -- and no nearer the boards than this, as the crow flies
 M.WARN_M = 25               -- the yellow warning this far before the way in
 M.MAX_LOT_SLOPE = 0.08
 M.MAX_LOT_BUMP_M = 1.5
@@ -3650,9 +3651,16 @@ function M.generate(world, opts)
     -- WARN_OUT_M back as it finds such a place)
     local function clear(x, y)
       local L = best.layout
+      -- (well before the boards as the driver sees it, and inside the park)
+      if len(x - out[1], y - out[2]) < M.WARN_OUT_MIN_M then return false end
+      if best.poly and not inPoly(best.poly, x, y) then return false end
+      if not best.poly and best.rect and not inside(best.rect, x, y, 0.5) then return false end
+      for _, rd in ipairs(gridNear(W.roadGrid, rect(x, y, 1, 0, 0.6, 0.6), 8)) do
+        if segDist(x, y, rd[1], rd[2], rd[3], rd[4]) <= (rd.road and rd.road.half or 3) + 1 then return false end
+      end
       for _, b in ipairs(L.blocks or {}) do if inside(b, x, y, -0.6) then return false end end
       for _, wy in ipairs(L.ways or {}) do
-        if segDist(x, y, wy[1], wy[2], wy[3], wy[4]) <= (wy.half or 3) + 0.4 then return false end
+        if segDist(x, y, wy[1], wy[2], wy[3], wy[4]) <= (wy.half or 3) + 0.9 then return false end
       end
       local r = rect(x, y, 1, 0, 0.6, 0.6)
       for _, t in ipairs(gridNear(W.tGrid, r, 2)) do if len(t[1] - x, t[2] - y) < 1.5 then return false end end
@@ -3663,9 +3671,15 @@ function M.generate(world, opts)
       if it.kind == 'tcWarnOut' and k and k > 1 then
         if best.layout.grid then
           local done = false
+          -- (never back past your bay: the warning is for leaving)
+          local bay, toBay = best.layout.stops.bay, math.huge
+          for dd = 0, 120 do
+            local bx_, by_ = back(dd)
+            if bay and len(bx_ - bay.cx, by_ - bay.cy) < 3 then toBay = dd break end
+          end
           for step = 0, 2 * M.WARN_OUT_M do
             local dist = M.WARN_OUT_M + ((step % 2 == 0) and step / 2 or -(step + 1) / 2)
-            if dist >= 6 then
+            if not done and dist >= 6 and dist <= toBay - 4 then
               local x, y, tx, ty = back(dist)
               if tx then
                 for _, sg in ipairs({ 1, -1 }) do

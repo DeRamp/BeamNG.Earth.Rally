@@ -433,9 +433,10 @@ local function gridChecks(lay, name)
     if it.kind == 'tcWarnOut' then
       for _, p in ipairs(lay.pitches or {}) do if sp.inside(p, it.x, it.y) then onPitch = true end end
       if onWay(lay, it.x, it.y, nil, nil) then onPitch = true end
+      if math.sqrt((it.x - lay.stops.outAt[1]) ^ 2 + (it.y - lay.stops.outAt[2]) ^ 2) < sp.WARN_OUT_MIN_M - 0.01 then onPitch = true end
     end
   end
-  T.check(not onPitch, name .. ': the warning before Service out on no pitch and no way')
+  T.check(not onPitch, name .. ': the warning before Service out on no pitch and no way, well before the boards')
   -- the way through: along the park's ways, from the road to the road (your bay aside), never turned back on itself
   local bay = lay.stops.bay
   local off, back = 0, 0
