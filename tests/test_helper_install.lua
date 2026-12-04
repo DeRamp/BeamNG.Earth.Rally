@@ -83,7 +83,37 @@ H.start(function() return false end)
 run(H.CONNECT_S + 5)
 T.check(H.state().step == 'quiet' and not H.busy(), 'started but no hello: quiet after CONNECT_S')
 T.check(H.card().installed and H.card().running, 'the card as the page sees it')
+local late = false
+H.reset()
+fake({ listed = true, installed = true })
+H.start(function() return late end)
+run(H.CONNECT_S + 5)
+late = true
+run(1)
+T.check(H.state().step == 'done', 'quiet, then the hello: done')
+H.clear()
+T.check(H.state() == nil, 'a finished install forgotten on the next menu open')
+H.reset()
+fake({ listed = true, installed = true })
+H.start(function() return false end)
+run(H.CONNECT_S + 5)
 T.check(H.start().step == 'find', 'quiet: Try again starts over')
+H.clear()
+T.check(H.state() ~= nil, 'an install under way is not forgotten')
+
+-- the list not loaded yet: nothing added until it is
+H.reset()
+f = fake({ listed = true, installed = true, running = true })
+local listed = f.addons
+f.addons = {}
+local rawUi = f.api.uiAddons
+f.api.uiAddons = function() local r = rawUi() r.loaded = (f.addons == listed) return r end
+H.start(function() return true end)
+run(3)
+T.check(#f.calls == 0, 'list not loaded: nothing added')
+f.addons = listed
+run(4)
+T.check(#f.calls == 1 and f.calls[1] == 'manage er autostart_on' and H.state().step == 'done', 'list loaded: found, not added')
 
 -- the start refused by BeamNG.Earth's server: failed with the steps, not quiet
 H.reset()

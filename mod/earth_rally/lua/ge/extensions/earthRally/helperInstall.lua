@@ -15,7 +15,8 @@ M.REPO = 'DeRamp/earth-rally-leaderboards'
 M.TIMEOUT_S = 120             -- no progress (a new step, or a new download status) this long: given up
 M.APP_GONE_CHECKS = 5         -- BeamNG.Earth's app not connected this many checks in a row: given up
 M.STEP_S = 1
-M.CONNECT_S = 20              -- after Start, the helper given this long to say hello ('quiet' after)
+M.CONNECT_S = 60              -- after Start, the helper given this long to say hello ('quiet' after; a hello
+                              -- later still makes it done)
 M.MANUAL = 'In BeamNG.Earth, open Add-ons > Add from GitHub, paste DeRamp/earth-rally-leaderboards, press Install, '
   .. 'then Start, and tick "Start with BeamNG.Earth".'
 M.NOTICE = 'Leaderboards need a small helper program by DeRamp (not made by BeamNG.Earth) that runs beside the game '
@@ -86,6 +87,7 @@ end
 -- Each frame (main.lua onUpdate), real time.
 function M.update(dt)
   clock = clock + (dt or 0)
+  if job and job.step == 'quiet' and connected and connected() then job.step, job.text = 'done', 'Leaderboards are ready.' end
   if not M.busy() then return end
   job.wait = job.wait - (dt or 0)
   if job.wait > 0 then return end
@@ -105,7 +107,7 @@ function M.update(dt)
     and (job.step == 'installing' or job.step == 'starting') then fail(c.status.text) return end
   if job.step == 'find' then
     if c then job.id, job.step = c.id, 'install'
-    elseif type(st) == 'table' then
+    elseif type(st) == 'table' and st.loaded ~= false then   -- (not listed once the list is there: added)
       local _, err = call('uiAddonAdd', M.REPO)
       if err then fail(err) return end
       job.step = 'adding'
@@ -138,5 +140,7 @@ end
 -- { step, text, error } or nil
 function M.state() return job end
 function M.reset() job, clock, connected = nil, 0, nil end
+-- A finished install forgotten (each menu open: the page then says what is true now, not how the last press ended).
+function M.clear() if not M.busy() then job = nil end end
 
 return M

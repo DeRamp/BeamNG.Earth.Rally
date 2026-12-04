@@ -402,7 +402,7 @@ function M.onUiChangedState(toState)
   statsMenuUp = menuOpen
   if menuOpen and not was then pcall(stats.sessionStart) pcall(stats.flushSoon) pcall(online.forgetBoards) end
   -- (#77) the Leaderboards helper looked for once per menu open: the pop-up if it does not answer
-  if menuOpen and not was then helperDone = false nameDone = false pcall(online.probeStart) end
+  if menuOpen and not was then helperDone = false nameDone = false pcall(online.probeStart) pcall(helperInstall.clear) end
   if was and not menuOpen then pcall(stats.menuClosed) end
   -- Our own full-screen page counts too: it is not called 'menu...' but it is just as much in the way. So does
   -- BeamNG.Earth's world map, a route of its own ('beamngEarthMap', its credits.lua MAP_ROUTE).
@@ -1851,7 +1851,7 @@ function M.uiState()
   local a = rallyRun.active()
   s.rallyActive = a and { id = a.eventId, name = a.name, done = a.done or nil } or nil
   s.helperPrompt = M.helperPromptWanted() or nil
-  s.helperInstall = M.helperInstallState()
+  s.helperInstall = M.helperInstallState(s.helperPrompt == true)
   s.namePrompt = (not s.helperPrompt and M.namePromptWanted()) or nil
   -- (the name pop-up's last Save: { asking } or { ok, error }, as uiOnline's naming)
   s.naming = s.namePrompt and online.lastRegister or nil
@@ -1925,10 +1925,14 @@ local function helperConnected()
   local ok, st = pcall(online.status)
   return ok and type(st) == 'table' and st.connected == true
 end
-function M.helperInstallState()
+-- withCard: read the card (BeamNG.Earth's list) too; only when the page shows the pop-up or can't reach the helper.
+function M.helperInstallState(withCard)
   local job = helperInstall.state()
-  local okC, c = pcall(helperInstall.card)
-  c = okC and c or nil
+  local c = nil
+  if withCard then
+    local okC, v = pcall(helperInstall.card)
+    c = okC and v or nil
+  end
   return { can = helperInstall.available(), installed = c and c.installed or false, running = c and c.running or false,
     step = job and job.step or nil, text = job and job.text or nil,
     error = job and job.error or nil, notice = helperInstall.NOTICE, manual = helperInstall.MANUAL }
@@ -1943,7 +1947,7 @@ function M.uiHelperInstall()
     local job = helperInstall.start(helperConnected)
     log('I', logTag, 'helper install: ' .. tostring(job and job.step) .. (job and job.error and (' (' .. job.error .. ')') or ''))
   end
-  return { ok = true, install = M.helperInstallState() }
+  return { ok = true, install = M.helperInstallState(true) }
 end
 
 -- The page to open at, once (the menu page asks as it opens): { view, eventId, stageId } or nil.
@@ -2035,7 +2039,7 @@ function M.uiOnline(eventId, stageId, board, force)
     if okD and type(d) == 'table' and type(d.current) == 'table' and d.current.key then okB, cls = pcall(online.boardFor, d) end
     b = (okB and cls) or 'stock'    -- (no car: Stock)
   end
-  local out = { status = online.status(), boardName = b, naming = online.lastRegister, install = M.helperInstallState() }
+  local out = { status = online.status(), boardName = b, naming = online.lastRegister, install = M.helperInstallState(not online.status().connected) }
   if out.status.on then
     local desc = onlineDesc(eventId, stageId)
     out.hasLine = desc ~= nil
