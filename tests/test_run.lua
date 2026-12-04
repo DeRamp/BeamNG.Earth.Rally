@@ -4728,6 +4728,65 @@ do
       'stop check-in: the Results tab gets the passes, stops and road total')
     rallyRun.endRally()
     rallyRun.abandon('test19t')
+    -- (service parks) A stop whose park is down: the GPS through its Service in boards to the bay, checked in as the
+    -- car passes the boards (on time here), done only once stopped in the bay (not at the point, nor late at the bay
+    -- for the clock). The park itself stood in for (test_parksite.lua runs the real one).
+    do
+      local ps = require('earthRally/parkSite')
+      local saved = {}
+      for _, k in ipairs({ 'want', 'up', 'key', 'stops', 'inBay', 'toIn', 'bayPose', 'carInside', 'working', 'leave',
+        'clear', 'update' }) do saved[k] = ps[k] end
+      local inLat, inLon = parkLat - 0.0005, parkLon
+      local bayLat, bayLon = parkLat + 0.0002, parkLon + 0.0002
+      local wanted, gpsRoutes = {}, {}
+      local oldRoute = beamngEarth_api.gpsSetRoute
+      beamngEarth_api.gpsSetRoute = function(pts) gpsRoutes[#gpsRoutes + 1] = pts return true end
+      local function gm(lat, lon, x, y) local gx, gy = toGame(lat, lon) return math.sqrt((x - gx) ^ 2 + (y - gy) ^ 2) end
+      ps.want = function(stop) wanted[#wanted + 1] = stop end
+      ps.up = function() return #wanted > 0 end
+      ps.key = function() return wanted[#wanted] and wanted[#wanted].key end
+      ps.working = function() return false end
+      ps.stops = function() return { inAt = { lat = inLat, lon = inLon }, outAt = { lat = inLat, lon = inLon },
+        bay = { lat = bayLat, lon = bayLon }, lane = {} } end
+      ps.inBay = function(x, y, m) local d = gm(bayLat, bayLon, x, y) return d, d <= 2 + (m or 0) end
+      ps.toIn = function(x, y) return gm(inLat, inLon, x, y) end
+      ps.bayPose = function() local x, y = toGame(bayLat, bayLon) return { x = x, y = y }, { x = 1, y = 0 } end
+      ps.carInside = function() return false end
+      ps.leave, ps.clear, ps.update = function() end, function() end, function() end
+      car.lat, car.lon, car.speed = parkLat, parkLon, 0
+      T.check(rallyRun.start('test19t', { mode = 'casual', class = 'L4WD' }), 'park: started')
+      rframes(60)
+      R = rallyRun.active()
+      T.check(rallyRun.goNext() and runner.approaching(), 'park: on the transit to SS1')
+      wanted = {}
+      rallyRun.onFinished({ timeS = 200, stageS = 200, penaltyS = 0, startT = t0 + 20 * 60, finishT = t0 + 25 * 60 })
+      local w = wanted[1]
+      T.check(w and w.key == rallyRun._parkKey(3) and w.place.name == 'Park' and #w.from == 1 and #w.to == 0,
+        'park: asked for at the stop, the cars from SS1\'s end (' .. tostring(w and w.key) .. ')')
+      gpsRoutes = {}
+      car.lat, car.lon, car.speed = parkLat - 0.01, parkLon, 15
+      rframes(6)
+      local last = gpsRoutes[#gpsRoutes]
+      T.check(last and #last == 2 and last[1].lat == inLat and last[2].lat == bayLat,
+        'park: the GPS through its Service in boards to the bay')
+      -- (passing the boards at 08:40:20, on time; at the point, stopped, but not in the bay: not there yet)
+      R.clock.t = t0 + 40 * 60 + 20
+      car.lat, car.lon, car.speed = inLat, inLon, 8
+      rframes(6)
+      car.lat, car.lon, car.speed = parkLat, parkLon, 0
+      rframes(6)
+      T.check(not rally.over(R), 'park: stopped by the point, not in the bay: not checked in')
+      -- (in the bay at 08:43:30: in on time all the same, by the boards)
+      R.clock.t = t0 + 43 * 60 + 30
+      car.lat, car.lon, car.speed = bayLat, bayLon, 0
+      rframes(6)
+      T.check(rally.over(R) and R.road.stop3 and R.road.stop3.kind == 'onTime',
+        'park: in the bay, checked in at the boards\' time (' .. tostring(rally.over(R)) .. ' ' .. tostring(R.road.stop3 and R.road.stop3.kind) .. ')')
+      rallyRun.endRally()
+      rallyRun.abandon('test19t')
+      for k, f in pairs(saved) do ps[k] = f end
+      beamngEarth_api.gpsSetRoute = oldRoute
+    end
     -- (Realistic) left on the road section to the stop, 3 min late by then, and continued: checked in at the stop at
     -- the rally clock as it was left, the lateness counted
     car.lat, car.lon, car.speed = parkLat, parkLon, 0

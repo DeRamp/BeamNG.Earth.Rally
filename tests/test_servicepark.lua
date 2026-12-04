@@ -657,4 +657,26 @@ do
   T.check(not loneUsed and #al == 15, 'parc line: a place on its own across the aisle left empty')
 end
 
+-- (the game) generate run in a coroutine with a slice: it yields along the way and comes to the same park; out of a
+-- coroutine, the slice set or not, it never yields
+do
+  local w = { roads = { road(-450, -30, 450, -30) }, stalls = stalls(-40, -22, 24, 4), ground = flat }
+  local b0 = sp.generate(w, { cars = 20 })
+  sp.SLICE_S = 0
+  local b1 = sp.generate(w, { cars = 20 })
+  local co = coroutine.create(function() return sp.generate(w, { cars = 20 }) end)
+  local n, ok, b2 = 0, true, nil
+  while true do
+    sp.sliceFrom = os.clock()
+    local okR, res = coroutine.resume(co)
+    if not okR then ok = false print(res) break end
+    n = n + 1
+    if coroutine.status(co) == 'dead' then b2 = res break end
+  end
+  sp.SLICE_S = nil
+  T.check(ok and n > 5 and b0 and b1 and b2, 'slices: yields along the way (' .. n .. ' resumes)')
+  local function sig(b) return b.kind .. ':' .. #b.layout.items .. ':' .. string.format('%.2f', b.score) end
+  T.check(b0 and b1 and b2 and sig(b0) == sig(b2) and sig(b0) == sig(b1), 'slices: the same park')
+end
+
 T.done('test_servicepark')

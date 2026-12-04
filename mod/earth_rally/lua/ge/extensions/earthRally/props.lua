@@ -208,6 +208,8 @@ local function makeObj(shape, x, y, z, q, sy)
   if g then g:addObject(o) else scenetree.MissionGroup:addObject(o) end
   return o:getID()
 end
+M._makeObj = makeObj        -- (parkSite: a service park's tents and boards, in the same group)
+M._group = group
 
 ------------------------------------------------------------------------------------------ the road map
 

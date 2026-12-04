@@ -42,7 +42,7 @@ loadScreen.moving = function() return runner.originMoving() or earth.rebasing() 
 local M = {}
 local logTag = 'earthRally'
 local logPausedSim         -- (below, by onUpdate)
-M.VERSION = '1.11.1-alpha'
+M.VERSION = '1.11.1-alpha+servicepark'
 M.ROUTE = 'earthRally'            -- the menu page's route (ui/ui-vue/mods/earthRally/index.js)
 M.STREAM_FLOOR_S = 1             -- the HUD's streams sent when what they show changes, and at least this often
 M.STREAM_GAP_S = 0.1              -- ... the stock stream at most this often outside waitStart / running
@@ -3067,6 +3067,7 @@ function M.onClientEndMission()
   -- a playtest request too, unless it is the one that asked for the level now loading)
   facing = nil
   if playtest and not playtest.levelAsked then playtest = nil end
+  pcall(require('earthRally/parkSite').clear)   -- (a service park: the level takes its objects with it)
   if selftest then pcall(selftest.onClientEndMission) end
   if recce.active() then pcall(recce.stop, false) end
   -- An auto recce converts each window through the world's origin, so one still in flight when the level goes
@@ -3160,6 +3161,7 @@ function M.onExtensionLoaded()
   -- (boards and tents a run left before a Lua reload: taken away; the car's brake / clutch overrides handed back,
   --  and BeamNG.Earth's strips given back in case a run was cut short holding them)
   pcall(require('earthRally/props').sweep)
+  pcall(require('earthRally/parkSite').sweep)   -- (a service park's parked cars, by their names)
   pcall(earth.holdStrips, false)
   pcall(cardInput.clearStale)  -- (the card's map and filter group, which the game keeps across a reload)
   pcall(rallyRun.release)      -- (a full rally's block on the game's recovery, if a reload cut it short)

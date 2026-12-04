@@ -105,6 +105,23 @@ M.MAX_CANDIDATES = 600      -- kept for a look at what was tried (the best and e
 
 local sqrt, abs, min, max, floor = math.sqrt, math.abs, math.min, math.max, math.floor
 
+-- (the game: M.generate run in a coroutine, a frame's share at a time. M.SLICE_S set by the caller (parkSite.lua):
+-- every few hundred steps the work looks at the clock, and past the slice since M.sliceFrom it yields; offline, out
+-- of a coroutine or with no slice, it never does)
+M.SLICE_S = nil
+M.sliceFrom = 0
+local tickN = 0
+local clockNow = os.clock
+local function tick()
+  if not M.SLICE_S then return end
+  tickN = tickN + 1
+  if tickN < 200 then return end
+  tickN = 0
+  if not coroutine.running() then return end
+  if clockNow() - M.sliceFrom >= M.SLICE_S then coroutine.yield() end
+end
+M._tick = tick
+
 local function len(x, y) return sqrt(x * x + y * y) end
 
 -- A rectangle: centre (cx, cy), u its long axis (unit), v = (-uy, ux) across it, half sizes hl (along u), hw (along v).
@@ -172,6 +189,7 @@ M.inPoly = inPoly
 
 -- does a polygon (a footprint, water) touch the rectangle shrunk by m?
 local function polyHits(r, poly, m)
+  tick()
   local n = #poly
   if n < 3 then return false end
   for i = 1, n do
@@ -216,6 +234,7 @@ local function gridNear(g, r, pad)
   local cs = M.corners(r)
   local x0, y0, x1, y1 = bboxOf(cs)
   pad = pad or 0
+  tick()
   local seen, out = {}, {}
   for i = floor((x0 - pad) / CELL), floor((x1 + pad) / CELL) do
     for j = floor((y0 - pad) / CELL), floor((y1 + pad) / CELL) do
@@ -867,6 +886,7 @@ local function windowIn(W, R, kind, cands, poly)
   end
   local best, failed, passing = nil, nil, {}
   for _, size in ipairs(sizesFor(W)) do
+    tick()
     local L, Wd = min(2 * R.hl, size[1]), min(2 * R.hw, size[2])
     local small = size[3] or L < M.L_PREF or Wd < M.W_PREF
     local sa, sb = R.hl - L / 2, R.hw - Wd / 2
@@ -932,6 +952,7 @@ local function yards(W, cands)
       local pts = rd.pts
       local carry = 0
       for i = 1, #pts - 1 do
+        tick()
         local ax, ay, bx, by = pts[i][1], pts[i][2], pts[i + 1][1], pts[i + 1][2]
         local dx, dy = bx - ax, by - ay
         local l = len(dx, dy)
@@ -1040,6 +1061,7 @@ local function streets(W, cands)
   local big = W.purpose == 'parc' and M.PARC_BIG_ROADS or M.BIG_ROADS
   W.chains = W.chains or chainsOf(W.roads)
   for _, rd in ipairs(W.chains) do
+    tick()
     local cls = rd.class or ''
     if not big[cls] and not M.LOT_ROADS[rd.subclass or ''] and (rd.subclass or '') ~= 'driveway' then
       local pts = rd.pts
@@ -1074,6 +1096,7 @@ local function streets(W, cands)
           local l = len(ux, uy)
           ux, uy = ux / l, uy / l
           -- straight: every point of the stretch within STREET_DEV_M of the chord
+          tick()
           local dev = 0
           for k = 0, 10 do
             local px, py = pointAt(s - hl + k * 2 * hl / 10)
@@ -1819,6 +1842,7 @@ end
 -- on the shortest way from in to out; your stop in the lane in front of your tent, the way on past it and round to
 -- the way out by the lanes. Its lanes and cross streets kept where they serve a tent or the way through.
 local function gridLayout(W, c, cars)
+  tick()
   local plan = c.grid
   local F, bs, as_ = plan.F, plan.bs, plan.as
   local LW, PW, PD = M.GRID_LANE_W, M.PITCH_W, M.PITCH_D
@@ -2499,6 +2523,7 @@ local function siteDist(W, poly)
 end
 
 local function wholeLot(W, lot, purpose, cands)
+  tick()
   local c = { kind = 'lot', rect = lot.R, poly = lot.poly, whole = true, trees = 0, slope = 0 }
   c.dist = siteDist(W, lot.poly)
   if c.dist > M.RADIUS_M then c.why = 'too far from the point' add(cands, c) return end
@@ -2830,6 +2855,7 @@ M.CLEAR_M = 1.2
 M.TREE_R_M = 1.0
 
 local function routeOf(W, best, layout)
+  tick()
   local ends = layout.ends
   local stops = layout.stops
   if not ends or not stops.bay then return nil end
@@ -3011,6 +3037,7 @@ local function routeOf(W, best, layout)
     end
     while #heap > 0 do
       local top = pop()
+      tick()
       local k = top[2]
       if k == t then break end
       if not done[k] then
@@ -3264,6 +3291,7 @@ local function dijkstra(G, s, shut, cut)
   local dist, done, prev = { [s] = 0 }, {}, {}
   local heap = { { 0, s } }
   while #heap > 0 do
+    tick()
     local top = heap[1]
     local last = heap[#heap]
     heap[#heap] = nil
@@ -3629,6 +3657,7 @@ function M.generate(world, opts)
     local function ranked(list, single)
       for _, fn in ipairs(list) do
         fn()
+        tick()
         if c.whole then c.allSlots = c.slots0 end
         local d, w, m = reachOf(W, c, layoutOf(c), from, to, lenient)
         if d then order[#order + 1] = { fn = fn, d = d, roads = w, misses = m, single = single } end
@@ -3683,6 +3712,7 @@ function M.generate(world, opts)
   local function pass(from_, to_, lenient)
     for _, c in ipairs(trials) do
       local res, why = evaluate(c, from_, to_, lenient)
+      tick()
       if res then
         if not results[c] then order[#order + 1] = c end
         if better(res, results[c], true) then results[c] = res end

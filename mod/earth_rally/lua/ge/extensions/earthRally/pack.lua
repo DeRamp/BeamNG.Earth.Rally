@@ -621,6 +621,7 @@ local function round2(v) return math.floor(v * 100 + 0.5) / 100 end
 -- A service sits where the itinerary has a SVC_IN / SVC_OUT row, or a row whose control is a `service` entry's (one
 -- of "3B-3C"'s controls, or "RZ1" where the services are on refuel-zone controls); an overnight is a change of day
 -- between two passes. Rows after a pass already listed (a class's own copy of the running order) add nothing.
+M.NEAR_M = 400
 local function stopsOf(evFile, rows)
   local svcControls = {}
   for _, e in ipairs(type(evFile.service) == 'table' and evFile.service or {}) do
@@ -704,8 +705,27 @@ local function stopsOf(evFile, rows)
   end
   -- (a stop after the last pass is the finish, not a stop)
   if lastStop() and lastStop().after >= count then stops[#stops] = nil end
+  -- (service parks: the event's other places round a stop's -- its controls, check-in, refuel -- say which lot is the
+  -- organisers' and what the stop is for: { { type, lat, lon, d, geocoded }... } within NEAR_M, nearest first)
+  local function nearOf(pl)
+    if not pl then return nil end
+    local out = {}
+    local k = math.cos(math.rad(pl.lat)) * 111320
+    for _, l in ipairs(type(evFile.locations) == 'table' and evFile.locations or {}) do
+      if type(l) == 'table' and type(l.lat) == 'number' and type(l.lon) == 'number' then
+        local d = math.sqrt(((l.lon - pl.lon) * k) ^ 2 + ((l.lat - pl.lat) * 111320) ^ 2)
+        if d <= M.NEAR_M then
+          out[#out + 1] = { type = type(l.type) == 'string' and l.type or nil, lat = l.lat, lon = l.lon, d = d,
+            geocoded = tostring(l.coord_source or ''):lower():find('geocoded', 1, true) ~= nil or nil }
+        end
+      end
+    end
+    table.sort(out, function(a, b) return a.d < b.d end)
+    return out
+  end
   for _, st in ipairs(stops) do
     st.place = best(bags[st.after], st.kind == 'overnight')
+    if st.place then st.place.near = nearOf(st.place) end
     if st.place and not st.name then st.name = st.place.name end
   end
   -- the rally's start: before the first pass, else the first service's place

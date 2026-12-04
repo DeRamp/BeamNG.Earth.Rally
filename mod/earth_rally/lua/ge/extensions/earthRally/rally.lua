@@ -67,9 +67,12 @@ end
 -- (a cancelled pass taken out) are one, an overnight if either was.
 -- (#71) The rally's last stop: a service driven to after the last stage, with a stop at its board; the rally is done
 -- once the car checks in there (rallyRun.arrive).
+-- (a stop's place copied: its type and the event's places round it go with it, for its service park)
+local function placeCopy(p)
+  return { name = p.name, lat = p.lat, lon = p.lon, type = p.type, near = p.near }
+end
 function M.finalStop(place, name)
-  return { kind = 'service', label = 'Final service', name = name or place.name, final = true,
-    place = { name = place.name, lat = place.lat, lon = place.lon } }
+  return { kind = 'service', label = 'Final service', name = name or place.name, final = true, place = placeCopy(place) }
 end
 
 local function orderOf(event, cancelled)
@@ -155,7 +158,7 @@ local function orderOf(event, cancelled)
     elseif (it.kind == 'service' or it.atService) and it.place then lastSvc = it
     elseif it.kind == 'overnight' and lastSvc then
       it.parcFerme = it.place and it.place.name or it.name
-      it.place = { name = lastSvc.place.name, lat = lastSvc.place.lat, lon = lastSvc.place.lon }
+      it.place = placeCopy(lastSvc.place)
       it.name = lastSvc.name or lastSvc.place.name
     end
   end

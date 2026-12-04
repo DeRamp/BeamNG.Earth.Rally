@@ -35,6 +35,7 @@ local menu = require('earthRally/menu')
 local earth = require('earthRally/earthAdapter')
 local geo = require('earthRally/geo')
 local props = require('earthRally/props')
+local parkSite = require('earthRally/parkSite')
 local wt = require('earthRally/worldTime')
 local settings = require('earthRally/settings')
 
@@ -74,6 +75,12 @@ end
 M.BOARD_ARRIVE_M = 25
 M.ARRIVE_NEAR_M = 500
 M.ARRIVE_POLL_S = 0.5     -- (looked at this often)
+-- (service parks, parkSite.lua) A stop with its park put down: checked in as the car passes its Service in boards
+-- (within PARK_IN_M of them) and arrived once it is stopped in its bay (grown by BAY_GROW_M); a teleport there waits up
+-- to PARK_WAIT_S for the park before setting the car down in its bay.
+M.PARK_IN_M = 9
+M.BAY_GROW_M = 1.5
+M.PARK_WAIT_S = 30
 M.MOVE_WAIT_S = 120       -- a move to a stop: the world given this long to load there, then the stop done anyway
 M.GAP_HOLD_M = 250        -- a stage whose line has more than this of road missing on the map is held out (#30)
 
@@ -891,10 +898,16 @@ end
 
 local function gpsOff() pcall(earth.gpsClear) end
 
+-- (service parks) The stop at R.pos's park: its key, and whether it is the one put down.
+local function parkKey(i) return R and (tostring(R.eventId) .. ':' .. tostring(i or R.pos)) or nil end
+local function parkUp(i) return R ~= nil and parkSite.up() and parkSite.key() == parkKey(i) end
+M._parkKey = parkKey
+
 -- (#68) The stop's board and tent (props' 'service' site) at its place, put down as the car comes near: on the nearest
 -- road (props.roadAt), along it. Not set again for the stop it is already for.
 local function stopSite(it)
   if not (it and it.place and it.place.lat) then return end
+  if parkUp() then return end       -- (its service park is down: its own boards and tents)
   local s = props.site('service')
   if s and s.lat == it.place.lat and s.lon == it.place.lon and not s.left then return end
   s = props.setSite('service', it.place.lat, it.place.lon, nil)
@@ -904,6 +917,74 @@ end
 local function leaveStopSite()
   local s = props.site('service')
   if s then s.left = true end
+  parkSite.leave()
+end
+
+-- The park for the stop the rally is at (it): its place, the field's cars there (those with a time on the next
+-- stage, else the one before), and where they come from (the stage before's stop) and go to (the next one's time
+-- control), so its ways in and out face the roads they drive.
+local function parkFor(it)
+  if not (R and it and it.place and it.place.lat) then return end
+  local i = R.pos
+  local prevSt, nextSt
+  for k = i - 1, 1, -1 do local o = R.order[k] if o and o.kind == 'stage' then prevSt = o break end end
+  for k = i + 1, #R.order do local o = R.order[k] if o and o.kind == 'stage' then nextSt = o break end end
+  local from, to = {}, {}
+  local ps = prevSt and stageOf(prevSt)
+  if ps then
+    local c = ps.controls or {}
+    local e = c.stop or c.ff
+    if not (e and e.lat) and ps.line and #ps.line > 0 then e = { lat = ps.line[#ps.line][1], lon = ps.line[#ps.line][2] } end
+    if e and e.lat then from[1] = { lat = e.lat, lon = e.lon } end
+  end
+  local ns = nextSt and stageOf(nextSt)
+  if ns then
+    local lat, lon = runner.arrivalPoint(ns)
+    if lat then to[1] = { lat = lat, lon = lon } end
+  end
+  local cars
+  local okB, b = pcall(events.boards, R.eventId)
+  for _, st in ipairs({ nextSt or false, prevSt or false }) do
+    if not cars and st and okB and b then
+      local okF, f = pcall(rally.field, b, st.ss)
+      if okF and type(f) == 'table' and #f > 0 then cars = #f end
+    end
+  end
+  parkSite.want({ key = parkKey(i), place = it.place, cars = cars, from = from, to = to })
+end
+M._parkFor = function(it) return parkFor(it) end
+
+-- (service parks) The car set down in its bay, facing the way out of it: true when there is a park to do it in.
+local function placeInBay()
+  if not parkUp() then return false end
+  local pos, dir = parkSite.bayPose()
+  local veh = getPlayerVehicle and getPlayerVehicle(0)
+  if not (pos and veh) then return false end
+  local ok = pcall(function()
+    local p = veh:getPosition()
+    local z = props._ground(pos.x, pos.y, p.z)
+    runner.placeCar(veh, { x = pos.x, y = pos.y, z = z + runner.RECOVER_UP_M }, { x = dir.x, y = dir.y, z = 0 })
+  end)
+  if ok then log('I', logTag, 'rally: set down in the service park\'s bay') end
+  return ok
+end
+
+-- (service parks) The GPS into the stop: through its Service in boards to the bay once its park is down, else to its
+-- point.
+local function stopGps(ts)
+  local it = ts.item
+  local name = it.place and it.place.name or it.label
+  if parkUp() then
+    local st = parkSite.stops()
+    if st and st.inAt and st.bay then
+      local pts = {}
+      if not ts.inT then pts[#pts + 1] = { lat = st.inAt.lat, lon = st.inAt.lon, name = name .. ' service in' } end
+      pts[#pts + 1] = { lat = st.bay.lat, lon = st.bay.lon, name = name }
+      local okR, res = pcall(earth.gpsRoute, pts)
+      if okR and res == true then return end
+    end
+  end
+  pcall(earth.gpsSet, ts.lat, ts.lon, name)
 end
 -- The car's distance to the stop's board (game coordinates), or nil while its props are not down.
 local function boardM(p)
@@ -918,7 +999,7 @@ end
 -- and stopped at its board (or near it, the time card's button) -- then, with a due time known, it is checked in at
 -- the stop's "in" control first, so the save at the service holds it. A teleport (a Realistic recovery, a stop with no
 -- place, a move) checks nothing in. No wait at a stop: the clock jumps to the out time anyway.
-local function arrive(driven)
+local function arrive(driven, inT)
   move, toStop = nil, nil
   if not R then return end
   local it = rally.current(R)
@@ -929,7 +1010,8 @@ local function arrive(driven)
   local key = 'stop' .. R.pos
   if driven and timed() and not (type(R.road) == 'table' and R.road[key]) then
     local dueT = dueAt(R.pos)
-    if dueT then M.checkIn(it, nil, R.clock.t, dueT, key) end
+    -- (a park's: checked in as the car passed its Service in boards, before it drove round to its bay)
+    if dueT then M.checkIn(it, nil, math.min(inT or R.clock.t, R.clock.t), dueT, key) end
   end
   if it.final then
     -- (#71: checked in at the final service: the rally is done here, kept as finished)
@@ -956,6 +1038,7 @@ local driveToStop          -- (below)
 -- was: set down on the road there, facing the way it would have driven in (from where it was toward the stop); with no
 -- road on the map there yet, turned that way where it stands. from: { lat, lon } before the teleport.
 local function faceIntoStop(it, from)
+  if placeInBay() then return end
   if not (from and it.place and it.place.lat) then return end
   local veh = getPlayerVehicle and getPlayerVehicle(0)
   if not veh then return end
@@ -985,7 +1068,9 @@ local function goToStop(skip)
     local okP, pose = pcall(earth.pose)
     if okP and pose and pose.lat then from = { lat = pose.lat, lon = pose.lon } end
   end
-  local done = skip and function() faceIntoStop(it, from) skipClock() arrive(true) end or function() arrive() end
+  local done = skip and function() faceIntoStop(it, from) skipClock() arrive(true) end
+    or function() placeInBay() arrive() end
+  parkFor(it)
   toStop = nil
   runner.disarmApproach('the rally moved on')
   if runner.current() then pcall(runner.abort, true) end
@@ -999,7 +1084,7 @@ local function goToStop(skip)
     done()
     return true
   end
-  move = { item = it, t = 0, ready = 0, thenDo = done }
+  move = { item = it, t = 0, ready = 0, thenDo = done, parkT = 0 }
   -- (the page stays up on a loading screen until the car is there and the world round it is in: #49)
   if M.ui.loading then M.ui.loading('move', it) elseif M.ui.closeMenu then M.ui.closeMenu() end
   return true
@@ -1011,7 +1096,8 @@ driveToStop = function()
   if not (it and it.kind ~= 'stage' and it.place and it.place.lat) then return goToStop() end
   toStop = { item = it, lat = it.place.lat, lon = it.place.lon, t = 0 }
   stopSite(it)
-  pcall(earth.gpsSet, it.place.lat, it.place.lon, it.place.name or it.label)
+  parkFor(it)
+  stopGps(toStop)
   log('I', logTag, 'rally: transit to ' .. tostring(it.label))
   return true
 end
@@ -1031,10 +1117,23 @@ local function armTransit()
   local okV, via0 = pcall(M.approachVia, stage, lat, lon, kind)
   if not (okV and via0) then okV, via0 = pcall(M.straightVia, stage, lat, lon, kind) end
   local tg = { via = okV and via0 or nil }
+  -- (service parks: leaving one, out through its Service out boards first, while the car is still in the park)
+  local function outOfPark()
+    local st = parkSite.up() and parkSite.stops()
+    local veh = getPlayerVehicle and getPlayerVehicle(0)
+    if not (st and st.outAt and veh) then return nil end
+    local okP, p = pcall(function() return veh:getPosition() end)
+    if not (okP and p and parkSite.carInside(p.x, p.y, 10)) then return nil end
+    return { lat = st.outAt.lat, lon = st.outAt.lon, name = 'Service out' }
+  end
   local function setGps()
     local via = tg.via
-    local okR = via and select(2, pcall(earth.gpsRoute, { { lat = via.lat, lon = via.lon, name = title .. ' approach' },
-      { lat = lat, lon = lon, name = title .. ' ' .. kind } }))
+    local pts = {}
+    local out = outOfPark()
+    if out then pts[#pts + 1] = out end
+    if via then pts[#pts + 1] = { lat = via.lat, lon = via.lon, name = title .. ' approach' } end
+    pts[#pts + 1] = { lat = lat, lon = lon, name = title .. ' ' .. kind }
+    local okR = #pts > 1 and select(2, pcall(earth.gpsRoute, pts))
     if okR ~= true then pcall(earth.gpsSet, lat, lon, title .. ' ' .. kind) end
   end
   setGps()
@@ -1512,6 +1611,7 @@ function M.quit()
   -- (the service's board and tent: taken away now, unless the rally ended there and the car stands by it)
   local s = props.site('service')
   if s and s.rally and not s.left then props.dropSite('service') end
+  if R and R.done then parkSite.leave() else parkSite.clear() end
   R, card, recoveredAt, loop, move, toStop, prep, wait = nil, nil, nil, nil, nil, nil, nil, nil
   if question then question = nil pcall(runner.askLayout, false) end
   M.block(false)
@@ -1574,7 +1674,7 @@ function M.goNext()
       -- (not there yet: a service is driven to, an overnight or a stop with no place is gone to)
       if (it.kind == 'service' or it.kind == 'overnight') and it.place and not recoveredAt then
         if not toStop then driveToStop()
-        elseif (toStop.distM or math.huge) <= M.ARRIVE_NEAR_M and M.stoppedNow() then arrive(true) end
+        elseif (toStop.distM or math.huge) <= M.ARRIVE_NEAR_M and M.stoppedNow() then arrive(true, toStop.inT) end
         return true
       end
       goToStop()
@@ -1764,6 +1864,7 @@ runner.askKey = function() return question and question.key or nil end
 -- leaving scores it under Super Rally).
 function M.update(dt, dtSim)
   lateDeleteTick(dt)
+  pcall(parkSite.update, dt)
   dt = dt or 0
   realT = realT + dt
   frameN = frameN + 1
@@ -1856,7 +1957,14 @@ function M.update(dt, dtSim)
   if move then
     move.t = move.t + dt
     move.ready = earth.ready() and move.t > 2 and (move.ready + dt) or 0
-    if move.ready >= runner.TELEPORT_SETTLE_S or move.t > M.MOVE_WAIT_S then
+    -- (a stop with a park: the park worked out behind the loading screen first, so the car is set down in its bay)
+    local parkWait = false
+    if move.ready >= runner.TELEPORT_SETTLE_S and move.item and move.item.kind ~= 'stage' and parkSite.working()
+      and parkSite.key() == parkKey() and move.parkT < M.PARK_WAIT_S then
+      move.parkT = move.parkT + dt
+      parkWait = true
+    end
+    if not parkWait and (move.ready >= runner.TELEPORT_SETTLE_S or move.t > M.MOVE_WAIT_S) then
       if move.t > M.MOVE_WAIT_S then log('W', logTag, 'rally: the world took long to load at the stop') end
       local thenDo = move.thenDo
       if thenDo then move = nil thenDo() else arrive() end
@@ -1873,10 +1981,18 @@ function M.update(dt, dtSim)
         local g = earth.gps()
         if not toStop.gpsAgain or g == nil then
           toStop.gpsAgain = true
-          local it = toStop.item
-          pcall(earth.gpsSet, toStop.lat, toStop.lon, it.place and it.place.name or it.label)
-          log('I', logTag, 'rally: the GPS set to ' .. tostring(it.label) .. ' again')
+          stopGps(toStop)
+          log('I', logTag, 'rally: the GPS set to ' .. tostring(toStop.item.label) .. ' again')
         end
+      end
+      -- (service parks: its park down now -- the single board and tent taken away, the GPS set through its Service in
+      -- boards to the bay)
+      local pk = parkUp()
+      if pk and not toStop.park then
+        toStop.park = true
+        local s = props.site('service')
+        if s and s.rally then props.dropSite('service') end
+        if not runLive() then stopGps(toStop) end
       end
       local p = earth.pose()
       if p and p.lat then
@@ -1885,12 +2001,23 @@ function M.update(dt, dtSim)
         toStop.boardM = boardM(p)
         local stopped = (p.speed or 0) < runner.STOPPED_MS
         local there
-        if toStop.boardM then there = toStop.boardM <= M.BOARD_ARRIVE_M
+        if pk then
+          -- (in by its Service in boards: the time taken there; there once stopped in the bay)
+          local gx, gy = earth.toGame(p.lat, p.lon, 0)
+          local dIn = gx and parkSite.toIn(gx, gy)
+          if dIn and dIn <= M.PARK_IN_M and not toStop.inT and timed() then
+            toStop.inT = R.clock.t
+            log('I', logTag, 'rally: in at the service park\'s boards')
+          end
+          local inBay = false
+          if gx then inBay = select(2, parkSite.inBay(gx, gy, M.BAY_GROW_M)) == true end
+          there = inBay
+        elseif toStop.boardM then there = toStop.boardM <= M.BOARD_ARRIVE_M
         else there = toStop.distM <= M.ARRIVE_NEAR_M end
         local rr = runner.current()
         local cardUp = rr and rr.resultsOpen       -- (the stage's card read first: arriving takes the run away)
         if not runLive() and not cardUp and stopped and there then
-          arrive(true)
+          arrive(true, toStop.inT)
         end
       end
     end
