@@ -3068,6 +3068,7 @@ function M.onClientEndMission()
   facing = nil
   if playtest and not playtest.levelAsked then playtest = nil end
   pcall(require('earthRally/parkSite').clear)   -- (a service park: the level takes its objects with it)
+  pcall(require('earthRally/carShape').clear)
   if selftest then pcall(selftest.onClientEndMission) end
   if recce.active() then pcall(recce.stop, false) end
   -- An auto recce converts each window through the world's origin, so one still in flight when the level goes
@@ -3162,6 +3163,7 @@ function M.onExtensionLoaded()
   --  and BeamNG.Earth's strips given back in case a run was cut short holding them)
   pcall(require('earthRally/props').sweep)
   pcall(require('earthRally/parkSite').sweep)   -- (a service park's parked cars, by their names)
+  pcall(require('earthRally/carShape').clear)   -- (the parks' hidden copy of the car)
   pcall(earth.holdStrips, false)
   pcall(cardInput.clearStale)  -- (the card's map and filter group, which the game keeps across a reload)
   pcall(rallyRun.release)      -- (a full rally's block on the game's recovery, if a reload cut it short)

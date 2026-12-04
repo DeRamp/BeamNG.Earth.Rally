@@ -386,6 +386,63 @@ do
   T.check(#spawned == ps.SHOW_CARS, 'and its own once the player has moved off it')
   ps.clear()
 end
+-- (still copies of the player's car: put down with the props, none of them real cars; kept off the player's car)
+do
+  local cs = require('earthRally/carShape')
+  local oldPath = cs.path
+  cs.path = function() return '/temp/earthRally/parkcars/sunburst2_x.dae' end
+  spawned = {}
+  car.x, car.y = 0, -100
+  ps.want({ key = 'ev:12', place = { name = 'Still Lot', lat = placeLat, lon = placeLon, type = 'service' }, cars = 12 })
+  frames(2)
+  buildingsCb({ pending = false, places = {}, buildings = {} })
+  frames(1)
+  local k = 0
+  while ps.phase() == 'gen' and k < 5000 do frames(1) k = k + 1 end
+  local cars = select(2, ps.propsOf(ps._state().best.layout))
+  local first = ps.scatter(cars, ps.SHOW_CARS)[1]
+  local gx, gy = toGame(ps.frame(placeLat, placeLon).toGeo(first.x, first.y))
+  car.x, car.y = gx, gy
+  frames(60 * 2)
+  T.check(ps.up() and #spawned == 0, 'still cars: no real car spawned')
+  T.check(count('TSStatic', 'sunburst2_x.dae') == ps.SHOW_CARS - 1, 'still cars: all but the one under the player ('
+    .. count('TSStatic', 'sunburst2_x.dae') .. ')')
+  local colours, facing = {}, true
+  for _, o in pairs(objects) do
+    if (o.fields.shapeName or ''):find('sunburst2_x', 1, true) then
+      colours[o.fields.instanceColor or '?'] = true
+      -- (the model's front, -Y, turned by the object's yaw, along the place's way)
+      local h = 2 * math.atan2(o.q[3], o.q[4])
+      local fx, fy = math.sin(h), -math.cos(h)
+      local px, py = o.pos[1], o.pos[2]
+      local hit = nil
+      for _, c in ipairs(cars) do
+        local cx, cy = toGame(ps.frame(placeLat, placeLon).toGeo(c.x, c.y))
+        if (cx - px) ^ 2 + (cy - py) ^ 2 < 0.01 then hit = c end
+      end
+      if not (hit and fx * hit.dx + fy * hit.dy > 0.99) then facing = false end
+    end
+  end
+  T.check(facing, 'still cars: each faces its place\'s way')
+  local nc = 0
+  for _ in pairs(colours) do nc = nc + 1 end
+  T.check(nc == ps.SHOW_CARS - 1 and not colours['?'], 'still cars: each its own paint (' .. nc .. ')')
+  car.x, car.y = 0, -100
+  frames(5)
+  T.check(count('TSStatic', 'sunburst2_x.dae') == ps.SHOW_CARS, 'still cars: its own once the player has moved off')
+  -- (a world shift: put down again with the props, as many)
+  beamngEarth_api.rebasing = function() return true end
+  frames(1)
+  beamngEarth_api.rebasing = function() return false end
+  anchor = { lat = anchor.lat + 0.001, lon = anchor.lon }
+  car.y = car.y - 111.2
+  frames(200)
+  T.check(ps.up() and count('TSStatic', 'sunburst2_x.dae') == ps.SHOW_CARS and #spawned == 0,
+    'still cars: put down again after a world shift')
+  ps.clear()
+  T.check(count('TSStatic', 'sunburst2_x.dae') == 0, 'still cars: taken away with the park')
+  cs.path = oldPath
+end
 -- (a reload: the parked cars found by their names)
 local v = core_vehicles.spawnNewVehicle('x', { vehicleName = ps.CAR_NAME .. 3 })
 T.check(count('BeamNGVehicle') == 1, 'sweep: a parked car left by a reload')

@@ -36,6 +36,7 @@ local earth = require('earthRally/earthAdapter')
 local geo = require('earthRally/geo')
 local props = require('earthRally/props')
 local parkSite = require('earthRally/parkSite')
+local carShape = require('earthRally/carShape')
 local wt = require('earthRally/worldTime')
 local settings = require('earthRally/settings')
 
@@ -1461,6 +1462,7 @@ function M.onStageLoaded()
   card = nil
   r.rally = { mode = R.mode }
   r.rallyKey = 'rally:' .. R.mode .. ':' .. tostring(r.ssLabel)
+  pcall(carShape.prepare)   -- (the parks' still copies of the car, from it as it stands at the start)
   -- (the sky at the stage's start: the rally clock as the stage loads)
   setWorld()
 end
@@ -1511,6 +1513,7 @@ function M.start(id, opts)
   log('I', logTag, string.format('rally: %s started (%s, %s, cancelled stages %s)%s', R.name, R.mode, R.class,
     R.cancelled, R.timed and (', timed from ' .. wt.startText(R.clock.t)) or ''))
   setWorld()
+  pcall(carShape.prepare)
   -- (the page stays on the time card, which follows the stages being got ready: #34)
   getReady(function() goToStop() end)
   return true
@@ -1539,6 +1542,7 @@ function M.resume(id)
   savedResults = t.current.results
   wait = nil
   M.block(true)
+  pcall(carShape.prepare)
   -- (continued, even over itself still under way: the traffic as the player had it first, then the save's choice)
   trafficEnd()
   trafficStart()
@@ -1874,6 +1878,7 @@ runner.askKey = function() return question and question.key or nil end
 function M.update(dt, dtSim)
   lateDeleteTick(dt)
   pcall(parkSite.update, dt)
+  pcall(carShape.update)
   dt = dt or 0
   realT = realT + dt
   frameN = frameN + 1

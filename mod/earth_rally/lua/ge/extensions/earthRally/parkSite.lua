@@ -23,6 +23,7 @@ local sp = require('earthRally/servicePark')
 local props = require('earthRally/props')
 local earth = require('earthRally/earthAdapter')
 local geo = require('earthRally/geo')
+local carShape = require('earthRally/carShape')
 
 local logTag = 'earthRally'
 local sqrt, floor, min, max, abs = math.sqrt, math.floor, math.min, math.max, math.abs
@@ -39,7 +40,12 @@ M.CLEAR_CAR_M = 6.0        -- no parked car this near the player's car (one spaw
                            -- later, at the queue's end) ...
 M.CLEAR_PROP_M = 4.5       -- ... a tent or board this near (both tried again once the player has moved off)
 M.DROP_M = 450             -- a park left behind: taken away once the car is this far from its point
-M.SHOW_CARS = 6            -- parked rally cars, scattered round the park (the owner, 2026-12-04)
+M.SHOW_CARS = 6            -- parked rally cars, scattered round the park (the owner, 2026-12-04): still copies of
+                           -- the player's car (carShape), or real frozen cars when there is no copy to be had
+M.CAR_COLORS = {           -- the copies' paint, one each in turn
+  '0.80 0.05 0.05 1', '0.05 0.20 0.65 1', '0.92 0.92 0.90 1', '0.08 0.08 0.09 1', '0.95 0.65 0.05 1',
+  '0.10 0.45 0.20 1', '0.55 0.57 0.60 1', '0.95 0.40 0.05 1',
+}
 M.HINT_TYPES = {
   service = { service = true, remote_service = true, flexi_service = true, regroup = true, refuel = true,
     registration = true, other = true },
@@ -589,6 +595,15 @@ local function spawnList()
   for _, s in ipairs(M.surfacesOf(L)) do list[#list + 1] = { what = 'surface', s = s } end
   for _, o in ipairs(pr) do list[#list + 1] = { what = 'prop', o = o } end
   local n = 0
+  -- (still copies: put down with the props, and again with them after a world shift)
+  local shape = not P.carsQueued and carShape.path()
+  if shape then
+    for _, c in ipairs(M.scatter(cars, M.SHOW_CARS)) do
+      n = n + 1
+      list[#list + 1] = { what = 'still', c = c, n = n, shape = shape }
+    end
+    return list
+  end
   if P.carsQueued then return list end      -- (put down again after a world shift: the cars are there)
   for _, c in ipairs(M.scatter(cars, M.SHOW_CARS)) do
     n = n + 1
@@ -644,6 +659,19 @@ local function parkCar(c, n, z0)
   return made:getID()
 end
 
+-- (a still copy of the player's car: front -Y in its model, so turned to face the place's way)
+local function stillCar(e, gx, gy)
+  local c = e.c
+  local dx, dy = dirToGame(c.x, c.y, c.dx, c.dy)
+  local id = props._makeObj(e.shape, gx, gy, groundAt(gx, gy, P.z0), props._yawQuat(-dx, -dy))
+  local o = id and scenetree.findObjectById and scenetree.findObjectById(id)
+  if o then
+    local col = M.CAR_COLORS[(e.n - 1) % #M.CAR_COLORS + 1]
+    pcall(function() o:setField('instanceColor', 0, col) end)
+  end
+  return id
+end
+
 -- (one car of the queue, clear of the player's car; false: not put down)
 local function spawnCar(e)
   local ok, id = pcall(function()
@@ -688,15 +716,17 @@ local function stepSpawn()
     else
       local ok, id = pcall(function()
         if e.what == 'surface' then return decal(e.s, P.z0) end
-        local o = e.o
+        local o = e.o or e.c
         local gx, gy = toGameXY(o.x, o.y)
         if not gx then return nil end
         -- (nothing put down on the player's car: tried again with the parked cars, once it has moved off)
-        if me and (gx - me.x) ^ 2 + (gy - me.y) ^ 2 < M.CLEAR_PROP_M ^ 2 then
+        local clear = e.what == 'still' and M.CLEAR_CAR_M or M.CLEAR_PROP_M
+        if me and (gx - me.x) ^ 2 + (gy - me.y) ^ 2 < clear ^ 2 then
           P.propQ = P.propQ or {}
           P.propQ[#P.propQ + 1] = e
           return nil
         end
+        if e.what == 'still' then return stillCar(e, gx, gy) end
         local dx, dy = dirToGame(o.x, o.y, o.dx, o.dy)
         local z = groundAt(gx, gy, P.z0)
         return props._makeObj(props.SHAPES[o.shape], gx, gy, z, props._yawQuat(dx, dy))
@@ -719,10 +749,12 @@ local function stepCars(dt)
     local me = carGame()
     local keep = {}
     for _, e in ipairs(P.propQ) do
-      local o = e.o
+      local o = e.o or e.c
       local gx, gy = toGameXY(o.x, o.y)
-      if gx and not (me and (gx - me.x) ^ 2 + (gy - me.y) ^ 2 < M.CLEAR_PROP_M ^ 2) then
+      local clear = e.what == 'still' and M.CLEAR_CAR_M or M.CLEAR_PROP_M
+      if gx and not (me and (gx - me.x) ^ 2 + (gy - me.y) ^ 2 < clear ^ 2) then
         local ok, id = pcall(function()
+          if e.what == 'still' then return stillCar(e, gx, gy) end
           local dx, dy = dirToGame(o.x, o.y, o.dx, o.dy)
           return props._makeObj(props.SHAPES[o.shape], gx, gy, groundAt(gx, gy, P.z0), props._yawQuat(dx, dy))
         end)
