@@ -81,6 +81,7 @@ M.ARRIVE_POLL_S = 0.5     -- (looked at this often)
 M.PARK_IN_M = 9
 M.BAY_GROW_M = 1.5
 M.PARK_WAIT_S = 20
+M.PARK_HOLD_S = 4         -- (a driven arrival held this long at most for a park still being worked out)
 M.MOVE_WAIT_S = 120       -- a move to a stop: the world given this long to load there, then the stop done anyway
 M.GAP_HOLD_M = 250        -- a stage whose line has more than this of road missing on the map is held out (#30)
 
@@ -1013,7 +1014,7 @@ local function arrive(driven, inT)
   gpsOff()
   -- (service parks: reached before its park was down -- the single board and tent then, and no park put down round
   -- the car afterwards)
-  if not parkUp() then parkSite.clear() end
+  if parkSite.working() then parkSite.clear() end
   stopSite(it)
   local key = 'stop' .. R.pos
   if driven and timed() and not (type(R.road) == 'table' and R.road[key]) then
@@ -2028,10 +2029,15 @@ function M.update(dt, dtSim)
             toStop.bayM, inBay = dB, ib == true
           end
           there = inBay
-        elseif toStop.park or toStop.holdPark then
-          -- (its park being put down again -- a world shift -- or still being worked out with the car at the board:
-          -- not there until it is down, or found not to fit)
+        elseif toStop.park then
+          -- (its park being put down again -- a world shift: not there until it is back)
           there = false
+        elseif toStop.holdPark then
+          -- (still being worked out with the car stopped at the board: a few seconds' grace for the park, then done
+          -- there the old way -- arriving drops the unfinished park)
+          local atBoard = (toStop.boardM and toStop.boardM <= M.BOARD_ARRIVE_M) or (toStop.distM <= M.ARRIVE_NEAR_M)
+          if atBoard and stopped then toStop.holdT = (toStop.holdT or 0) + M.ARRIVE_POLL_S else toStop.holdT = 0 end
+          there = toStop.holdT >= M.PARK_HOLD_S
         elseif toStop.boardM then there = toStop.boardM <= M.BOARD_ARRIVE_M
         else there = toStop.distM <= M.ARRIVE_NEAR_M end
         local rr = runner.current()
@@ -2074,8 +2080,7 @@ function M.transitInfo()
   local d = dm and math.floor(dm / 10 + 0.5) * 10 or nil
   -- (#67: near the stop, the line says to stop at its board -- or near its point while its board is not down)
   local near = toStop.bayM or toStop.boardM or toStop.distM
-  -- (its park still being worked out: no line to stop anywhere yet -- stopping at the board does nothing then)
-  local stop = not toStop.holdPark and near and near <= runner.STOP_HINT_M and
+  local stop = near and near <= runner.STOP_HINT_M and
     (toStop.bayM and 'Stop in your bay to check in' or toStop.boardM and 'Stop at the board to check in'
       or 'Stop here to check in') or nil
   if not (tInfo and tInfo.item == toStop.item and tInfo.distM == d and tInfo.stop == stop) then

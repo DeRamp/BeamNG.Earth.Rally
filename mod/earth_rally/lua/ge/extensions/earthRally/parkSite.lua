@@ -35,9 +35,9 @@ M.SLICE_S = 0.004          -- the generator's share of a frame
 M.GEN_MAX_S = 60           -- ... and given up after this long in all
 M.SPAWN_PER_FRAME = 16
 M.CAR_EVERY_S = 1.0        -- the parked cars one at a time (each a whole vehicle to load)
-M.CLEAR_CAR_M = 3.5        -- no parked car this near the player's car (one spawned into it throws both: tried again
+M.CLEAR_CAR_M = 6.0        -- no parked car this near the player's car (one spawned into it throws both: tried again
                            -- later, at the queue's end) ...
-M.CLEAR_PROP_M = 3         -- ... a tent or board this near
+M.CLEAR_PROP_M = 4.5       -- ... a tent or board this near (both tried again once the player has moved off)
 M.DROP_M = 450             -- a park left behind: taken away once the car is this far from its point
 M.SHOW_CARS = 6            -- parked rally cars on the places nearest yours (the owner, 2026-12-04)
 M.HINT_TYPES = {
@@ -394,8 +394,7 @@ end
 function M.phase() return P and P.phase or nil end
 function M.purpose() return P and P.purpose or nil end
 function M.key() return P and P.key or nil end
--- (down, with a bay to stop in: a layout without one is done the old way, at the point)
-function M.up() return P ~= nil and P.phase == 'up' and P.best.layout.stops.bay ~= nil end
+function M.up() return P ~= nil and P.phase == 'up' end
 -- Still working it out (a teleport waits for it).
 function M.working() return P ~= nil and (P.phase == 'wait' or P.phase == 'gather' or P.phase == 'gen' or P.phase == 'spawn') end
 
@@ -554,6 +553,12 @@ local function stepGen(dt)
       P.phase = 'none'
       return
     end
+    if not (best.layout and best.layout.stops and best.layout.stops.bay) then
+      -- (no bay to stop in: done the old way, at the point, with no park round it)
+      say('I', P.key .. ': its layout has no bay (the single board and tent instead)')
+      P.phase = 'none'
+      return
+    end
     P.best = best
     say('I', string.format('%s: a %s %s, %.1f s of work over %.1f s', P.key, P.purpose, tostring(best.kind),
       P.genS, P.t))
@@ -656,6 +661,7 @@ local function stepSpawn()
     P.spawnList, P.spawnI = spawnList(), 1
     local la, lo = earth.anchor()
     P.anchor = la and { la, lo } or nil
+    P.sawRebase, P.propQ = nil, nil
   end
   local me = carGame()
   local done = 0
@@ -674,8 +680,12 @@ local function stepSpawn()
         local o = e.o
         local gx, gy = toGameXY(o.x, o.y)
         if not gx then return nil end
-        -- (nothing put down on the player's car)
-        if me and (gx - me.x) ^ 2 + (gy - me.y) ^ 2 < M.CLEAR_PROP_M ^ 2 then return nil end
+        -- (nothing put down on the player's car: tried again with the parked cars, once it has moved off)
+        if me and (gx - me.x) ^ 2 + (gy - me.y) ^ 2 < M.CLEAR_PROP_M ^ 2 then
+          P.propQ = P.propQ or {}
+          P.propQ[#P.propQ + 1] = e
+          return nil
+        end
         local dx, dy = dirToGame(o.x, o.y, o.dx, o.dy)
         local z = groundAt(gx, gy, P.z0)
         return props._makeObj(props.SHAPES[o.shape], gx, gy, z, props._yawQuat(dx, dy))
@@ -692,7 +702,27 @@ local function stepSpawn()
 end
 
 local function stepCars(dt)
-  if not (P.carQ and #P.carQ > 0) or P.left or earth.rebasing() then return end
+  if P.left or earth.rebasing() then return end
+  -- (a tent or board left out for the player's car: put down once the car is clear of it)
+  if P.propQ and #P.propQ > 0 then
+    local me = carGame()
+    local keep = {}
+    for _, e in ipairs(P.propQ) do
+      local o = e.o
+      local gx, gy = toGameXY(o.x, o.y)
+      if gx and not (me and (gx - me.x) ^ 2 + (gy - me.y) ^ 2 < M.CLEAR_PROP_M ^ 2) then
+        local ok, id = pcall(function()
+          local dx, dy = dirToGame(o.x, o.y, o.dx, o.dy)
+          return props._makeObj(props.SHAPES[o.shape], gx, gy, groundAt(gx, gy, P.z0), props._yawQuat(dx, dy))
+        end)
+        if ok and id then P.objs[#P.objs + 1] = id end
+      else
+        keep[#keep + 1] = e
+      end
+    end
+    P.propQ = keep
+  end
+  if not (P.carQ and #P.carQ > 0) then return end
   P.carT = (P.carT or 0) - (dt or 0)
   if P.carT > 0 then return end
   P.carT = M.CAR_EVERY_S
@@ -748,7 +778,7 @@ function M.update(dt)
     -- it; a teleport moved only the player's, so they go and come again. A frame with no origin to read -- no car
     -- for a moment -- is no move)
     local la, lo = earth.anchor()
-    if la and not P.anchor and P.phase == 'up' then P.anchor = { la, lo } end
+    if la and not P.anchor and P.phase == 'up' then P.anchor, P.sawRebase = { la, lo }, nil end
     if P.anchor and la and (la ~= P.anchor[1] or lo ~= P.anchor[2]) and not earth.rebasing() then
       say('I', P.key .. ': the world moved, put down again')
       local kept = P.sawRebase == true

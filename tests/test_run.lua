@@ -4763,14 +4763,14 @@ do
       local w = wanted[1]
       T.check(w and w.key == rallyRun._parkKey(3) and w.place.name == 'Park' and #w.from == 1 and #w.to == 0,
         'park: asked for at the stop, the cars from SS1\'s end (' .. tostring(w and w.key) .. ')')
-      -- (its park still being worked out: stopped by the point, nothing happens, and the line says nothing about where)
+      -- (its park still being worked out: stopped by the point, held a few seconds for it (then done the old way))
       do
         local up0, ph0 = ps.up, ps.phase
         ps.up, ps.working, ps.phase = function() return false end, function() return true end, function() return 'gen' end
         car.lat, car.lon, car.speed = parkLat, parkLon, 0
         rframes(6)
         local ti0 = rallyRun.transitInfo()
-        T.check(not rally.over(R) and ti0 and ti0.stop == nil, 'park: being worked out, a stop by the point holds')
+        T.check(not rally.over(R) and ti0 and ti0.stop ~= nil, 'park: being worked out, a stop by the point holds a moment')
         ps.up, ps.working, ps.phase = up0, function() return false end, ph0
       end
       gpsRoutes = {}
