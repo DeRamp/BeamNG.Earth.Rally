@@ -32,12 +32,14 @@ CREATE TABLE IF NOT EXISTS traffic_reports (
   id TEXT PRIMARY KEY,          -- the game's random report id (32 hex), so a resend is not a second issue
   day TEXT NOT NULL, at INTEGER NOT NULL,
   reporter TEXT NOT NULL,
+  ip TEXT,                      -- salted hash of the address and the day, for the per-address limit; never the address
   sig TEXT,                     -- the first error line's signature, for duplicates
-  status TEXT NOT NULL,         -- issue | comment | inbox | failed
+  status TEXT NOT NULL,         -- pending | issue | comment | inbox | linked (inbox report turned into an issue by hand)
   issue INTEGER,                -- the GitHub issue it made or was added to
   bundle INTEGER NOT NULL DEFAULT 0,
   mod TEXT, region TEXT, category TEXT,
   body TEXT                     -- inbox only: the cleaned report, kept until it is turned into an issue
 );
 CREATE INDEX IF NOT EXISTS traffic_reports_day ON traffic_reports (day, reporter);
+CREATE INDEX IF NOT EXISTS traffic_reports_status ON traffic_reports (status, at);
 CREATE INDEX IF NOT EXISTS traffic_reports_sig ON traffic_reports (sig, day);

@@ -73,27 +73,33 @@ of their own (`traffic_*`), so Earth Rally's numbers are untouched. The dashboar
 **Earth Rally** (`/dashboard`) and **Earth Traffic** (`/traffic`), with the same key. Code: `src/traffic.js`,
 `src/traffic_dashboard.js`. Test: `node test_traffic.mjs`.
 
-Run these once, from this folder, in this order:
+Run these once, from this folder, in this order. Steps 1 and 2 must come before the deploy: without the bucket,
+`wrangler deploy` fails (Earth Rally's updates too), and without the tables the traffic page answers an error.
 
 1. **Tables:** `npx wrangler d1 execute earth-rally-stats --remote --file=migrate-2026-12-04-traffic.sql`
 2. **Bundle store** (private logs, GPS and screenshots from reports, kept 90 days):
    `npx wrangler r2 bucket create earth-traffic-reports`. R2 is free up to 10 GB, but Cloudflare asks you to turn
    R2 on in the dashboard once (it may ask for a card; nothing is charged under the free amounts).
 3. **GitHub token:** on github.com, Settings > Developer settings > Fine-grained tokens > Generate. Repository
-   access: only `DeRamp/beamng-earth-traffic`. Permissions: Issues, read and write. Nothing else. Then
-   `npx wrangler secret put GITHUB_TOKEN` and paste it. Issues it opens show as yours.
+   access: only `DeRamp/beamng-earth-traffic`. Permissions: Issues, read and write. Nothing else. Expiration: a year (the longest
+   allowed); put a reminder in your calendar to make a new one, because when it runs out reports quietly go to the
+   inbox instead of GitHub. Then `npx wrangler secret put GITHUB_TOKEN` and paste it. Issues it opens show as yours,
+   labelled `in-game` so the fixer knows a player wrote the text.
 4. **Triage key:** `npx wrangler secret put REPORT_ADMIN_KEY`, a long random password. Put the same value in the
    traffic repo's Actions secrets as `REPORT_ADMIN_KEY` (the fixer downloads report bundles with it).
 5. **Publish:** `npx wrangler deploy`.
-6. **Rate limit** (recommended now, since reports open issues): Cloudflare dashboard > your Worker > Settings >
-   add a rate limiting rule for `/v1/report`, 5 requests an hour per IP.
+6. **Optional burst limit:** the per-address daily cap below needs nothing. For a per-minute limit as well,
+   uncomment the `[[ratelimits]]` block at the end of `wrangler.toml` and deploy again (wrangler 4.36 or newer).
 
 **Reports switch:** `REPORT_MODE` is `github` unless set. To stop new issues at once (spam), set it to `inbox`
 (reports are kept, no issues) or `off` (refused) under the Worker's Settings > Variables, no deploy needed. Held
 reports: `GET /v1/admin/inbox` with the triage key.
 
-Limits in `src/traffic.js`: 3 reports a day per player, 40 GitHub writes a day in all (over that, the inbox), the
-same error within 30 days added as a comment to its open issue.
+Limits in `src/traffic.js`: 3 reports a day per player and 5 per network address (kept only as a salted hash of
+the address and the day), 300 reports a day in all, 40 GitHub writes a day (over that, the inbox), the same error
+within 30 days added as a comment to its open issue. Reports only over HTTPS. A report the Worker did not finish
+shows in the inbox after 10 minutes. To link an inbox report to an issue you made by hand:
+`POST /v1/admin/report/<id>` with `{"issue": N}` and the triage key.
 
 ## Your dashboard
 

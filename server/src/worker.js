@@ -269,6 +269,11 @@ export default {
     }
     try {
       if (req.method === "POST" && url.pathname === "/v1/events") return await postEvents(req, env)
+      // (reports carry exact GPS and admin calls a key: HTTPS only)
+      const plain = url.protocol === "http:" && !LOCAL.has(url.hostname)
+      if (plain && (url.pathname === "/v1/report" || url.pathname.startsWith("/v1/admin/") || url.pathname.startsWith("/api/traffic/"))) {
+        return json({ ok: false, error: "use https" }, 400)
+      }
       if (req.method === "POST" && url.pathname === "/v1/report") return await postReport(req, env)
       if (url.pathname.startsWith("/v1/admin/")) return await adminReport(req, url, env)
       if (req.method === "GET" && url.pathname === "/api/traffic/summary") {
@@ -309,5 +314,9 @@ export default {
       return empty(500)
     }
   },
-  async scheduled(_event, env) { await prune(env); await pruneTraffic(env) },
+  // (each on its own: one failing must not stop the other, the bundles' 90 days are a promise to players)
+  async scheduled(_event, env) {
+    const done = await Promise.allSettled([prune(env), pruneTraffic(env)])
+    for (const d of done) if (d.status === "rejected") console.error("prune: " + String(d.reason && d.reason.message || d.reason))
+  },
 }

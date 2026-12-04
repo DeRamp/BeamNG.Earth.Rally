@@ -14,8 +14,8 @@ export function makeDb() {
       const named = this.sql.includes("?1")
       const args = named ? Object.fromEntries(this.args.map((v, i) => [String(i + 1), v])) : this.args
       if (/^\s*(SELECT|WITH)/i.test(this.sql)) return { results: named ? s.all(args) : s.all(...args) }
-      named ? s.run(args) : s.run(...args)
-      return { results: [] }
+      const r = named ? s.run(args) : s.run(...args)
+      return { results: [], meta: { changes: Number(r.changes) } }
     }
     async first() { return this.exec().results[0] }
     async all() { return this.exec() }

@@ -70,6 +70,10 @@ assert.equal(T.safeText("hi @DeRamp see #12 <b>x</b> https://evil.example/a ```r
 assert.equal(T.safeText("[click](http://x.y)"), "click")
 assert.equal(T.safeText("a\n".repeat(100)).split("\n").length, 40)
 assert.equal(T.field("I-80\nWB | **x**"), "I-80 WB x")
+assert.equal(T.safeText("slow to <60 km/h\nthen >2 lanes"), "slow to ‹60 km/h\nthen >2 lanes")
+assert.ok(!T.safeText("<!-- hide\nrest").includes("<"), "no open HTML comment survives")
+assert.ok(!/evil/.test(T.safeText("see [d][1]\n[1]: //evil.example/x")), "no reference-style link")
+assert.ok(!/evil/.test(T.safeText("go to //evil.example/x")), "no protocol-relative link")
 
 // ---- reports
 const rep = (n, extra = {}) => ({ app: "traffic", id: hex(1000 + n), reporter: hex(77), text: "Cars drive through each other near the ramp @someone",
@@ -97,6 +101,27 @@ assert.equal(gh.calls.filter(c => c.method === "POST" && c.path.endsWith("/issue
 assert.equal((await post("/v1/report", rep(2, { text: "" }))).status, 400)
 assert.equal((await post("/v1/report", rep(2, { id: "nope" }))).status, 400)
 assert.equal((await post("/v1/report", rep(2, { app: "rally" }))).status, 400)
+assert.equal((await post("/v1/report", rep(2, { bundle: "AAAAA" }))).status, 400)
+// HTTPS only for reports and admin calls, away from localhost
+assert.equal((await worker.fetch(new Request("http://x.workers.dev/v1/report", { method: "POST", body: "{}" }), env, ctx)).status, 400)
+// "Something else" gets no bug label: triage decides
+r = await post("/v1/report", rep(40, { category: "other", reporter: hex(40) }))
+made = gh.calls.filter(c => c.method === "POST" && c.path.endsWith("/issues")).at(-1)
+assert.deepEqual(made.body.labels, ["from-player", "in-game", "needs-triage"])
+// one address, fresh reporter ids: five a day, then refused
+const fromIp = (n) => post("/v1/report", rep(50 + n, { reporter: hex(50 + n) }), { "cf-connecting-ip": "203.0.113.9" })
+for (let k = 0; k < T.PER_ADDRESS_DAY; k++) assert.equal((await fromIp(k)).status, 200)
+assert.equal((await fromIp(9)).status, 429)
+assert.ok(!db.prepare("SELECT 1 FROM traffic_reports WHERE id = ?").get(hex(1059)), "a refused report leaves no row")
+assert.ok(!db.prepare("SELECT 1 FROM traffic_reports WHERE ip LIKE '%203.0.113%'").get(), "the address is never kept")
+db.exec("DELETE FROM traffic_reports WHERE ip IS NOT NULL")
+// GitHub unreachable: the inbox, not a 500
+const realFetch = globalThis.fetch
+globalThis.fetch = async () => { throw new Error("network down") }
+r = await post("/v1/report", rep(60, { reporter: hex(60) }))
+globalThis.fetch = realFetch
+assert.equal(r.status, 200); assert.equal((await r.json()).status, "inbox")
+db.exec("DELETE FROM traffic_reports WHERE id = '" + hex(1060) + "'")
 assert.equal((await post("/v1/report", rep(2, { bundle: Buffer.from("not gzip").toString("base64") }))).status, 400)
 // the same error twice: the second is a comment on the open issue
 const err = ["lua/ge/extensions/hwTraffic/micro.lua:128: attempt to index local 'vf' (a nil value)"]

@@ -20,6 +20,8 @@ export const MAX_REPORT = 1536 * 1024           // the whole report message (bun
 export const MAX_BUNDLE = 1024 * 1024           // the bundle itself, gzip bytes
 export const PER_REPORTER_DAY = 3
 export const GITHUB_WRITES_DAY = 40             // new issues and comments, all players together
+export const PER_ADDRESS_DAY = 5                // one network address (players behind one router share it)
+export const REPORTS_DAY = 300                  // every report stored in a day, inbox included (D1/R2 quota guard)
 const KEEP_BUNDLE_DAYS = 90
 const KEEP_DAYS = 365
 const HEX32 = /^[0-9a-f]{32}$/
@@ -94,9 +96,11 @@ export async function postTrafficEvents(body, env) {
 // tie issues together, no code fences that would break the page; at most 2,000 characters and 40 lines.
 export function safeText(s, max = 2000) {
   let t = String(s ?? "").replace(/\r\n?/g, "\n").slice(0, max * 2)
-  t = t.replace(/<[^>]*>/g, "")
+  t = t.replace(/<\/?[A-Za-z!][^<>\n]*>/g, "")
+    .replace(/</g, "‹")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/\b(?:https?:\/\/|www\.)\S+/gi, "[link removed]")
+    .replace(/^\s*\[[^\]\n]*\]:.*$/gm, "")
+    .replace(/(?:(?:\bhttps?:|\bftp:)?\/\/|\bwww\.)\S+/gi, "[link removed]")
     .replace(/@(?=[A-Za-z0-9_-])/g, "@​")
     .replace(/#(?=\d)/g, "#​")
     .replace(/\b(GH-)(?=\d)/gi, "$1​")
@@ -119,8 +123,11 @@ export async function signature(errors) {
 }
 
 function b64bytes(s) {
-  if (typeof s !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(s)) return null
-  const bin = atob(s), out = new Uint8Array(bin.length)
+  if (typeof s !== "string" || s.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(s)) return null
+  if (typeof Uint8Array.fromBase64 === "function") { try { return Uint8Array.fromBase64(s) } catch { return null } }
+  let bin
+  try { bin = atob(s) } catch { return null }
+  const out = new Uint8Array(bin.length)
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
   return out
 }
@@ -170,11 +177,17 @@ export function issueText(r, hasBundle) {
 }
 
 async function github(env, method, path, body) {
-  const r = await fetch("https://api.github.com" + path, {
+  let r
+  try {
+    r = await fetch("https://api.github.com" + path, {
     method, body: body ? JSON.stringify(body) : undefined,
     headers: { authorization: "Bearer " + env.GITHUB_TOKEN, accept: "application/vnd.github+json",
       "user-agent": "earth-rally-stats", "x-github-api-version": "2022-11-28", "content-type": "application/json" },
-  })
+    })
+  } catch (e) {
+    console.error("github unreachable: " + String(e && e.message || e))
+    return { status: 0, data: null }
+  }
   let data = null
   try { data = await r.json() } catch { /* no body */ }
   return { status: r.status, data }
@@ -192,28 +205,52 @@ export async function postReport(req, env) {
     bundle = b64bytes(b.bundle)
     if (!bundle || bundle.length > MAX_BUNDLE || bundle[0] !== 0x1f || bundle[1] !== 0x8b) return json({ ok: false, error: "bad bundle" }, 400)
   }
-  // a resend (the helper retries) answers as the first time did
-  const seen = await env.DB.prepare("SELECT status, issue FROM traffic_reports WHERE id = ?").bind(r.id).first()
-  if (seen) return json({ ok: true, status: seen.status, issue: seen.issue ?? null, repeat: true })
   const day = today()
-  const mine = await env.DB.prepare("SELECT COUNT(*) AS n FROM traffic_reports WHERE day = ? AND reporter = ?").bind(day, r.reporter).first()
-  if (mine.n >= PER_REPORTER_DAY) return json({ ok: false, error: "three reports a day: this one is kept and sent tomorrow", later: true }, 429)
+  // Limits a script can't dodge with a fresh reporter id: per address (salted daily hash, the address itself is never
+  // kept) and per day in all. The optional REPORT_LIMIT binding (wrangler.toml) also stops bursts from one address.
+  const ip = req.headers.get("cf-connecting-ip") || ""
+  if (env.REPORT_LIMIT && ip) {
+    const { success } = await env.REPORT_LIMIT.limit({ key: ip })
+    if (!success) return json({ ok: false, error: "too many reports at once, try again in a minute", later: true }, 429)
+  }
+  const ipHash = ip ? await hashHex(day + "|" + ip + "|" + (env.REPORT_ADMIN_KEY || "earth-traffic")) : null
   const sig = await signature(r.errors)
+  const { title, body: text0 } = issueText(r, !!(bundle && env.BUNDLES))
+  // Claim the id first: a resend (the helper retries after a timeout) or two copies at once find this row and do not
+  // open a second issue. It starts 'pending' with the issue text kept, so one the Worker never finished stays visible
+  // in the inbox. Limits count it at once, so reports that arrive together can't all slip under them.
+  const claim = await env.DB.prepare(`INSERT INTO traffic_reports (id, day, at, reporter, ip, sig, status, issue, bundle,
+    mod, region, category, body) VALUES (?, ?, ?, ?, ?, ?, 'pending', NULL, 0, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`)
+    .bind(r.id, day, Date.now(), r.reporter, ipHash, sig, r.mod, r.region, r.category, JSON.stringify({ title, body: text0 })).run()
+  if (!claim.meta || claim.meta.changes !== 1) {
+    const seen = await env.DB.prepare("SELECT status, issue FROM traffic_reports WHERE id = ?").bind(r.id).first()
+    return json({ ok: true, status: seen ? seen.status : "pending", issue: seen && seen.issue != null ? seen.issue : null, repeat: true })
+  }
+  const drop = () => env.DB.prepare("DELETE FROM traffic_reports WHERE id = ?").bind(r.id).run()
+  const counts = await env.DB.prepare(`SELECT
+      SUM(reporter = ?2) AS mine, SUM(ip IS NOT NULL AND ip = ?3) AS addr, COUNT(*) AS everyone,
+      SUM(status IN ('issue', 'comment', 'pending')) AS writes
+    FROM traffic_reports WHERE day = ?1`).bind(day, r.reporter, ipHash).first()
+  if (counts.mine > PER_REPORTER_DAY || counts.addr > PER_ADDRESS_DAY) {
+    await drop()
+    return json({ ok: false, error: "three reports a day: this one is kept and sent tomorrow", later: true }, 429)
+  }
+  if (counts.everyone > REPORTS_DAY) {
+    await drop()
+    return json({ ok: false, error: "too many reports today: this one is kept and sent tomorrow", later: true }, 429)
+  }
   if (bundle && env.BUNDLES) await env.BUNDLES.put("traffic/" + r.id + ".json.gz", bundle, { httpMetadata: { contentType: "application/gzip" } })
   const hasBundle = !!(bundle && env.BUNDLES)
-  const { title, body } = issueText(r, hasBundle)
-  const row = (status, issue, keepBody) => env.DB.prepare(`INSERT INTO traffic_reports (id, day, at, reporter, sig, status, issue,
-    bundle, mod, region, category, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .bind(r.id, day, Date.now(), r.reporter, sig, status, issue, hasBundle ? 1 : 0, r.mod, r.region, r.category,
-      keepBody ? JSON.stringify({ title, body }) : null).run()
-  const writes = await env.DB.prepare("SELECT COUNT(*) AS n FROM traffic_reports WHERE day = ? AND status IN ('issue', 'comment')").bind(day).first()
-  if (mode !== "github" || !env.GITHUB_TOKEN || writes.n >= GITHUB_WRITES_DAY) {
-    await row("inbox", null, true)
+  const body = text0
+  const done = (status, issue) => env.DB.prepare("UPDATE traffic_reports SET status = ?, issue = ?, bundle = ?, body = ? WHERE id = ?")
+    .bind(status, issue, hasBundle ? 1 : 0, status === "inbox" ? JSON.stringify({ title, body }) : null, r.id).run()
+  if (mode !== "github" || !env.GITHUB_TOKEN || counts.writes > GITHUB_WRITES_DAY) {
+    await done("inbox", null)
     return json({ ok: true, status: "inbox" })
   }
   // the same error already has an open issue from the last 30 days: added there as a comment
   if (sig) {
-    const prev = await env.DB.prepare(`SELECT issue FROM traffic_reports WHERE sig = ? AND day >= ? AND status = 'issue'
+    const prev = await env.DB.prepare(`SELECT issue FROM traffic_reports WHERE sig = ? AND day >= ? AND status IN ('issue', 'comment')
       AND issue IS NOT NULL ORDER BY at DESC LIMIT 1`).bind(sig, daysAgo(30)).first()
     if (prev) {
       const st = await github(env, "GET", `/repos/${TRAFFIC_REPO}/issues/${prev.issue}`)
@@ -221,21 +258,28 @@ export async function postReport(req, env) {
         const c = await github(env, "POST", `/repos/${TRAFFIC_REPO}/issues/${prev.issue}/comments`,
           { body: "**Seen again** (same error)\n\n" + body })
         if (c.status === 201) {
-          await row("comment", prev.issue, false)
+          await done("comment", prev.issue)
           return json({ ok: true, status: "comment", issue: prev.issue })
         }
       }
     }
   }
-  const made = await github(env, "POST", `/repos/${TRAFFIC_REPO}/issues`,
-    { title, body, labels: ["bug", "from-player", "in-game", "needs-triage"] })
+  // Player text, though the token makes the maintainer its author (in-game marks it as a player's). "Something else"
+  // may be an idea, not a bug: it gets no type label, and triage decides between bug and suggestion.
+  const labels = [...(r.category === "other" ? [] : ["bug"]), "from-player", "in-game", "needs-triage"]
+  const made = await github(env, "POST", `/repos/${TRAFFIC_REPO}/issues`, { title, body, labels })
   if (made.status === 201 && made.data && made.data.number) {
-    await row("issue", made.data.number, false)
+    await done("issue", made.data.number)
     return json({ ok: true, status: "issue", issue: made.data.number })
   }
   console.error("github answered " + made.status)
-  await row("inbox", null, true)
+  await done("inbox", null)
   return json({ ok: true, status: "inbox" })
+}
+
+async function hashHex(s) {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s))
+  return [...new Uint8Array(h)].slice(0, 16).map(b => b.toString(16).padStart(2, "0")).join("")
 }
 
 function adminOk(req, env) {
@@ -251,7 +295,7 @@ export async function adminReport(req, url, env) {
   if (!adminOk(req, env)) return empty(401)
   if (url.pathname === "/v1/admin/inbox") {
     const { results } = await env.DB.prepare(`SELECT id, day, status, mod, region, category, body FROM traffic_reports
-      WHERE status = 'inbox' ORDER BY at LIMIT 200`).all()
+      WHERE status = 'inbox' OR (status = 'pending' AND at < ?) ORDER BY at LIMIT 200`).bind(Date.now() - 600000).all()
     return json({ inbox: results.map(x => ({ ...x, body: x.body ? JSON.parse(x.body) : null })) })
   }
   const m = /^\/v1\/admin\/report\/([0-9a-f]{32})$/.exec(url.pathname)
@@ -261,7 +305,7 @@ export async function adminReport(req, url, env) {
     const b = await readJson(req, 1024)
     const n = b && Number(b.issue)
     if (!Number.isInteger(n) || n < 1) return empty(400)
-    await env.DB.prepare("UPDATE traffic_reports SET status = 'issue', issue = ?, body = NULL WHERE id = ? AND status = 'inbox'").bind(n, m[1]).run()
+    await env.DB.prepare("UPDATE traffic_reports SET status = 'linked', issue = ?, body = NULL WHERE id = ? AND status IN ('inbox', 'pending')").bind(n, m[1]).run()
     return empty(204)
   }
   if (!env.BUNDLES) return json({ error: "no bundle store" }, 503)

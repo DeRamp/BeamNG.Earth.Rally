@@ -32,3 +32,10 @@ service = "earth-rally-board"
 [[r2_buckets]]
 binding = "BUNDLES"
 bucket_name = "earth-traffic-reports"
+
+# Optional burst limit for /v1/report per address (the daily per-address cap in src/traffic.js works without it).
+# Needs wrangler 4.36+; uncomment to use:
+# [[ratelimits]]
+# name = "REPORT_LIMIT"
+# namespace_id = "4701"
+# simple = { limit = 2, period = 60 }
