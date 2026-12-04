@@ -139,7 +139,7 @@ local placeLat, placeLon = toGeo(0, 0)
 
 ------------------------------------------------------------------------------------------ pure
 
-T.check(ps.classOf(31) == 'motorway' and ps.classOf(24) == 'primary' and ps.classOf(11) == 'residential'
+T.check(ps.classOf(31) == 'motorway' and ps.classOf(27) == 'primary' and ps.classOf(24.6) == 'secondary' and ps.classOf(11) == 'residential'
   and ps.classOf(nil) == 'residential', 'classes from the speed limits')
 do
   local fr = ps.frame(45, -90)
@@ -223,6 +223,10 @@ T.check(ps.phase() == 'gather' and buildingsAsked == 1, 'gather: the car near, t
 -- (BeamNG.Earth's answer: a building east of the lot, and a park)
 local bLat0, bLon0 = toGeo(60, 0)
 local bLat1, bLon1 = toGeo(90, 30)
+-- (a first answer from disk, then the whole one: the whole one replaces it)
+buildingsCb({ pending = true, places = {}, buildings = { { outline = { { lat = bLat0, lon = bLon0 }, { lat = bLat0, lon = bLon1 },
+  { lat = bLat1, lon = bLon1 } } } } })
+T.check(ps.phase() == 'gather' and #ps._state().buildings == 1, 'gather: a first answer kept, still waiting for the rest')
 buildingsCb({ pending = false, places = { { name = 'Town Park', category = 'park', lat = bLat1, lon = bLon1 },
   { name = 'Car park', category = 'parking', lat = bLat0, lon = bLon0 } },
   buildings = { { outline = { { lat = bLat0, lon = bLon0 }, { lat = bLat0, lon = bLon1 }, { lat = bLat1, lon = bLon1 },
@@ -230,13 +234,15 @@ buildingsCb({ pending = false, places = { { name = 'Town Park', category = 'park
 frames(1)
 T.check(ps.phase() == 'gen', 'gen: worked out next')
 local st = ps._state()
-T.check(#st.parks == 1, 'gather: a park among the places, not a car park')
+T.check(#st.parks == 1 and #st.buildings == 1, 'gather: the whole answer replaces the first (no building twice); a park among the places, not a car park')
 local n = 0
 while ps.phase() == 'gen' and n < 5000 do frames(1) n = n + 1 end
 T.check(n > 1, 'gen: over more than one frame (' .. n .. ')')
 T.check(ps.phase() == 'spawn' and st.best and st.best.kind == 'lot', 'gen: the lot chosen (' .. tostring(st.best and st.best.kind) .. ')')
 frames(200)
 T.check(ps.up(), 'spawn: put down')
+T.check(#spawned <= 4, 'spawn: the parked cars one at a time (' .. #spawned .. ' after 3 s)')
+frames(60 * 8)
 local tents = 0
 for _, it in ipairs(st.best.layout.items) do if it.kind == 'tent' then tents = tents + 1 end end
 T.check(count('TSStatic', 'gazebo_mod_frame') == 2 * tents and count('TSStatic', 'time_control.dae') >= 1,
@@ -257,6 +263,16 @@ T.check(ps.carInside(pos.x, pos.y, 0), 'the bay is in the park')
 T.check(not ps.carInside(0, -400, 10), 'the road 400 m south is not')
 local gx, gy = toGame(s.inAt.lat, s.inAt.lon)
 T.check(ps.toIn(gx, gy) < 1e-3, 'Service in: its distance')
+-- (a frame with no origin to read: nothing put down again)
+do
+  local oldPose = beamngEarth_api.pose
+  beamngEarth_api.pose = function() return nil end
+  frames(2)
+  beamngEarth_api.pose = oldPose
+  frames(2)
+  T.check(ps.up() and not ps._state().spawnList or ps.up(), 'pose gap: still up')
+  T.check(ps.phase() == 'up' and #spawned == math.min(ps.SHOW_CARS, tents - 1), 'pose gap: nothing put down again')
+end
 -- (a world shift: the park put down again where it was)
 local before = count('TSStatic')
 local tx, ty = toGame(s.bay.lat, s.bay.lon)
@@ -267,6 +283,8 @@ T.check(ps.phase() == 'spawn', 'rebase: put down again')
 frames(200)
 local tx2, ty2 = toGame(s.bay.lat, s.bay.lon)
 local pos2 = ps.bayPose()
+T.check(#spawned == math.min(ps.SHOW_CARS, tents - 1) and count('BeamNGVehicle') == #spawned,
+  'rebase: the parked cars kept (they move with the world), none spawned again')
 T.check(ps.up() and count('TSStatic') == before and math.abs(pos2.x - tx2) < 0.01 and math.abs(pos2.y - ty2) < 0.01
   and math.abs(ty2 - ty) > 100, 'rebase: the same park in the new frame')
 -- (left: it stays while the car is near, and goes once it is DROP_M away)
@@ -307,6 +325,39 @@ T.check(ps.phase() == 'gen', 'buildings late: gone on without them')
 buildingsCb({ pending = false, places = {}, buildings = { { outline = {} } } })
 T.check(#(ps._state().buildings or {}) == 0, 'buildings late: an answer after the start changes nothing')
 ps.clear()
+-- (left while still being worked out: dropped at once)
+ps.want({ key = 'ev:9', place = { name = 'Gone', lat = placeLat, lon = placeLon } })
+frames(2)
+ps.leave()
+frames(1)
+T.check(ps.phase() == nil, 'left before it was down: dropped')
+-- (nothing put down on the player's car: the car stands on a tent's place)
+do
+  spots = {}
+  for row = 0, 3 do
+    local y = -22 + row * 16.5
+    for i = 0, 23 do spot(-40 + 1.25 + i * 2.5, y + 2.5, 270) spot(-40 + 1.25 + i * 2.5, y + 7.5, 90) end
+  end
+  spawned = {}
+  car.x, car.y = 0, -100
+  ps.want({ key = 'ev:11', place = { name = 'Fair Lot', lat = placeLat, lon = placeLon, type = 'service' }, cars = 12 })
+  frames(2)
+  buildingsCb({ pending = false, places = {}, buildings = {} })
+  frames(1)
+  local k = 0
+  while ps.phase() == 'gen' and k < 5000 do frames(1) k = k + 1 end
+  -- (the car drove onto the first car's place meanwhile)
+  local first = select(2, ps.propsOf(ps._state().best.layout))[1]
+  local gx, gy = toGame(ps.frame(placeLat, placeLon).toGeo(first.x, first.y))
+  car.x, car.y = gx, gy
+  frames(60 * 10)
+  local hit = false
+  for _, v in ipairs(spawned) do
+    if (v.opts.pos.x - gx) ^ 2 + (v.opts.pos.y - gy) ^ 2 < 1 then hit = true end
+  end
+  T.check(ps.up() and #spawned > 0 and not hit, 'no parked car spawned onto the player\'s')
+  ps.clear()
+end
 -- (a reload: the parked cars found by their names)
 local v = core_vehicles.spawnNewVehicle('x', { vehicleName = ps.CAR_NAME .. 3 })
 T.check(count('BeamNGVehicle') == 1, 'sweep: a parked car left by a reload')

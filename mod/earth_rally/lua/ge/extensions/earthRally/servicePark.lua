@@ -115,7 +115,7 @@ local clockNow = os.clock
 local function tick()
   if not M.SLICE_S then return end
   tickN = tickN + 1
-  if tickN < 200 then return end
+  if tickN < 50 then return end
   tickN = 0
   if not coroutine.running() then return end
   if clockNow() - M.sliceFrom >= M.SLICE_S then coroutine.yield() end

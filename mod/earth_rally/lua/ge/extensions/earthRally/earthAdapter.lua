@@ -167,6 +167,14 @@ function M.roadGraphHome() return roadWalk.goHome() end
 -- opts: { radius = m (the window is a square of this half size), cachedOnly = true }. The positions are game
 -- coordinates in the frame current when the window was built, so a caller converts them with M.toGeo as they
 -- arrive and keeps nothing in game coordinates: a rebase stales every one of them.
+-- The buildings' footprints and named places round (lat, lon) (API 1.4, has('buildings')): the request's id, or nil
+-- and why. callback(result) once for each answer ({ buildings, places, pending, error }; docs/ADDONS.md "Places").
+function M.buildings(lat, lon, opts, callback)
+  local a = api()
+  if not (a and a.has and a.has('buildings') and a.buildings) then return nil, 'no buildings on this BeamNG.Earth' end
+  return a.buildings(lat, lon, opts, callback)
+end
+
 function M.roadGraph(lat, lon, opts, callback)
   local a = api()
   local mode = M.roadGraphMode()

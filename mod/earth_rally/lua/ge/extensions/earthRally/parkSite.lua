@@ -7,7 +7,7 @@
 --   roads      the road map (map.getMap(): the AI's road graph), each link a piece of road, its class from its speed
 --              limit (the graph has no classes); parking aisles and driveways are not in it
 --   stalls     the parking system's lot stalls (gameplay_parking: BeamNG.Earth's spots, a curbside one tagged 'street')
---   buildings  BeamNG.Earth's footprints (api.buildings: the nearest 100 within 500 m), and named parks (its places)
+--   buildings  BeamNG.Earth's footprints round the point (earthAdapter.buildings), and named parks (its places)
 --   trees      the Forests' items round the point
 --   ground     a ray down
 -- The layout is kept in metres from the stop's point (x east, y north) and turned into game coordinates through its
@@ -27,12 +27,16 @@ local geo = require('earthRally/geo')
 local logTag = 'earthRally'
 local sqrt, floor, min, max, abs = math.sqrt, math.floor, math.min, math.max, math.abs
 
-M.GATHER_M = 150           -- the park worked out once the car is this near the stop's point (the map is in round it)
-M.WORLD_R = 450            -- the map read this far round the point
+M.GATHER_M = 250           -- the park worked out once the car is this near the stop's point (the map is in round it)
+M.WORLD_R = 350            -- the map read this far round the point (the park within RADIUS_M of it; the game holds
+                           -- ~450 m round the car, read GATHER_M from the point)
 M.BUILDINGS_WAIT_S = 8     -- BeamNG.Earth's answer with the buildings waited for this long, then gone on without
 M.SLICE_S = 0.004          -- the generator's share of a frame
 M.GEN_MAX_S = 60           -- ... and given up after this long in all
 M.SPAWN_PER_FRAME = 16
+M.CAR_EVERY_S = 1.0        -- the parked cars one at a time (each a whole vehicle to load)
+M.CLEAR_CAR_M = 8          -- nothing put down this near the player's car (a car spawned into it throws both) ...
+M.CLEAR_PROP_M = 3         -- ... a tent or board this near
 M.DROP_M = 450             -- a park left behind: taken away once the car is this far from its point
 M.SHOW_CARS = 6            -- parked rally cars on the places nearest yours (the owner, 2026-12-04)
 M.HINT_TYPES = {
@@ -51,9 +55,9 @@ M.MAX_CAR_NAMES = 64
 function M.classOf(speed)
   speed = tonumber(speed) or 0
   if speed >= 29 then return 'motorway' end     -- (65 mph and up)
-  if speed >= 22 then return 'primary' end      -- (50 mph)
-  if speed >= 17 then return 'secondary' end
-  if speed >= 13 then return 'tertiary' end
+  if speed >= 26 then return 'primary' end      -- (58 mph: a country road at 55 is a secondary, not kept clear)
+  if speed >= 20 then return 'secondary' end
+  if speed >= 15 then return 'tertiary' end
   return 'residential'
 end
 
@@ -232,18 +236,37 @@ local P = nil        -- the park: { key, place, purpose, opts, phase, frame, bes
 
 local function say(level, msg) if log then log(level, logTag, 'park: ' .. msg) end end
 
-local function api() return rawget(_G, 'beamngEarth_api') end
 
--- (the frame's conversions: local metres <-> game x, y; nil before the world is there)
+-- (the frame's conversions: local metres <-> game x, y; nil before the world is there. Over a few hundred metres the
+-- two are an affine map: fitted from three points through lat / lon, and fitted again when the world's origin moves,
+-- so thousands of map nodes and trees cost no API call each)
+local function fit()
+  local la, lo = earth.anchor()
+  if P.fit and P.fit.la == la and P.fit.lo == lo then return P.fit end
+  local function g(x, y)
+    local lat, lon = P.frame.toGeo(x, y)
+    return earth.toGame(lat, lon, 0)
+  end
+  local ox, oy = g(0, 0)
+  local ex, ey = g(100, 0)
+  local nx, ny = g(0, 100)
+  if not (ox and ex and nx) then return nil end
+  local a, b, c, d = (ex - ox) / 100, (nx - ox) / 100, (ey - oy) / 100, (ny - oy) / 100
+  local det = a * d - b * c
+  if math.abs(det) < 1e-9 then return nil end
+  P.fit = { la = la, lo = lo, ox = ox, oy = oy, a = a, b = b, c = c, d = d, det = det }
+  return P.fit
+end
 local function toGameXY(x, y)
-  local lat, lon = P.frame.toGeo(x, y)
-  local gx, gy = earth.toGame(lat, lon, 0)
-  return gx, gy
+  local f = fit()
+  if not f then return nil end
+  return f.ox + f.a * x + f.b * y, f.oy + f.c * x + f.d * y
 end
 local function gameToLocal(gx, gy)
-  local lat, lon = earth.toGeo(gx, gy, 0)
-  if not lat then return nil end
-  return P.frame.toLocal(lat, lon)
+  local f = fit()
+  if not (f and gx) then return nil end
+  local dx, dy = gx - f.ox, gy - f.oy
+  return (f.d * dx - f.b * dy) / f.det, (-f.c * dx + f.a * dy) / f.det
 end
 -- a local direction in game coordinates (the frame may be turned against the game's axes)
 local function dirToGame(x, y, dx, dy)
@@ -308,10 +331,14 @@ local function treesNear(reach, z0)
       local f = scenetree.findObject(name)
       local fd = f and f:getData()
       if fd and fd.getItemsCircle then
-        local items = fd:getItemsCircle(vec3(cx, cy, z0 or 0), reach)
+        -- (a geotile's Forest is moved by its transform at a rebase, its items not: their places in the game are the
+        -- Forest's position plus their own; a Forest made again where it is has none)
+        local fp = f.getPosition and f:getPosition() or nil
+        local ox, oy = fp and fp.x or 0, fp and fp.y or 0
+        local items = fd:getItemsCircle(vec3(cx - ox, cy - oy, z0 or 0), reach)
         for _, it in ipairs(items or {}) do
           local p = it:getPosition()
-          local x, y = gameToLocal(p.x, p.y)
+          local x, y = gameToLocal(p.x + ox, p.y + oy)
           if x then out[#out + 1] = { x, y } end
         end
       end
@@ -364,7 +391,8 @@ end
 function M.phase() return P and P.phase or nil end
 function M.purpose() return P and P.purpose or nil end
 function M.key() return P and P.key or nil end
-function M.up() return P ~= nil and P.phase == 'up' end
+-- (down, with a bay to stop in: a layout without one is done the old way, at the point)
+function M.up() return P ~= nil and P.phase == 'up' and P.best.layout.stops.bay ~= nil end
 -- Still working it out (a teleport waits for it).
 function M.working() return P ~= nil and (P.phase == 'wait' or P.phase == 'gather' or P.phase == 'gen' or P.phase == 'spawn') end
 
@@ -394,7 +422,9 @@ function M.bayPose()
   local x, y = toGameXY(b.cx, b.cy)
   if not x then return nil end
   local dx, dy = dirToGame(b.cx, b.cy, b.ux, b.uy)
-  return { x = x, y = y }, { x = dx, y = dy }
+  -- (its height from the ground there, looked for from the park's own height, not the car's)
+  local z, found = groundAt(x, y, P.z0 or 0)
+  return { x = x, y = y, z = found and z or nil }, { x = dx, y = dy }
 end
 
 -- How far (m) game point (gx, gy) is from the bay's centre, and whether it is inside the bay grown by m; nil, nil
@@ -441,12 +471,12 @@ end
 local function startGather()
   P.phase, P.t = 'gather', 0
   P.buildings, P.parks = nil, nil
-  local a = api()
-  if a and a.has and a.has('buildings') then
-    local id, why = a.buildings(P.place.lat, P.place.lon, { radius = M.WORLD_R, limit = 200 }, function(r)
-      if not P or P.phase ~= 'gather' then return end
-      P.buildings = P.buildings or {}
-      P.parks = P.parks or {}
+  local me = P
+  do
+    local id, why = earth.buildings(P.place.lat, P.place.lon, { radius = M.WORLD_R, limit = 200 }, function(r)
+      -- (this park's own answer, while it still waits: each answer whole, a later one replacing an earlier)
+      if P ~= me or P.phase ~= 'gather' then return end
+      P.buildings, P.parks = {}, {}
       for _, b in ipairs(r.buildings or {}) do
         local poly = {}
         for _, q in ipairs(b.outline or {}) do
@@ -467,8 +497,6 @@ local function startGather()
       if not r.pending then P.gotBuildings = true end
     end)
     if not id then say('W', 'no buildings for the park (' .. tostring(why) .. ')') P.gotBuildings = true end
-  else
-    P.gotBuildings = true
   end
 end
 
@@ -541,6 +569,7 @@ local function spawnList()
   for _, s in ipairs(M.surfacesOf(L)) do list[#list + 1] = { what = 'surface', s = s } end
   for _, o in ipairs(pr) do list[#list + 1] = { what = 'prop', o = o } end
   local n = 0
+  if P.carsQueued then return list end      -- (put down again after a world shift: the cars are there)
   for _, c in ipairs(cars) do
     if n >= M.SHOW_CARS then break end
     n = n + 1
@@ -596,58 +625,94 @@ local function parkCar(c, n, z0)
   return made:getID()
 end
 
+-- (one car of the queue, clear of the player's car; false: not put down)
+local function spawnCar(e)
+  local ok, id = pcall(function()
+    local me = carGame()
+    local gx, gy = toGameXY(e.c.x, e.c.y)
+    if not gx or (me and (gx - me.x) ^ 2 + (gy - me.y) ^ 2 < M.CLEAR_CAR_M ^ 2) then return nil end
+    return parkCar(e.c, e.n, P.z0)
+  end)
+  if ok and id then P.cars[#P.cars + 1] = id
+  elseif not ok then say('W', 'a parked car could not be put down (' .. tostring(id) .. ')') end
+end
+
+-- The park put down, SPAWN_PER_FRAME objects a frame; once its boards, tents and lanes are down it is 'up', and its
+-- parked cars follow one at a time (stepCars). After a world shift only the objects are put down again: the cars
+-- moved with the world.
 local function stepSpawn()
   if not P.spawnList then
     local p = carGame()
     P.z0 = p and p.z or P.z0 or 0
     P.spawnList, P.spawnI = spawnList(), 1
-    P.anchor = { earth.anchor() }
+    local la, lo = earth.anchor()
+    P.anchor = la and { la, lo } or nil
   end
+  local me = carGame()
   local done = 0
   while P.spawnI <= #P.spawnList and done < M.SPAWN_PER_FRAME do
     local e = P.spawnList[P.spawnI]
     P.spawnI = P.spawnI + 1
-    local ok, id = pcall(function()
-      if e.what == 'surface' then return decal(e.s, P.z0)
-      elseif e.what == 'car' then return parkCar(e.c, e.n, P.z0)
-      else
+    if e.what == 'car' then
+      if not P.carsQueued then
+        P.carsQueued = true
+        P.carQ = {}
+      end
+      P.carQ[#P.carQ + 1] = e
+    else
+      local ok, id = pcall(function()
+        if e.what == 'surface' then return decal(e.s, P.z0) end
         local o = e.o
         local gx, gy = toGameXY(o.x, o.y)
         if not gx then return nil end
+        -- (nothing put down on the player's car)
+        if me and (gx - me.x) ^ 2 + (gy - me.y) ^ 2 < M.CLEAR_PROP_M ^ 2 then return nil end
         local dx, dy = dirToGame(o.x, o.y, o.dx, o.dy)
         local z = groundAt(gx, gy, P.z0)
         return props._makeObj(props.SHAPES[o.shape], gx, gy, z, props._yawQuat(dx, dy))
-      end
-    end)
-    if ok and id then
-      if e.what == 'car' then P.cars[#P.cars + 1] = id else P.objs[#P.objs + 1] = id end
-    elseif not ok then
-      say('W', 'a park object could not be put down (' .. tostring(id) .. ')')
+      end)
+      if ok and id then P.objs[#P.objs + 1] = id
+      elseif not ok then say('W', 'a park object could not be put down (' .. tostring(id) .. ')') end
+      done = done + 1
     end
-    done = done + 1
   end
   if P.spawnI > #P.spawnList then
     P.phase = 'up'
-    say('I', string.format('%s put down: %d objects, %d parked cars', P.key, #P.objs, #P.cars))
+    say('I', string.format('%s put down: %d objects, %d parked cars to come', P.key, #P.objs, P.carQ and #P.carQ or 0))
   end
 end
 
-local function removeAll()
+local function stepCars(dt)
+  if not (P.carQ and #P.carQ > 0) then return end
+  P.carT = (P.carT or 0) - (dt or 0)
+  if P.carT > 0 then return end
+  P.carT = M.CAR_EVERY_S
+  spawnCar(table.remove(P.carQ, 1))
+end
+
+local function removeAll(keepCars)
   if not P then return end
-  for _, id in ipairs(P.objs or {}) do
+  local function del(id)
     local o = scenetree.findObjectById and scenetree.findObjectById(id)
     if o then pcall(function() o:delete() end) end
   end
-  for _, id in ipairs(P.cars or {}) do
-    local o = scenetree.findObjectById and scenetree.findObjectById(id)
-    if o then pcall(function() o:delete() end) end
+  for _, id in ipairs(P.objs or {}) do del(id) end
+  P.objs = {}
+  if not keepCars then
+    for _, id in ipairs(P.cars or {}) do del(id) end
+    P.cars, P.carQ = {}, nil
   end
-  P.objs, P.cars = {}, {}
 end
 
 -- Every frame (rallyRun.update).
 function M.update(dt)
   if not P then return end
+  -- (left before it was down: nothing more worked out or put down)
+  if P.left and P.phase ~= 'up' and P.phase ~= 'none' then
+    say('I', P.key .. ': left before it was down, dropped')
+    M.clear()
+    return
+  end
   if P.phase == 'wait' then
     if not earth.ready() then return end
     local d, p = carDist()
@@ -661,13 +726,13 @@ function M.update(dt)
   elseif P.phase == 'gen' then
     stepGen(dt)
   elseif P.phase == 'spawn' or P.phase == 'up' then
-    if P.phase == 'spawn' then stepSpawn() end
-    -- (the world's origin moved: the same park put down again in the new frame)
+    if P.phase == 'spawn' then stepSpawn() else stepCars(dt) end
+    -- (the world's origin moved: the same park put down again in the new frame; the parked cars moved with it. A
+    -- frame with no origin to read -- no car for a moment -- is no move)
     local la, lo = earth.anchor()
-    if not P then return end
-    if P and P.anchor and (la ~= P.anchor[1] or lo ~= P.anchor[2]) and not earth.rebasing() then
+    if P.anchor and la and (la ~= P.anchor[1] or lo ~= P.anchor[2]) and not earth.rebasing() then
       say('I', P.key .. ': the world moved, put down again')
-      removeAll()
+      removeAll(true)
       P.phase, P.spawnList, P.anchor = 'spawn', nil, nil
       return
     end

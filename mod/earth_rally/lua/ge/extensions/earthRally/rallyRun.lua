@@ -80,7 +80,7 @@ M.ARRIVE_POLL_S = 0.5     -- (looked at this often)
 -- to PARK_WAIT_S for the park before setting the car down in its bay.
 M.PARK_IN_M = 9
 M.BAY_GROW_M = 1.5
-M.PARK_WAIT_S = 30
+M.PARK_WAIT_S = 20
 M.MOVE_WAIT_S = 120       -- a move to a stop: the world given this long to load there, then the stop done anyway
 M.GAP_HOLD_M = 250        -- a stage whose line has more than this of road missing on the map is held out (#30)
 
@@ -925,6 +925,7 @@ end
 -- control), so its ways in and out face the roads they drive.
 local function parkFor(it)
   if not (R and it and it.place and it.place.lat) then return end
+  if it.kind == 'start' then return end         -- (the services, overnights and the finish: not the start)
   local i = R.pos
   local prevSt, nextSt
   for k = i - 1, 1, -1 do local o = R.order[k] if o and o.kind == 'stage' then prevSt = o break end end
@@ -960,11 +961,12 @@ local function placeInBay()
   local pos, dir = parkSite.bayPose()
   local veh = getPlayerVehicle and getPlayerVehicle(0)
   if not (pos and veh) then return false end
-  local ok = pcall(function()
+  local okC, placed = pcall(function()
     local p = veh:getPosition()
-    local z = props._ground(pos.x, pos.y, p.z)
-    runner.placeCar(veh, { x = pos.x, y = pos.y, z = z + runner.RECOVER_UP_M }, { x = dir.x, y = dir.y, z = 0 })
+    local z = pos.z or props._ground(pos.x, pos.y, p.z)
+    return runner.placeCar(veh, { x = pos.x, y = pos.y, z = z + runner.RECOVER_UP_M }, { x = dir.x, y = dir.y, z = 0 })
   end)
+  local ok = okC and placed == true
   if ok then log('I', logTag, 'rally: set down in the service park\'s bay') end
   return ok
 end
@@ -982,6 +984,9 @@ local function stopGps(ts)
       pts[#pts + 1] = { lat = st.bay.lat, lon = st.bay.lon, name = name }
       local okR, res = pcall(earth.gpsRoute, pts)
       if okR and res == true then return end
+      -- (no routes on this BeamNG.Earth: straight to the bay, where the stop is done)
+      pcall(earth.gpsSet, st.bay.lat, st.bay.lon, name)
+      return
     end
   end
   pcall(earth.gpsSet, ts.lat, ts.lon, name)
@@ -1006,6 +1011,9 @@ local function arrive(driven, inT)
   if not it or it.kind == 'stage' then return end
   if runner.current() and not runLive() then pcall(runner.abort, true) end
   gpsOff()
+  -- (service parks: reached before its park was down -- the single board and tent then, and no park put down round
+  -- the car afterwards)
+  if not parkUp() then parkSite.clear() end
   stopSite(it)
   local key = 'stop' .. R.pos
   if driven and timed() and not (type(R.road) == 'table' and R.road[key]) then
@@ -1960,8 +1968,10 @@ function M.update(dt, dtSim)
     -- (a stop with a park: the park worked out behind the loading screen first, so the car is set down in its bay)
     local parkWait = false
     if move.ready >= runner.TELEPORT_SETTLE_S and move.item and move.item.kind ~= 'stage' and parkSite.working()
-      and parkSite.key() == parkKey() and move.parkT < M.PARK_WAIT_S then
-      move.parkT = move.parkT + dt
+      and parkSite.key() == parkKey() and (move.parkT or 0) < M.PARK_WAIT_S
+      and not (parkSite.phase() == 'wait' and (move.parkT or 0) > 3) then
+      -- (still 'wait' after a few seconds: the car was set down too far from the point for it to start)
+      move.parkT = (move.parkT or 0) + dt
       parkWait = true
     end
     if not parkWait and (move.ready >= runner.TELEPORT_SETTLE_S or move.t > M.MOVE_WAIT_S) then
@@ -2001,6 +2011,7 @@ function M.update(dt, dtSim)
         toStop.boardM = boardM(p)
         local stopped = (p.speed or 0) < runner.STOPPED_MS
         local there
+        toStop.bayM = nil
         if pk then
           -- (in by its Service in boards: the time taken there; there once stopped in the bay)
           local gx, gy = earth.toGame(p.lat, p.lon, 0)
@@ -2010,8 +2021,15 @@ function M.update(dt, dtSim)
             log('I', logTag, 'rally: in at the service park\'s boards')
           end
           local inBay = false
-          if gx then inBay = select(2, parkSite.inBay(gx, gy, M.BAY_GROW_M)) == true end
+          if gx then
+            local dB, ib = parkSite.inBay(gx, gy, M.BAY_GROW_M)
+            toStop.bayM, inBay = dB, ib == true
+          end
           there = inBay
+        elseif toStop.park or (parkSite.working() and parkSite.key() == parkKey() and parkSite.phase() ~= 'wait') then
+          -- (its park being put down again -- a world shift -- or still being worked out with the car at the board:
+          -- not there until it is down, or found not to fit)
+          there = false
         elseif toStop.boardM then there = toStop.boardM <= M.BOARD_ARRIVE_M
         else there = toStop.distM <= M.ARRIVE_NEAR_M end
         local rr = runner.current()
@@ -2049,11 +2067,14 @@ function M.transitInfo()
     end
   end
   if not (R and toStop) then tInfo = nil return nil end
-  local d = toStop.distM and math.floor(toStop.distM / 10 + 0.5) * 10 or nil
+  -- (service parks: the distance to your bay once the park is down, and the line says to stop in it)
+  local dm = toStop.bayM or toStop.distM
+  local d = dm and math.floor(dm / 10 + 0.5) * 10 or nil
   -- (#67: near the stop, the line says to stop at its board -- or near its point while its board is not down)
-  local near = toStop.boardM or toStop.distM
+  local near = toStop.bayM or toStop.boardM or toStop.distM
   local stop = near and near <= runner.STOP_HINT_M and
-    (toStop.boardM and 'Stop at the board to check in' or 'Stop here to check in') or nil
+    (toStop.bayM and 'Stop in your bay to check in' or toStop.boardM and 'Stop at the board to check in'
+      or 'Stop here to check in') or nil
   if not (tInfo and tInfo.item == toStop.item and tInfo.distM == d and tInfo.stop == stop) then
     tInfo = { item = toStop.item, name = toStop.item.label .. (toStop.item.name and (' · ' .. toStop.item.name) or ''),
       distM = d, rally = true, stop = stop }

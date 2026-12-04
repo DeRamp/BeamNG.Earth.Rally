@@ -4776,6 +4776,9 @@ do
       car.lat, car.lon, car.speed = parkLat, parkLon, 0
       rframes(6)
       T.check(not rally.over(R), 'park: stopped by the point, not in the bay: not checked in')
+      local ti = rallyRun.transitInfo()
+      T.check(ti and ti.stop == 'Stop in your bay to check in' and ti.distM and ti.distM <= 40,
+        'park: the line says to stop in the bay, its distance the bay\'s (' .. tostring(ti and ti.distM) .. ')')
       -- (in the bay at 08:43:30: in on time all the same, by the boards)
       R.clock.t = t0 + 43 * 60 + 30
       car.lat, car.lon, car.speed = bayLat, bayLon, 0
