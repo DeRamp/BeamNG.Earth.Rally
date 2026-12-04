@@ -65,6 +65,33 @@ for (let d = 89; d >= 0; d--) {
   }
 }
 
+// ---- Earth Traffic's made-up data (/traffic)
+{
+  const regs = [["US-CA", 0.9, 0.05], ["US-UT", 0.7, 0.2], ["US-WA", 0.8, 0.1], ["DE-BY", 0.5, 0.3], ["GB-ENG", 0.6, 0.2],
+    ["AU-NSW", 0.4, 0.3], ["US-TX", 0.3, 0.4], ["FR-IDF", 0, 0.1], ["JP-13", 0, 0], ["BR-SP", 0, 0.05]]
+  const te = db.prepare(`INSERT INTO traffic_events (day, event, session, mod, game, earth, region, grade, minutes, code, module, message)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+  const ti = db.prepare("INSERT OR IGNORE INTO traffic_installs (install, day, mod) VALUES (?, ?, ?)")
+  const installs = Array.from({ length: 160 }, hex)
+  for (let d = 59; d >= 0; d--) {
+    const day = new Date(Date.now() - d * 86400000).toISOString().slice(0, 10)
+    const n = Math.round(10 + (60 - d) * 0.6 + rnd() * 8)
+    for (let k = 0; k < n; k++) {
+      const s = hex(), mod = d > 20 ? "0.9.3" : "1.0.0", reg = pick(regs.slice(0, 3 + Math.floor(rnd() * 7)))
+      ti.run(pick(installs.slice(0, 40 + Math.floor((60 - d) * 2))), day, mod)
+      te.run(day, "session_start", s, mod, "0.38.3", "1.10.1", null, null, null, null, null, null)
+      const m = 5 + Math.floor(rnd() * 50), x = rnd()
+      const grade = x < reg[1] ? "real" : x < reg[1] + reg[2] ? "nearby" : rnd() < 0.8 ? "model" : "none"
+      te.run(day, "drive", s, mod, "0.38.3", "1.10.1", reg[0], grade, m, null, null, null)
+      if (rnd() < 0.05) te.run(day, "error", s, mod, "0.38.3", "1.10.1", null, null, null, "micro_nil", "micro", "attempt to index local 'vf' (a nil value)")
+    }
+  }
+  const tr = db.prepare("INSERT INTO traffic_reports (id, day, at, reporter, status, issue, mod, region, category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+  ;[["lanes", "US-UT", 41], ["touched", "US-CA", 42], ["stutter", "DE-BY", null], ["popping", "US-WA", 44]].forEach((x, i) =>
+    tr.run(hex(), new Date(Date.now() - i * 86400000).toISOString().slice(0, 10), Date.now() - i * 86400000, hex(),
+      x[2] ? "issue" : "inbox", x[2], "1.0.0", x[1], x[0]))
+}
+
 // ---- the online board: its real Worker over its own SQLite stand-in, as the service binding BOARD
 const { makeD1 } = await import("../online/worker/dev/d1.mjs")
 const boardWorker = (await import("../online/worker/src/index.js")).default
@@ -117,6 +144,7 @@ createServer(async (req, res) => {
   const body = chunks.length ? Buffer.concat(chunks) : undefined
   const r = await worker.fetch(new Request("http://localhost:" + PORT + req.url, { method: req.method, headers: req.headers, body }), env, { waitUntil() {} })
   let out = Buffer.from(await r.arrayBuffer())
+  if (req.url.startsWith("/traffic.js")) out = Buffer.from("localStorage.setItem('earthRallyDashboardKey', 'preview');\n" + out.toString())
   if (req.url.startsWith("/dashboard.js")) {
     out = Buffer.from("localStorage.setItem('earthRallyDashboardKey', 'preview');\n" + out.toString() +
       // (?pick: the first stage on the Leaderboards tab opened, a Ban asked, and the page's widths put in its title,
@@ -127,4 +155,4 @@ createServer(async (req, res) => {
   }
   res.writeHead(r.status, Object.fromEntries(r.headers))
   res.end(out)
-}).listen(PORT, () => console.log("preview: http://localhost:" + PORT + "/dashboard  (key: preview)"))
+}).listen(PORT, () => console.log("preview: http://localhost:" + PORT + "/dashboard  and /traffic  (key: preview)"))

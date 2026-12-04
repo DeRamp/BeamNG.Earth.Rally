@@ -26,3 +26,16 @@ database_id = "8fdc1a11-967b-49d6-806a-12766fee787e"
 [[services]]
 binding = "BOARD"
 service = "earth-rally-board"
+
+# Earth Traffic's bug-report bundles (logs, GPS, screenshot), private, kept 90 days (src/traffic.js). Make it once:
+#   npx wrangler r2 bucket create earth-traffic-reports
+[[r2_buckets]]
+binding = "BUNDLES"
+bucket_name = "earth-traffic-reports"
+
+# Optional burst limit for /v1/report per address (the daily per-address cap in src/traffic.js works without it).
+# Needs wrangler 4.36+; uncomment to use:
+# [[ratelimits]]
+# name = "REPORT_LIMIT"
+# namespace_id = "4701"
+# simple = { limit = 2, period = 60 }

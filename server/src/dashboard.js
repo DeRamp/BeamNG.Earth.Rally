@@ -24,6 +24,8 @@ html, body { margin: 0; background: var(--page); color: var(--ink); font: 14px/1
 header { display: flex; align-items: center; gap: 18px; padding: 18px 28px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 header h1 { margin: 0; font-size: 20px; } header h1 span { color: var(--accent); }
 nav { display: flex; gap: 4px; margin-left: 24px; }
+.apps { display: flex; border: 1px solid #3a3a37; border-radius: 4px; overflow: hidden; }
+.apps a { padding: 5px 11px; color: var(--ink2); text-decoration: none; } .apps a.on { background: var(--accent); color: #fff; }
 nav a { padding: 6px 12px; border-radius: 4px; color: var(--ink2); text-decoration: none; cursor: pointer; }
 nav a.on { background: #2a2a28; color: var(--ink); }
 .range { margin-left: auto; display: flex; border: 1px solid #3a3a37; border-radius: 4px; overflow: hidden; }
@@ -146,6 +148,7 @@ tr.trace td { background: #141413; }
 <body>
 <header>
   <h1><span>Earth</span> Rally stats</h1>
+  <div class="apps"><a class="on" href="/dashboard">Earth Rally</a><a href="/traffic">Earth Traffic</a></div>
   <nav><a data-v="overview">Overview</a><a data-v="stages">Stages &amp; rallies</a><a data-v="versions">Versions &amp; errors</a><a data-v="boards">Leaderboards</a><a data-v="bstats">Board stats</a></nav>
   <div class="range" id="range"><span data-d="7">7 days</span><span data-d="30">30 days</span><span data-d="90">90 days</span><span data-d="365">12 months</span></div>
   <div class="who" id="who"></div>
