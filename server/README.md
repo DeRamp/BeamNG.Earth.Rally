@@ -66,6 +66,35 @@ Deploy in this order:
 
 No database change for either Worker.
 
+## Update: Earth Traffic on the same server (2026-12-04)
+
+Earth Traffic (DeRamp/beamng-earth-traffic) sends its stats and in-game bug reports here too. Its rows go to tables
+of their own (`traffic_*`), so Earth Rally's numbers are untouched. The dashboard's header switches between
+**Earth Rally** (`/dashboard`) and **Earth Traffic** (`/traffic`), with the same key. Code: `src/traffic.js`,
+`src/traffic_dashboard.js`. Test: `node test_traffic.mjs`.
+
+Run these once, from this folder, in this order:
+
+1. **Tables:** `npx wrangler d1 execute earth-rally-stats --remote --file=migrate-2026-12-04-traffic.sql`
+2. **Bundle store** (private logs, GPS and screenshots from reports, kept 90 days):
+   `npx wrangler r2 bucket create earth-traffic-reports`. R2 is free up to 10 GB, but Cloudflare asks you to turn
+   R2 on in the dashboard once (it may ask for a card; nothing is charged under the free amounts).
+3. **GitHub token:** on github.com, Settings > Developer settings > Fine-grained tokens > Generate. Repository
+   access: only `DeRamp/beamng-earth-traffic`. Permissions: Issues, read and write. Nothing else. Then
+   `npx wrangler secret put GITHUB_TOKEN` and paste it. Issues it opens show as yours.
+4. **Triage key:** `npx wrangler secret put REPORT_ADMIN_KEY`, a long random password. Put the same value in the
+   traffic repo's Actions secrets as `REPORT_ADMIN_KEY` (the fixer downloads report bundles with it).
+5. **Publish:** `npx wrangler deploy`.
+6. **Rate limit** (recommended now, since reports open issues): Cloudflare dashboard > your Worker > Settings >
+   add a rate limiting rule for `/v1/report`, 5 requests an hour per IP.
+
+**Reports switch:** `REPORT_MODE` is `github` unless set. To stop new issues at once (spam), set it to `inbox`
+(reports are kept, no issues) or `off` (refused) under the Worker's Settings > Variables, no deploy needed. Held
+reports: `GET /v1/admin/inbox` with the triage key.
+
+Limits in `src/traffic.js`: 3 reports a day per player, 40 GitHub writes a day in all (over that, the inbox), the
+same error within 30 days added as a comment to its open issue.
+
 ## Your dashboard
 
 Open `https://earth-rally-stats.<your-subdomain>.workers.dev/dashboard` and type the DASHBOARD_KEY from step 5. The

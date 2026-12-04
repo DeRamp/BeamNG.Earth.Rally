@@ -6,7 +6,11 @@
 //   GET/POST /api/board/...               the online board's moderation, passed on to its Worker (boardApi below);
 //                                         needs the same DASHBOARD_KEY
 //   GET  /dashboard, /dashboard.js       the owner's page and its script (src/dashboard.js); https only
+//   GET  /traffic, /traffic.js           the same, for Earth Traffic (the header switches between the two mods)
 //   GET  /                                one line saying what this is
+//
+// Earth Traffic (DeRamp/beamng-earth-traffic) shares this server: its posts carry app: "traffic" and go to its own
+// tables, and it has a bug-report endpoint that opens GitHub issues. All of that is in traffic.js.
 //
 // Each event carries a session number: random, made new each time the game starts, never reused. One event does
 // not: install_seen carries only the install number (random, kept on the player's PC from their Yes until a No),
@@ -16,6 +20,8 @@
 // (never read here), headers, anything not in EVENTS.
 
 import { DASHBOARD_HTML, DASHBOARD_JS } from "./dashboard.js"
+import { TRAFFIC_HTML, TRAFFIC_JS } from "./traffic_dashboard.js"
+import { postTrafficEvents, postReport, adminReport, trafficSummary, pruneTraffic } from "./traffic.js"
 
 const MAX_BODY = 32 * 1024
 const MAX_EVENTS = 50
@@ -90,6 +96,7 @@ async function readBody(req) {
 // install_seen goes to installs, once per install and day (INSERT OR IGNORE on its key), in a batch of its own.
 async function postEvents(req, env) {
   const body = await readBody(req)
+  if (body && body.app === "traffic") return postTrafficEvents(body, env)
   if (!body || !Array.isArray(body.events) || body.events.length > MAX_EVENTS) return empty(400)
   const rows = body.events.map(clean).filter(Boolean)
   const bySession = new Map(), installs = []
@@ -262,6 +269,12 @@ export default {
     }
     try {
       if (req.method === "POST" && url.pathname === "/v1/events") return await postEvents(req, env)
+      if (req.method === "POST" && url.pathname === "/v1/report") return await postReport(req, env)
+      if (url.pathname.startsWith("/v1/admin/")) return await adminReport(req, url, env)
+      if (req.method === "GET" && url.pathname === "/api/traffic/summary") {
+        if (!authorised(req, env)) return empty(401)
+        return await trafficSummary(url, env)
+      }
       if (req.method === "GET" && url.pathname === "/api/summary") {
         if (!authorised(req, env)) return empty(401)
         return await summary(url, env)
@@ -270,14 +283,15 @@ export default {
         if (!authorised(req, env)) return empty(401)
         return await boardApi(req, url, env)
       }
-      if (req.method === "GET" && (url.pathname === "/dashboard" || url.pathname === "/dashboard.js")) {
+      const page = { "/dashboard": DASHBOARD_HTML, "/dashboard.js": DASHBOARD_JS, "/traffic": TRAFFIC_HTML, "/traffic.js": TRAFFIC_JS }
+      if (req.method === "GET" && page[url.pathname] !== undefined) {
         // (the key is typed here: never over plain HTTP, which only event posts may still use)
         if (url.protocol === "http:" && !LOCAL.has(url.hostname)) {
           url.protocol = "https:"
           return Response.redirect(url.toString(), 301)
         }
-        const js = url.pathname === "/dashboard.js"
-        return new Response(js ? DASHBOARD_JS : DASHBOARD_HTML, { headers: {
+        const js = url.pathname.endsWith(".js")
+        return new Response(page[url.pathname], { headers: {
           "content-type": js ? "text/javascript; charset=utf-8" : "text/html; charset=utf-8",
           "cache-control": "no-store", "x-robots-tag": "noindex", "referrer-policy": "no-referrer",
           "x-frame-options": "DENY", "x-content-type-options": "nosniff",
@@ -295,5 +309,5 @@ export default {
       return empty(500)
     }
   },
-  async scheduled(_event, env) { await prune(env) },
+  async scheduled(_event, env) { await prune(env); await pruneTraffic(env) },
 }
