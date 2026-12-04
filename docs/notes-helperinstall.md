@@ -15,3 +15,5 @@ notice, so nothing installs on its own, and turning Leaderboards on installs not
 
 To check in game: those page calls are BeamNG.Earth's own, not its documented API, and were read from an older
 copy (2026-11-14). Confirm on 1.10.1-beta that Install adds, downloads and starts the helper.
+Also check that `uiAddons()` carries `connected` and `loaded` (fail fast when the app is gone, no add before the list
+is in), and that `uiAddonManage(id, 'stop')` works (Restart for a helper that runs but does not answer).

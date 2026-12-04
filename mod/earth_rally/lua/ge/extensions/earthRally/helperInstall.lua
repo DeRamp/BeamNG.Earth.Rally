@@ -25,7 +25,7 @@ M.NOTICE = 'Leaderboards need a small helper program by DeRamp (not made by Beam
 M.APP_TEXT = 'Open the BeamNG.Earth app, then try again.'
 M.QUIET_TEXT = 'The helper is installed but not answering. Restart BeamNG.Earth, or start it in its Add-ons page.'
 
--- step: find | adding | install | installing | start | starting, then done (the helper said hello) | quiet (started,
+-- step: find | adding | install | installing | start | (stopping: running but silent, restarted) | starting, then done (the helper said hello) | quiet (started,
 -- no hello in CONNECT_S) | failed. text: what the player is shown; error: the reason, for the log.
 local job = nil      -- { step, t0, wait, id, text, error, startedAt, gone, seen }
 local clock = 0
@@ -126,11 +126,20 @@ function M.update(dt)
     if c and c.installed then job.step = 'start' end
   elseif job.step == 'start' then
     call('uiAddonManage', job.id, 'autostart_on')
+    -- (running but not answering: restarted, once)
+    if c and c.running and not job.restarted and not (connected and connected()) then
+      local _, err = call('uiAddonManage', job.id, 'stop')
+      if err then fail(err) return end
+      job.restarted, job.step, job.text = true, 'stopping', 'Restarting the helper...'
+      return
+    end
     if not (c and c.running) then
       local _, err = call('uiAddonManage', job.id, 'start')
       if err then fail(err) return end
     end
     job.step, job.text, job.startedAt = 'starting', 'Starting the helper...', clock
+  elseif job.step == 'stopping' then
+    if c and not c.running then job.step = 'start' end
   elseif job.step == 'starting' then
     if connected and connected() then job.step, job.text = 'done', 'Leaderboards are ready.'
     elseif clock - job.startedAt > M.CONNECT_S then job.step, job.text = 'quiet', M.QUIET_TEXT end

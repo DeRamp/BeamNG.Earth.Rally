@@ -53,7 +53,8 @@ const auto = computed(() => !!(props.install && props.install.can))
 const busy = computed(() => started.value && !["done", "quiet", "failed"].includes(props.install.step))
 const mainLabel = computed(() => {
   const i = props.install || {}
-  if (i.step === "failed" || i.step === "quiet" || (i.installed && i.running)) return "Try again"
+  if (i.step === "failed" || i.step === "quiet") return "Try again"
+  if (i.installed && i.running) return "Restart" + (props.onlineOn ? "" : " and turn on")
   return (i.installed ? "Start" : "Install") + (props.onlineOn ? "" : " and turn on")
 })
 function close(dontShow) { helperPromptClose(dontShow) }

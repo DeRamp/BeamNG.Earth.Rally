@@ -42,17 +42,16 @@
       <div class="er-row"><BngButton :accent="ACCENTS.main" @click="install">Install</BngButton></div>
     </div>
 
-    <div v-else-if="!o.status.connected && canInstall && !o.install.running" class="er-empty">
-      <b>The helper is not running</b>
-      <div class="er-row"><BngButton :accent="ACCENTS.main" @click="install">Start</BngButton></div>
+    <div v-else-if="!o.status.connected && canInstall" class="er-empty">
+      <b>{{ o.install.running ? "The helper is not answering" : "The helper is not running" }}</b>
+      <div class="er-row"><BngButton :accent="ACCENTS.main" @click="install">{{ o.install.running ? "Restart" : "Start" }}</BngButton></div>
+      <div v-if="o.status.error" class="er-why">{{ o.status.error }}</div>
     </div>
 
     <div v-else-if="!o.status.connected" class="er-empty">
       <b>Can't reach the leaderboard</b>
-      <template v-if="!canInstall">
-        In BeamNG.Earth: <strong>Add-ons</strong> &gt; <strong>Add from GitHub</strong>, paste <i>DeRamp/earth-rally-leaderboards</i>,
-        <strong>Install</strong>, then <strong>Start</strong> (tick <strong>Start with BeamNG.Earth</strong>).
-      </template>
+      In BeamNG.Earth: <strong>Add-ons</strong> &gt; <strong>Add from GitHub</strong>, paste <i>DeRamp/earth-rally-leaderboards</i>,
+      <strong>Install</strong>, then <strong>Start</strong> (tick <strong>Start with BeamNG.Earth</strong>).
       <div v-if="o.status.error" class="er-why">{{ o.status.error }}</div>
     </div>
 

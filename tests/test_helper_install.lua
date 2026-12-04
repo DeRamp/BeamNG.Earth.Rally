@@ -29,6 +29,7 @@ local function fake(opts)
     end,
     uiAddonManage = function(id, op)
       log('manage', id, op)
+      if op == 'stop' then f.addons[1].running = false end
       if op == 'start' and opts.startError then f.addons[1].status = { state = 'error', text = opts.startError }
       elseif op == 'start' then f.addons[1].running = true end
       return { ok = true }
@@ -75,6 +76,18 @@ joined = table.concat(f.calls, '|')
 T.check(not joined:find('add ', 1, true) and not joined:find('install', 1, true) and not joined:find('manage er start', 1, true),
   'installed and running: not added, installed or started again')
 T.check(H.state().step == 'done', 'installed and running: done')
+
+-- running but not answering: stopped and started again, once
+H.reset()
+f = fake({ listed = true, installed = true, running = true })
+local hello = false
+H.start(function() return hello end)
+run(6)
+joined = table.concat(f.calls, '|')
+T.check(joined:find('manage er stop', 1, true) and joined:find('manage er start', 1, true), 'silent: restarted')
+hello = true
+run(1)
+T.check(H.state().step == 'done', 'restarted, then the hello: done')
 
 -- installed, not running, no hello within CONNECT_S: quiet, and a press again starts over
 H.reset()
