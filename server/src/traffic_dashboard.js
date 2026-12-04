@@ -28,6 +28,7 @@ export const TRAFFIC_HTML = String.raw`<!doctype html>
 <header>
   <h1><span>Earth</span> Traffic stats</h1>
   <div class="apps"><a href="/dashboard">Earth Rally</a><a class="on" href="/traffic">Earth Traffic</a></div>
+  <div class="range" id="who2"><span data-t="0">Players</span><span data-t="1">My tests</span></div>
   <div class="range" id="range"><span data-d="7">7 days</span><span data-d="30">30 days</span><span data-d="90">90 days</span><span data-d="365">12 months</span></div>
   <div class="who" id="who"></div>
 </header>
@@ -90,10 +91,12 @@ $("lockForm").onsubmit = function (e) {
 function banner(msg) { $("banner").textContent = msg; $("banner").style.display = msg ? "block" : "none"; }
 
 var asked = 0;
+// Players (default) or only the maintainer's own test PCs; tests never mix into the players' numbers
+var tests = localStorage.getItem("earthTrafficTests") === "1";
 function load() {
   if (!key()) { lock(); return; }
   var mine = ++asked;
-  fetch("/api/traffic/summary?days=" + days, { headers: { authorization: "Bearer " + key() }, cache: "no-store" })
+  fetch("/api/traffic/summary?days=" + days + (tests ? "&tests=1" : ""), { headers: { authorization: "Bearer " + key() }, cache: "no-store" })
     .then(function (r) {
       if (r.status === 401) { localStorage.removeItem(KEY_NAME); lock("That key did not work."); return null; }
       if (!r.ok) throw new Error("the server answered " + r.status);
@@ -123,6 +126,8 @@ function stack(r, max) {
 function draw() {
   $("lock").style.display = "none"; $("main").style.display = "block";
   document.querySelectorAll("#range span").forEach(function (s) { s.classList.toggle("on", Number(s.dataset.d) === days); });
+  document.querySelectorAll("#who2 span").forEach(function (s) { s.classList.toggle("on", (s.dataset.t === "1") === tests); });
+  banner(tests ? "Showing only your test PCs. Players' numbers are under Players." : "");
   var p = data.players || {}, t = data.totals || {}, rw = rangeWords();
   $("who").innerHTML = (t.last_day ? "Last event " + esc(t.last_day) + " · " : "No events yet · ") + "<a id='forget'>forget key</a>";
   $("forget").onclick = function () { localStorage.removeItem(KEY_NAME); lock(); };
@@ -197,6 +202,9 @@ document.addEventListener("mousemove", function (e) {
   tip.style.display = "block"; tip.style.left = (e.clientX + 14) + "px"; tip.style.top = (e.clientY + 10) + "px";
 });
 window.onresize = function () { if (data) playersChart(); };
+document.querySelectorAll("#who2 span").forEach(function (s) {
+  s.onclick = function () { tests = s.dataset.t === "1"; localStorage.setItem("earthTrafficTests", tests ? "1" : "0"); load(); };
+});
 document.querySelectorAll("#range span").forEach(function (s) {
   s.onclick = function () { days = Number(s.dataset.d); localStorage.setItem("earthRallyDashboardDays", days); load(); };
 });

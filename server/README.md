@@ -101,6 +101,12 @@ within 30 days added as a comment to its open issue. Reports only over HTTPS. A 
 shows in the inbox after 10 minutes. To link an inbox report to an issue you made by hand:
 `POST /v1/admin/report/<id>` with `{"issue": N}` and the triage key.
 
+**Your own tests** (2026-12-04): a helper with the tester file (see the traffic repo's `helper/README.md`) marks
+what it sends as a test. The `/traffic` page shows players by default and your test PCs under **My tests**. Once,
+before deploying this: `npx wrangler d1 execute earth-rally-stats --remote --file=migrate-2026-12-04b-traffic-tests.sql`
+(it also marks everything sent so far as tests: no player had stats then). `mark-tests.sql` does that marking again,
+only while no player has the mod.
+
 ## Your dashboard
 
 Open `https://earth-rally-stats.<your-subdomain>.workers.dev/dashboard` and type the DASHBOARD_KEY from step 5. The

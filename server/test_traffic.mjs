@@ -173,6 +173,22 @@ assert.deepEqual([s.players.all_time, s.players.today, s.totals.sessions, s.tota
 assert.deepEqual(s.regions[0], { region: "US-UT", minutes: 42, sessions: 1, real: 30, nearby: 0, model: 12, none: 0 })
 assert.equal(s.errors[0].code, "micro_nil")
 assert.ok(s.reports.length >= 6)
+// the maintainer's tests ("test": true from the helper's tester switch) stay out of the players' numbers
+r = await post("/v1/events", { app: "traffic", test: true, events: [
+  { event: "install_seen", install: hex(900), mod: "1.0.0", day },
+  { event: "drive", session: hex(901), region: "US-WA", grade: "real", minutes: 30, mod: "1.0.0", day }] })
+assert.equal(r.status, 204)
+r = await post("/v1/report", rep(70, { reporter: hex(70), test: true }))
+assert.equal((await r.json()).status, "issue")
+made = gh.calls.filter(c => c.method === "POST" && c.path.endsWith("/issues")).at(-1)
+assert.match(made.body.title, /^\[Test\] /); assert.ok(made.body.labels.includes("from-agent") && !made.body.labels.includes("from-player"))
+const key = { headers: { authorization: "Bearer " + env.DASHBOARD_KEY } }
+const players = await (await call("/api/traffic/summary?days=30", key)).json()
+assert.deepEqual([players.players.all_time, players.totals.minutes, players.tests], [1, 47, false])
+assert.ok(!players.regions.some(x => x.region === "US-WA") && !players.reports.some(x => x.id === hex(1070)))
+const mine = await (await call("/api/traffic/summary?days=30&tests=1", key)).json()
+assert.deepEqual([mine.players.all_time, mine.totals.minutes, mine.regions[0].region, mine.tests], [1, 30, "US-WA", true])
+assert.ok(mine.reports.some(x => x.id === hex(1070)))
 r = await call("/traffic", { headers: {} })
 assert.equal(r.status, 200)
 const page = await r.text()
