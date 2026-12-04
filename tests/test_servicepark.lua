@@ -74,7 +74,7 @@ local function flat() return 100 end
 do
   -- a road along y = -10; a lot of 60 x 26.5 just north of it, round the point: used whole, one way in
   local w = { roads = { road(-400, -10, 400, -10) }, stalls = stalls(-30, -4, 24, 2), ground = flat }
-  local best = sp.generate(w, { cars = 10 })
+  local best = sp.generate(w, { cars = 8 })
   T.check(best and best.kind == 'lot' and best.whole, 'lot: chosen whole (' .. tostring(best and best.kind) .. ')')
   local lay = best.layout
   T.check(lay.lane[1][2] < -5 and lay.lane[#lay.lane][2] < -5, 'lot: in and out from the road')
@@ -83,7 +83,7 @@ do
   T.check(count(lay, 'tcWarnIn') == 1, 'layout: a warning before the way in')
   T.check(count(lay, 'tent', function(it) return it.own end) == 1, 'layout: one tent is yours')
   -- a pitch on the grid for each of the field's crews
-  T.check(count(lay, 'tent') == 10, 'layout: a tent for each crew (' .. count(lay, 'tent') .. ' tents)')
+  T.check(count(lay, 'tent') == 8, 'layout: a tent for each crew (' .. count(lay, 'tent') .. ' tents)')
   local clear = true
   for _, it in ipairs(lay.items) do
     if it.kind == 'tent' and math.sqrt((it.x - lay.stops.inAt[1]) ^ 2 + (it.y - lay.stops.inAt[2]) ^ 2) < sp.BOARD_CLEAR_M - 1.5 then
@@ -548,6 +548,16 @@ do
     'L lot: a lane end closed by its own cross street')
   T.check(best and count(best.layout, 'tent') == 30, 'L lot: the field (' .. tostring(best and count(best.layout, 'tent')) .. ')')
   if best then gridChecks(best.layout, 'L lot') end
+end
+
+do
+  -- the organisers' lot (their point in it) against a bigger one along the road: theirs, though it holds fewer
+  local st = stalls(-30, -4, 24, 2)
+  for _, q in ipairs(stalls(80, -4, 48, 3)) do st[#st + 1] = q end
+  local w = { roads = { road(-400, -10, 400, -10) }, stalls = st, ground = flat }
+  local best = sp.generate(w, { cars = 40 })
+  T.check(best and best.whole and best.rect.cx < 40, 'organisers\' lot: kept over a bigger one (' ..
+    tostring(best and best.rect.cx) .. ')')
 end
 
 T.done('test_servicepark')
