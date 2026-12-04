@@ -586,7 +586,7 @@ do
   local line = sp._parcLine(slots, { 0, -10 }, 50)
   T.check(#line == 50, 'parc line: the field placed (' .. #line .. ')')
   -- (each car's aisle in front of its nose: middles at y = -3 (20 places), 13.25 and 29.75 (40), 46 (20))
-  local function aisle(s) return math.floor((s.y + s.fy * 5.5) / 4 + 0.5) end
+  local function aisle(s) return math.floor((s.y + s.fy * 5.5 + 3) / 16.5 + 0.5) end
   local seen, runs, last = {}, 0, nil
   for _, s in ipairs(line) do
     local a = aisle(s)
@@ -595,7 +595,7 @@ do
       seen[a], runs, last = true, runs + 1, a
     end
   end
-  T.check(runs == 2, 'parc line: the fewest aisles (' .. runs .. ')')
+  T.check(runs == 2, 'parc line: two aisles for 50 (' .. runs .. ')')
   -- (along each aisle in order: no car further back than the one before, give or take its opposite number)
   local ok = true
   for q = 2, #line do
@@ -603,6 +603,46 @@ do
     if aisle(a) == aisle(b) and math.abs(b.x - a.x) > 2.6 then ok = false end
   end
   T.check(ok, 'parc line: car after car along the aisle')
+  -- the whole lot's 120: every aisle once
+  local all = sp._parcLine(slots, { 0, -10 }, 200)
+  seen, last = {}, nil
+  local once = #all == 120
+  for _, s in ipairs(all) do
+    local a = aisle(s)
+    if a ~= last then
+      if seen[a] then once = false end
+      seen[a], last = true, a
+    end
+  end
+  T.check(once, 'parc line: the whole lot, each aisle in one go (' .. #all .. ')')
+  -- an aisle running north and south, far from the point, its rows a degree or so off each other: both rows filled
+  -- side by side, not up one and back down the other
+  local ns = {}
+  for i = 0, 19 do
+    local y = 300 + i * 2.5
+    ns[#ns + 1] = { x = 294.5, y = y, fx = math.cos(0.02), fy = math.sin(0.02), w = 2.5 }
+    ns[#ns + 1] = { x = 305.5, y = y, fx = -math.cos(-0.01), fy = -math.sin(-0.01), w = 2.5 }
+  end
+  local part = sp._parcLine(ns, { 300, 280 }, 10)
+  local west = 0
+  for _, s in ipairs(part) do if s.x < 300 then west = west + 1 end end
+  T.check(west == 5, 'parc line: both rows of an aisle side by side (' .. west .. ' of 10 on the west)')
+  -- a stub of an aisle by the way in passed over for a longer one
+  local stub = { { x = 0, y = 0, fx = 0, fy = 1, w = 2.5 } }
+  for i = 0, 9 do stub[#stub + 1] = { x = 20 + i * 2.5, y = 0, fx = 0, fy = 1, w = 2.5 } end
+  local sl = sp._parcLine(stub, { -5, 0 }, 10)
+  local stubUsed = false
+  for _, s in ipairs(sl) do if s.x == 0 then stubUsed = true end end
+  T.check(not stubUsed and #sl == 10, 'parc line: a lone place by the way in passed over')
+  -- a place on its own across an aisle (the rest of its row taken by the way through): not used while others are free
+  local across = {}
+  for i = 0, 9 do across[#across + 1] = { x = i * 2.5, y = 0, fx = 0, fy = 1, w = 2.5 } end
+  across[#across + 1] = { x = 5, y = 11, fx = 0, fy = -1, w = 2.5 }
+  for i = 0, 9 do across[#across + 1] = { x = 40 + i * 2.5, y = 0, fx = 0, fy = 1, w = 2.5 } end
+  local al = sp._parcLine(across, { -5, 5 }, 15)
+  local loneUsed = false
+  for _, s in ipairs(al) do if s.y == 11 then loneUsed = true end end
+  T.check(not loneUsed and #al == 15, 'parc line: a place on its own across the aisle left empty')
 end
 
 T.done('test_servicepark')
