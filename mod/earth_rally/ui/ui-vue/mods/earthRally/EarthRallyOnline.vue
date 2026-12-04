@@ -25,10 +25,23 @@
       Earth Rally Leaderboards is running but does not know where the leaderboard is (its --server option).
     </div>
 
+    <div v-else-if="!o.status.connected && installing" class="er-empty">
+      <b>{{ o.install.text }}</b>
+    </div>
+
+    <div v-else-if="!o.status.connected && canInstall && o.install.step !== 'failed'" class="er-empty">
+      <b>Leaderboards need the helper</b>
+      {{ o.install.notice }}
+      <div class="er-row"><BngButton :accent="ACCENTS.main" @click="install">Install</BngButton></div>
+    </div>
+
     <div v-else-if="!o.status.connected" class="er-empty">
       <b>Can't reach the leaderboard</b>
-      In BeamNG.Earth: <strong>Add-ons</strong> &gt; <strong>Add from GitHub</strong>, paste <i>DeRamp/earth-rally-leaderboards</i>,
-      <strong>Install</strong>, then <strong>Start</strong> (tick <strong>Start with BeamNG.Earth</strong>).
+      <template v-if="o.install && o.install.step === 'failed'">{{ o.install.text }}</template>
+      <template v-else>
+        In BeamNG.Earth: <strong>Add-ons</strong> &gt; <strong>Add from GitHub</strong>, paste <i>DeRamp/earth-rally-leaderboards</i>,
+        <strong>Install</strong>, then <strong>Start</strong> (tick <strong>Start with BeamNG.Earth</strong>).
+      </template>
       <div v-if="o.status.error" class="er-why">{{ o.status.error }}</div>
     </div>
 
@@ -79,7 +92,7 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from "vue"
 import { BngButton, ACCENTS } from "@/common/components/base"
-import { arr, time, gap, ord, setSetting, loadOnline, onlineName, typing } from "./store.js"
+import { arr, time, gap, ord, setSetting, loadOnline, onlineName, typing, helperInstall } from "./store.js"
 
 const props = defineProps({
   eventId: { type: String, required: true },
@@ -95,6 +108,13 @@ const naming = ref(false)
 const renaming = ref(false)
 
 const b = computed(() => (o.value && o.value.board) || {})
+// the helper installed from here (main.lua uiHelperInstall): BeamNG.Earth's add-ons there, and the install's progress
+const canInstall = computed(() => !!(o.value && o.value.install && o.value.install.can))
+const installing = computed(() => {
+  const st = o.value && o.value.install && o.value.install.step
+  return !!st && st !== "done" && st !== "failed"
+})
+function install() { helperInstall(() => refresh(false)) }
 const data = computed(() => b.value.data || null)
 const ready = computed(() => o.value && o.value.status.on && o.value.status.connected && o.value.status.player && !renaming.value && o.value.hasLine)
 const boardLabel = computed(() => (BOARDS.find(x => x.id === board.value) || BOARDS[0]).label)

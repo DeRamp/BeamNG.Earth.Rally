@@ -29,6 +29,7 @@ local rallyRun = require('earthRally/rallyRun')       -- ... and driving it in t
 local loadScreen = require('earthRally/loadScreen')   -- the page's loading screen (1.7.0, #49)
 local cardInput = require('earthRally/cardInput')     -- the pad and the keys on the HUD's cards (cardInput.lua says why)
 local online = require('earthRally/online')         -- the online leaderboard (prototype): via the companion
+local helperInstall = require('earthRally/helperInstall') -- ... its helper installed from the game, in one press
 local codriver = require('earthRally/codriver')       -- the game's co-driver settings, on our settings page
 local gameTile = require('earthRally/gameTile')       -- the tile on the game's own Rally page
 menuPause.holding = earth.holding                    -- (BeamNG.Earth's own holds: our request waits for them)
@@ -42,7 +43,7 @@ loadScreen.moving = function() return runner.originMoving() or earth.rebasing() 
 local M = {}
 local logTag = 'earthRally'
 local logPausedSim         -- (below, by onUpdate)
-M.VERSION = '1.11.1-alpha'
+M.VERSION = '1.11.1-alpha+helperinstall'
 M.ROUTE = 'earthRally'            -- the menu page's route (ui/ui-vue/mods/earthRally/index.js)
 M.STREAM_FLOOR_S = 1             -- the HUD's streams sent when what they show changes, and at least this often
 M.STREAM_GAP_S = 0.1              -- ... the stock stream at most this often outside waitStart / running
@@ -1850,6 +1851,7 @@ function M.uiState()
   local a = rallyRun.active()
   s.rallyActive = a and { id = a.eventId, name = a.name, done = a.done or nil } or nil
   s.helperPrompt = M.helperPromptWanted() or nil
+  s.helperInstall = M.helperInstallState()
   s.namePrompt = (not s.helperPrompt and M.namePromptWanted()) or nil
   -- (the name pop-up's last Save: { asking } or { ok, error }, as uiOnline's naming)
   s.naming = s.namePrompt and online.lastRegister or nil
@@ -1914,6 +1916,30 @@ function M.uiHelperPrompt(what, dontShow)
     if dontShow == true then online.promptDismiss(M.VERSION) end
   end
   return { ok = true }
+end
+
+-- The Leaderboards helper installed from the game (helperInstall.lua): for the pop-up and the leaderboard card.
+-- { can (BeamNG.Earth's add-ons are there), step, text, error, notice, manual }
+local function helperConnected()
+  local ok, st = pcall(online.status)
+  return ok and type(st) == 'table' and st.connected == true
+end
+function M.helperInstallState()
+  local job = helperInstall.state()
+  return { can = helperInstall.available(), step = job and job.step or nil, text = job and job.text or nil,
+    error = job and job.error or nil, notice = helperInstall.NOTICE, manual = helperInstall.MANUAL }
+end
+
+-- The player pressed Install next to the notice (the helper pop-up, the leaderboard card; the owner, 2026-12-04: one
+-- press, like Earth Traffic's, never on its own): Leaderboards turned on, then the helper added, downloaded and
+-- started through BeamNG.Earth's Add-ons page.
+function M.uiHelperInstall()
+  if settings.get('onlineBoard') ~= true then settings.set('onlineBoard', true) end
+  if helperInstall.available() then
+    local job = helperInstall.start(helperConnected)
+    log('I', logTag, 'helper install: ' .. tostring(job and job.step) .. (job and job.error and (' (' .. job.error .. ')') or ''))
+  end
+  return { ok = true, install = M.helperInstallState() }
 end
 
 -- The page to open at, once (the menu page asks as it opens): { view, eventId, stageId } or nil.
@@ -2005,7 +2031,7 @@ function M.uiOnline(eventId, stageId, board, force)
     if okD and type(d) == 'table' and type(d.current) == 'table' and d.current.key then okB, cls = pcall(online.boardFor, d) end
     b = (okB and cls) or 'stock'    -- (no car: Stock)
   end
-  local out = { status = online.status(), boardName = b, naming = online.lastRegister }
+  local out = { status = online.status(), boardName = b, naming = online.lastRegister, install = M.helperInstallState() }
   if out.status.on then
     local desc = onlineDesc(eventId, stageId)
     out.hasLine = desc ~= nil
@@ -2876,6 +2902,7 @@ function M.onUpdate(dtReal, dtSim)
     if scanIn <= 0 then scanIn = nil M.scanImports(false) end
   end
   pcall(online.update, dtReal or 0)
+  pcall(helperInstall.update, dtReal or 0)
   pcall(dupAreasStep, dtReal or 0)
   pcall(earthMenuFix.update)   -- (ahead of earth.update, which is not pcall'd)
   pcall(menuPause.update)      -- (a pause request held back while BeamNG.Earth held the game)

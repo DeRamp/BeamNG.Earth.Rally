@@ -161,6 +161,16 @@ export function helperPromptClose(dontShow) {
   })
 }
 
+// The Leaderboards helper installed from the game: Install next to the notice (main.lua uiHelperInstall). Leaderboards
+// are turned on too.
+export function helperInstall(cb) {
+  engineLua(`earthRally_main and earthRally_main.uiHelperInstall() or nil`, r => {
+    if (r && r.install) state.value = Object.assign({}, state.value, { helperInstall: r.install })
+    refreshState()
+    if (cb) cb(r)
+  })
+}
+
 // The leaderboard name pop-up (main.lua namePromptWanted / uiNamePrompt): Later hides it until the next menu open.
 // (Its Save is onlineName, below.)
 export function namePromptLater() {
