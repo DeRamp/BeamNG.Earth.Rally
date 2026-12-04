@@ -231,9 +231,10 @@ export async function postReport(req, env) {
   }
   const drop = () => env.DB.prepare("DELETE FROM traffic_reports WHERE id = ?").bind(r.id).run()
   const counts = await env.DB.prepare(`SELECT
-      SUM(reporter = ?2) AS mine, SUM(ip IS NOT NULL AND ip = ?3) AS addr, SUM(test = 0) AS everyone,
-      SUM(test = 0 AND status IN ('issue', 'comment', 'pending')) AS writes
-    FROM traffic_reports WHERE day = ?1`).bind(day, r.reporter, ipHash).first()
+      SUM(reporter = ?2) AS mine, SUM(ip IS NOT NULL AND ip = ?3) AS addr, SUM(test = ?4) AS everyone,
+      SUM(test = ?4 AND status IN ('issue', 'comment', 'pending')) AS writes
+    FROM traffic_reports WHERE day = ?1`).bind(day, r.reporter, ipHash, r.test ? 1 : 0).first()
+  // (the daily caps are kept per pool: tests never use up the players' quota, and "test" can't dodge it either)
   if (counts.mine > PER_REPORTER_DAY || counts.addr > PER_ADDRESS_DAY) {
     await drop()
     return json({ ok: false, error: "three reports a day: this one is kept and sent tomorrow", later: true }, 429)
