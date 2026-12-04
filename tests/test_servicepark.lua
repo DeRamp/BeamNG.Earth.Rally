@@ -580,4 +580,29 @@ do
     tostring(two and two.rect.cx) .. ')')
 end
 
+do
+  -- a parc exposé on a lot: one line of cars, an aisle at a time, either side of it
+  local slots = sp._slotsOf(stalls(0, 0, 20, 3), 1)
+  local line = sp._parcLine(slots, { 0, -10 }, 50)
+  T.check(#line == 50, 'parc line: the field placed (' .. #line .. ')')
+  -- (each car's aisle in front of its nose: middles at y = -3 (20 places), 13.25 and 29.75 (40), 46 (20))
+  local function aisle(s) return math.floor((s.y + s.fy * 5.5) / 4 + 0.5) end
+  local seen, runs, last = {}, 0, nil
+  for _, s in ipairs(line) do
+    local a = aisle(s)
+    if a ~= last then
+      T.check(not seen[a], 'parc line: aisle ' .. a .. ' in one go')
+      seen[a], runs, last = true, runs + 1, a
+    end
+  end
+  T.check(runs == 2, 'parc line: the fewest aisles (' .. runs .. ')')
+  -- (along each aisle in order: no car further back than the one before, give or take its opposite number)
+  local ok = true
+  for q = 2, #line do
+    local a, b = line[q - 1], line[q]
+    if aisle(a) == aisle(b) and math.abs(b.x - a.x) > 2.6 then ok = false end
+  end
+  T.check(ok, 'parc line: car after car along the aisle')
+end
+
 T.done('test_servicepark')

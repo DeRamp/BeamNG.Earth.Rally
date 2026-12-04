@@ -2552,6 +2552,70 @@ local function wholeLot(W, lot, purpose, cands)
   add(cands, c)
 end
 
+-- A parc exposé on a lot: the field's cars in one line, as along a street. The places are taken an aisle at a time
+-- (the rows either side of it, in order along it), from the aisle nearest the way in, then on into the
+-- aisle whose end is nearest where the last one ended, until the field is placed.
+M.PARC_AISLE_M = 3          -- an aisle's middle this far in front of its places' fronts
+M.PARC_AISLE_GAP_M = 8      -- a gap this long along an aisle ends it
+local function parcLine(slots, from, cars)
+  local runs = {}
+  -- (each place's aisle: its middle line, across which the rows either side face each other)
+  local info = {}
+  for _, sl in ipairs(slots) do
+    local ax, ay = sl.x + sl.fx * (M.STALL_D / 2 + M.PARC_AISLE_M), sl.y + sl.fy * (M.STALL_D / 2 + M.PARC_AISLE_M)
+    local dx, dy = -sl.fy, sl.fx
+    if dx < -1e-6 or (abs(dx) <= 1e-6 and dy < 0) then dx, dy = -dx, -dy end
+    local ang = math.atan2(dy, dx)
+    info[#info + 1] = { s = sl, ax = ax, ay = ay, dx = dx, dy = dy, ang = ang, c = -dy * ax + dx * ay, t = dx * ax + dy * ay }
+  end
+  table.sort(info, function(p, q)
+    if abs(p.ang - q.ang) > 0.1 then return p.ang < q.ang end
+    if abs(p.c - q.c) > 1e-6 then return p.c < q.c end
+    return p.t < q.t
+  end)
+  -- (the same way and within 1.5 m across: one aisle)
+  local groups = {}
+  for _, p in ipairs(info) do
+    local g
+    for _, q in ipairs(groups) do
+      if abs(q.ang - p.ang) <= 0.1 and abs(q.c - p.c) <= 1.5 then g = q break end
+    end
+    if not g then g = { ang = p.ang, c = p.c, list = {} } groups[#groups + 1] = g end
+    table.insert(g.list, p)
+  end
+  for _, g in ipairs(groups) do
+    table.sort(g.list, function(p, q) return p.t < q.t end)
+    local cur = {}
+    for i, p in ipairs(g.list) do
+      if i > 1 and p.t - g.list[i - 1].t > M.PARC_AISLE_GAP_M then runs[#runs + 1] = cur cur = {} end
+      cur[#cur + 1] = p
+    end
+    runs[#runs + 1] = cur
+  end
+  -- (aisle by aisle, each from its end nearer where the line got to)
+  local out, used, px, py = {}, {}, from[1], from[2]
+  while #out < cars do
+    local best, bd, rev
+    for i, run in ipairs(runs) do
+      if not used[i] then
+        local a, b = run[1], run[#run]
+        local da, db = len(a.ax - px, a.ay - py), len(b.ax - px, b.ay - py)
+        if not bd or min(da, db) < bd then best, bd, rev = i, min(da, db), db < da end
+      end
+    end
+    if not best then break end
+    used[best] = true
+    local run = runs[best]
+    for q = 1, #run do
+      local p = run[rev and #run - q + 1 or q]
+      if #out < cars then out[#out + 1] = p.s end
+      px, py = p.ax, p.ay
+    end
+  end
+  return out
+end
+M._parcLine = parcLine
+
 -- every prop of a whole lot: its crews' places filled, yours the one nearest the way from in to out
 local function lotLayout(c, purpose, cars, W)
   local items, stops = {}, {}
@@ -2621,13 +2685,7 @@ local function lotLayout(c, purpose, cars, W)
     end
     if far then keep[#keep + 1] = s end
   end
-  if purpose == 'parc' then
-    -- the field's cars in a line from the way in: the places nearest it, row by row
-    table.sort(keep, function(a, b)
-      return len(a.x - stops.inAt[1], a.y - stops.inAt[2]) < len(b.x - stops.inAt[1], b.y - stops.inAt[2])
-    end)
-    while #keep > cars do keep[#keep] = nil end
-  end
+  if purpose == 'parc' then keep = parcLine(keep, stops.inAt, cars) end
   c.slots = keep
   local blocks = {}
   local best, bd
