@@ -208,6 +208,16 @@ do
   T.check(#ps.surfacesOf(L) == 0, 'surfaces: a lot\'s are its own')
 end
 
+do
+  -- the parked cars scattered round the park: every so many places, from the nearest yours to the furthest
+  local row = {}
+  for i = 0, 19 do row[#row + 1] = { x = i * 3, y = 0, d = i * 3 } end
+  local pick = ps.scatter(row, 3)
+  T.check(#pick == 3 and pick[1].x == 0 and pick[2].x == 30 and pick[3].x == 57,
+    'scatter: near, mid-way and far along a line of 20, not the 3 nearest yours')
+  T.check(#ps.scatter(row, 40) == 20 and #ps.scatter({}, 6) == 0, 'scatter: no more than there are')
+end
+
 ------------------------------------------------------------------------------------------ in the game
 
 local place = { name = 'Fair Lot', lat = placeLat, lon = placeLon, type = 'service', near = {} }

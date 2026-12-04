@@ -39,7 +39,7 @@ M.CLEAR_CAR_M = 6.0        -- no parked car this near the player's car (one spaw
                            -- later, at the queue's end) ...
 M.CLEAR_PROP_M = 4.5       -- ... a tent or board this near (both tried again once the player has moved off)
 M.DROP_M = 450             -- a park left behind: taken away once the car is this far from its point
-M.SHOW_CARS = 6            -- parked rally cars on the places nearest yours (the owner, 2026-12-04)
+M.SHOW_CARS = 6            -- parked rally cars, scattered round the park (the owner, 2026-12-04)
 M.HINT_TYPES = {
   service = { service = true, remote_service = true, flexi_service = true, regroup = true, refuel = true,
     registration = true, other = true },
@@ -201,6 +201,18 @@ function M.propsOf(layout)
   end
   table.sort(cars, function(a, b) return a.d < b.d end)
   return out, cars
+end
+
+-- n of the places spread round the park: places come nearest yours first, and every so many is taken from the
+-- nearest to the furthest, so the cars stand near, mid-way and far, not all on the park's edges (the same places
+-- every time for the same park).
+function M.scatter(places, n)
+  local out, k = {}, #places
+  if k == 0 or n <= 0 then return out end
+  if n >= k then for i = 1, k do out[i] = places[i] end return out end
+  if n == 1 then return { places[1] } end
+  for j = 0, n - 1 do out[#out + 1] = places[1 + floor(j * (k - 1) / (n - 1) + 0.5)] end
+  return out
 end
 
 -- The lanes and pitches to lay on open ground (a gravel or asphalt surface; a lot's are its own): { { material,
@@ -578,8 +590,7 @@ local function spawnList()
   for _, o in ipairs(pr) do list[#list + 1] = { what = 'prop', o = o } end
   local n = 0
   if P.carsQueued then return list end      -- (put down again after a world shift: the cars are there)
-  for _, c in ipairs(cars) do
-    if n >= M.SHOW_CARS then break end
+  for _, c in ipairs(M.scatter(cars, M.SHOW_CARS)) do
     n = n + 1
     list[#list + 1] = { what = 'car', c = c, n = n }
   end
