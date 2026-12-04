@@ -16,6 +16,8 @@ with BeamNG.drive's own co-driver calling pacenotes worked out from the road.
 * The ARA 2026 season comes with the mod. Add other rallies by dropping in their `.kml`, `.kmz` or `.gpx` map.
 * Your times against the real crews' results, and against other players on online leaderboards.
 
+![The ARA 2026 season menu](docs/media/menu-season.jpg)
+
 ## Screenshots
 
 | | |
@@ -29,7 +31,7 @@ More on the [Screenshots](https://github.com/DeRamp/BeamNG.Earth.Rally/wiki/Scre
 ## Two ways to play
 
 **Drive stage** is one stage on its own. You start at the time control, wait for the countdown, and race to the
-flying finish. Restart as often as you like and chase your best time.
+flying finish. Restart freely and chase your best time.
 
 **Drive rally** is the whole event in order. You drive the transits between stages, check in at the time
 controls, and service between loops. Damage carries over until the next service. Your total goes on the rally's
