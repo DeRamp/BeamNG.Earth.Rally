@@ -2472,6 +2472,7 @@ M._entrancesOf = function(world, lot) return entrancesOf(prepare(world), lot) en
 -- (one count for points at the same spot: an event lists one gate as three controls)
 local function hintsOf(W)
   if W.hints then return W.hints end
+  -- (the caller says how good the stop's point is: left out, it counts as GPS and the lot it is in as the organisers')
   local out = { { 0, 0, (W.raw.pointW or 1) * M.POINT_W } }
   for _, h in ipairs(W.raw.hints or {}) do
     local x, y, w = h[1] or h.x, h[2] or h.y, h[3] or h.w or 1
@@ -3630,33 +3631,61 @@ function M.generate(world, opts)
       local d = len(p[1] - out[1], p[2] - out[2])
       if not bd or d < bd then k, bd = q, d end
     end
+    -- (the point dist back along the way from the boards, and the way's heading there)
+    local function back(dist)
+      local q, left, x, y, tx, ty = k, dist, pts[k][1], pts[k][2], nil, nil
+      while q > 1 do
+        local ax, ay = pts[q - 1][1], pts[q - 1][2]
+        local l = len(x - ax, y - ay)
+        if l > 1e-6 then
+          tx, ty = (x - ax) / l, (y - ay) / l
+          if l >= left then return x - tx * left, y - ty * left, tx, ty end
+          left = left - l
+        end
+        x, y, q = ax, ay, q - 1
+      end
+      return x, y, tx, ty
+    end
+    -- (a grid's: beside the way where nothing else is, a crew's pitch, another way, a tree or a building, as near
+    -- WARN_OUT_M back as it finds such a place)
+    local function clear(x, y)
+      local L = best.layout
+      for _, b in ipairs(L.blocks or {}) do if inside(b, x, y, -0.6) then return false end end
+      for _, wy in ipairs(L.ways or {}) do
+        if segDist(x, y, wy[1], wy[2], wy[3], wy[4]) <= (wy.half or 3) + 0.4 then return false end
+      end
+      local r = rect(x, y, 1, 0, 0.6, 0.6)
+      for _, t in ipairs(gridNear(W.tGrid, r, 2)) do if len(t[1] - x, t[2] - y) < 1.5 then return false end end
+      for _, poly in ipairs(gridNear(W.bGrid, r, 0)) do if polyHits(r, poly, 0.3) then return false end end
+      return true
+    end
     for _, it in ipairs(best.layout.items) do
       if it.kind == 'tcWarnOut' and k and k > 1 then
-        local left, x, y, tx, ty = M.WARN_OUT_M, pts[k][1], pts[k][2], nil, nil
-        while k > 1 do
-          local ax, ay = pts[k - 1][1], pts[k - 1][2]
-          local l = len(x - ax, y - ay)
-          if l > 1e-6 then
-            tx, ty = (x - ax) / l, (y - ay) / l
-            if l >= left then x, y = x - tx * left, y - ty * left break end
-            left = left - l
-          end
-          x, y, k = ax, ay, k - 1
-        end
-        if tx then
-          local off = best.layout.grid and M.GRID_LANE_W / 2 + 1 or 2.5   -- (beside the lane, not in it)
-          -- (on a grid, the side with no crew's pitch there; else on the lane's edge)
-          local side = 1
-          if best.layout.grid then
-            local function free(sg)
-              for _, b in ipairs(best.layout.blocks or {}) do
-                if inside(b, x + ty * off * sg, y - tx * off * sg, -0.6) then return false end
+        if best.layout.grid then
+          local done = false
+          for step = 0, 2 * M.WARN_OUT_M do
+            local dist = M.WARN_OUT_M + ((step % 2 == 0) and step / 2 or -(step + 1) / 2)
+            if dist >= 6 then
+              local x, y, tx, ty = back(dist)
+              if tx then
+                for _, sg in ipairs({ 1, -1 }) do
+                  local off = M.GRID_LANE_W / 2 + 1
+                  if not done and clear(x + ty * off * sg, y - tx * off * sg) then
+                    it.x, it.y, it.dx, it.dy = x + ty * off * sg, y - tx * off * sg, tx, ty
+                    done = true
+                  end
+                end
               end
-              return true
             end
-            if free(1) then side = 1 elseif free(-1) then side = -1 else off = M.GRID_LANE_W / 2 - 0.3 end
           end
-          it.x, it.y, it.dx, it.dy = x + ty * off * side, y - tx * off * side, tx, ty
+          if not done then
+            -- (nowhere clear inside: by the Service out boards, on the way out's own verge)
+            local x, y, tx, ty = back(0.01)
+            if tx then it.x, it.y, it.dx, it.dy = x + ty * (M.ACCESS_HALF + 2.2), y - tx * (M.ACCESS_HALF + 2.2), tx, ty end
+          end
+        else
+          local x, y, tx, ty = back(M.WARN_OUT_M)
+          if tx then it.x, it.y, it.dx, it.dy = x + ty * 2.5, y - tx * 2.5, tx, ty end
         end
       end
     end

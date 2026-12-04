@@ -432,9 +432,10 @@ local function gridChecks(lay, name)
   for _, it in ipairs(lay.items) do
     if it.kind == 'tcWarnOut' then
       for _, p in ipairs(lay.pitches or {}) do if sp.inside(p, it.x, it.y) then onPitch = true end end
+      if onWay(lay, it.x, it.y, nil, nil) then onPitch = true end
     end
   end
-  T.check(not onPitch, name .. ': the warning before Service out on no pitch')
+  T.check(not onPitch, name .. ': the warning before Service out on no pitch and no way')
   -- the way through: along the park's ways, from the road to the road (your bay aside), never turned back on itself
   local bay = lay.stops.bay
   local off, back = 0, 0
@@ -571,6 +572,11 @@ do
   local guess = sp.generate(w, { cars = 40 })
   T.check(guess and guess.whole and guess.rect.cx > 40, 'organisers\' lot: not on a geocoded guess (' ..
     tostring(guess and guess.rect.cx) .. ')')
+  -- nor on two such guesses together
+  w.hints = { { 0, 5, 0.3 }, { 10, 12, 0.3 } }
+  local two = sp.generate(w, { cars = 40 })
+  T.check(two and two.whole and two.rect.cx > 40, 'organisers\' lot: not on two geocoded guesses (' ..
+    tostring(two and two.rect.cx) .. ')')
 end
 
 T.done('test_servicepark')
