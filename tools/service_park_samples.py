@@ -1077,8 +1077,7 @@ figcaption { color: var(--dim); font-size: 12px; margin-top: 4px; }
             n = sum(1 for it in lay.get('items') or [] if it['kind'] == 'tent')
             want = r.get('cars')
             room = (f'all {n} crews of the field' if want and n >= want else
-                    f'<span class="none">{n} of the field\'s {want} crews</span>, the most any spot here holds' if want
-                    else f'{n} crews')
+                    f'<span class="none">{n} of the field\'s {want} crews</span>' if want else f'{n} crews')
             where = 'a whole parking lot' if b.get('whole') else KIND_NAME[b['kind']]
             lanes = {'gravel': ', on gravel lanes laid for it', 'asphalt': ', on paved lanes laid for it'}.get(
                 lay.get('surface'), '')
