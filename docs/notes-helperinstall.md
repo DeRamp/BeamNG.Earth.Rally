@@ -1,6 +1,6 @@
 # Leaderboards helper, installed from the game
 
-Built on 1.11.1 (`1.11.1-alpha+helperinstall`, branch `feature/leaderboard-install`).
+Built on 1.11.1 (`1.11.1-alpha+helperinstall`, branch `feature/leaderboard-install`); released as 1.11.2-alpha.
 
 The owner (2026-12-04): players should not have to add the Leaderboards helper by hand. Modelled on Earth Traffic's
 `helperinstall.lua`. He chose **one press**: BeamNG.Earth installs an add-on only after the player agrees to its
