@@ -3,6 +3,16 @@
 Format: [`docs/writing-standard.md`](https://github.com/DeRamp/BeamNG.Earth.Rally/blob/main/docs/writing-standard.md). Downloads:
 [Releases](https://github.com/DeRamp/BeamNG.Earth.Rally/releases).
 
+## 1.11.3-alpha: first drives count (2026-12-05)
+
+Works with BeamNG.drive 0.40.6 · [BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases) 1.10+.
+
+Your first drive of a stage now goes on the leaderboard.
+
+### Fixed
+* **Leaderboard**: a stage's first drive, recced as you drive it, now sends its time.
+* When a time can't be sent, the stage's **Online** tab says why.
+
 ## 1.11.2-alpha: one-press leaderboards (2026-12-05)
 
 Works with BeamNG.drive 0.40.6 · [BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases) 1.10+.
