@@ -123,7 +123,7 @@ drain()
 local sub
 for _, q in ipairs(sent) do if q.op == 'submit' then sub = q.run end end
 T.check(sub and sub.token == 'tok1' and sub.board == 'stock' and sub.timeMs == 15000 and sub.penaltyMs == 10000 and
-  sub.car == 'Ibishu Covet', 'the run sent with its token')
+  sub.car == 'Ibishu Covet' and sub.stage == nil, 'the run sent with its token (and no stage of its own)')
 T.check(sub and #sub.trace == 12 and sub.trace[1][1] == 0 and sub.trace[#sub.trace][1] == 5100 and
   sub.trace[#sub.trace][2] == 60.2, 'the trace: every half second, and the finish')
 T.check(sub and sub.resets and sub.resets[1] == 2250 and sub.slowMs == 50, 'resets and slow motion sent')
@@ -245,6 +245,59 @@ held, hold.start = {}, nil
 drain()
 for i = before + 1, #sent do if sent[i].op == 'submit' then n = n + 1 end end
 T.check(n == 1 and O.lastResult.board == 'open', 'sent once the token is here')
+
+-- a first pass (its line recced as it is driven): the token asked for with only where the stage starts (length 0,
+-- which a board without first passes refuses), and the run sent with the whole line's stage once it is known
+do
+  before = #sent
+  local hf = O.runStart(d, true)
+  drain()
+  local st
+  for i = before + 1, #sent do if sent[i].op == 'start' then st = sent[i].stage end end
+  T.check(st and st.provisional == true and st.lengthM == 0 and st.start[1] == d.start[1], 'first pass: its token asked for roughly')
+  O.runFinish(hf, { timeS = 25, penaltyS = 0, driveS = 25, board = 'stock', lat = 60.2, lon = 25.3 })
+  drain()
+  n = 0
+  for i = before + 1, #sent do if sent[i].op == 'submit' then n = n + 1 end end
+  T.check(n == 0, 'first pass: not sent before its whole line')
+  local whole = O.stageDesc('Rally', 'SS1', { 60.1001, 25.2 }, { 60.2, 25.3 }, 12345)
+  O.runLine(hf, whole)
+  O.runLine(hf, whole)
+  drain()
+  local sub
+  for i = before + 1, #sent do if sent[i].op == 'submit' then n = n + 1 sub = sent[i].run end end
+  T.check(n == 1 and sub.stage and sub.stage.lengthM == 12345 and not sub.stage.provisional, 'first pass: sent once, with its whole line')
+  T.check(O.lastResult.stageKey == O.stageKey(whole), 'first pass: the answer kept on the whole line\'s stage')
+  -- the line comes before the finish: sent at the finish
+  before = #sent
+  local hg = O.runStart(d, true)
+  drain()
+  O.runLine(hg, whole)
+  drain()
+  n = 0
+  for i = before + 1, #sent do if sent[i].op == 'submit' then n = n + 1 end end
+  T.check(n == 0, 'first pass: the line alone sends nothing')
+  O.runFinish(hg, { timeS = 26, penaltyS = 0, driveS = 26, board = 'stock', lat = 60.2, lon = 25.3 })
+  drain()
+  for i = before + 1, #sent do if sent[i].op == 'submit' then n = n + 1 end end
+  T.check(n == 1, 'first pass: sent at the finish when its line came first')
+  -- never whole: not sent, and said so
+  local hd = O.runStart(d, true)
+  drain()
+  O.runFinish(hd, { timeS = 27, penaltyS = 0, driveS = 27, board = 'stock', lat = 60.2, lon = 25.3 })
+  O.runDrop(hd, 'the road was not all read')
+  O.runLine(hd, whole)
+  drain()
+  T.check(not O.lastResult.ok and O.lastResult.error:find('not all read', 1, true), 'first pass: dropped, and said why')
+  n = 0
+  for i = before + 1, #sent do if sent[i].op == 'submit' then n = n + 1 end end
+  T.check(n == 1, 'first pass: a dropped run is not sent after')
+  O.runDrop(nil, 'x')
+  local he = { firstPass = true, desc = d, error = 'bad stage length' }
+  O.runDrop(he, 'the road was not all read', 'ev', 'st')
+  T.check(O.lastResult.error:find('first drive', 1, true) and O.lastResult.eventId == 'ev' and O.lastResult.stageId == 'st',
+    'first pass: a board without first passes said so, with the stage it was on')
+end
 
 -- the companion gone at the finish: the run kept, and sent when it is back
 before = #sent

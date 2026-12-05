@@ -5,7 +5,9 @@
 //   POST /v1/players               { name }                      -> { id, secret, name }
 //   POST /v1/players/me            { name }                      -> { name }                (rename)
 //   POST /v1/runs/start            { stage }                     -> { token, stageId }
-//   POST /v1/runs                  { token, board, car, timeMs, penaltyMs, trace, resets, slowMs, modVersion }
+//                                  (a first pass: { stage: { name, start, provisional: true } } -> { token, provisional })
+//   POST /v1/runs                  { token, board, car, timeMs, penaltyMs, trace, resets, slowMs, modVersion,
+//                                    stage (a first pass's token only: the stage as driven) }
 //                                                                -> { runId, status, flags, best, pos, of }
 //   POST /v1/boards                { stage, board, top, around, n } -> { stage, board, rows, of, you }
 //   POST /v1/reports               { runId, why }                -> { ok }
@@ -23,9 +25,9 @@
 // The server finds the stage within a tolerance (checks.stageDistance), so players whose lines differ by a few
 // metres share a board. Boards: 'stock' (the game's own cars as they come) and 'open' (anything).
 
-import { LIMITS, cleanName, cleanStage, stageDistance, startBox, checkRun, hardFlags } from "./checks.js"
+import { LIMITS, cleanName, cleanStage, cleanFirstPass, stageDistance, startBox, checkRun, hardFlags, metres } from "./checks.js"
 
-const VERSION = "0.2.0"         // (not exported: workerd takes every export of the main module as a handler)
+const VERSION = "0.3.0"         // (not exported: workerd takes every export of the main module as a handler)
 const BOARDS = new Set(["stock", "open"])
 const RATE = { any: 60, submit: 6, register: 5 }          // per minute (register: per address)
 const BODY_MAX = 1024 * 1024        // (a trace at its longest, 19000 points: about 700 KB)
@@ -295,7 +297,18 @@ async function route(req, env) {
 
   if (req.method === "POST" && path === "/v1/runs/start") {
     const p = await player(env, req, now)
-    const s = cleanStage((await body(req)).stage)
+    const raw = (await body(req)).stage
+    // (a first pass: the stage is found, or made, when the run is sent with its whole line; the token keeps where
+    // it starts, "near:lat,lon", in place of a stage id)
+    if (raw && raw.provisional === true) {
+      const f = cleanFirstPass(raw)
+      if (f.error) fail(400, f.error)
+      const token = randomHex(16)
+      await db.prepare("INSERT INTO tokens (token, player_id, stage_id, issued_at) VALUES (?, ?, ?, ?)")
+        .bind(token, p.id, `near:${f.near[0]},${f.near[1]}`, now).run()
+      return json({ token, stageId: null, provisional: true })
+    }
+    const s = cleanStage(raw)
     if (s.error) fail(400, s.error)
     let stage = await findStage(db, s.stage)
     if (!stage) {
@@ -318,6 +331,25 @@ async function route(req, env) {
     if (!t || t.player_id !== p.id) fail(400, "unknown run token")
     if (t.used) fail(409, "this run was sent already")
     if (now - t.issued_at > LIMITS.TOKEN_MAX_AGE_MS) fail(400, "the run token is too old")
+    // (a first pass's token: the run brings its stage, which must start near where the token was asked for)
+    let firstPass = null
+    if (String(t.stage_id).startsWith("near:")) {
+      const s = cleanStage(b.stage)
+      if (s.error) fail(400, s.error)
+      const [nLat, nLon] = String(t.stage_id).slice(5).split(",").map(Number)
+      if (!(metres(nLat, nLon, s.stage.start[0], s.stage.start[1]) <= LIMITS.FIRST_PASS_NEAR_M)) {
+        fail(400, "the stage does not start where the run did")
+      }
+      firstPass = { desc: s.stage, row: await findStage(db, s.stage) }
+      // (the day's new-stage limit, here at the submission: 403, not 429, which the companion would queue and retry
+      // all day, holding back the runs behind it)
+      if (!firstPass.row) {
+        await rateLimit(db, "st:" + p.id, LIMITS.STAGES_PER_DAY, now, 24 * 3600 * 1000).catch(e => {
+          if (e instanceof HttpError && e.status === 429) fail(403, e.message)
+          throw e
+        })
+      }
+    }
     // (used before anything else can fail, so a run is never counted twice)
     const claim = await db.prepare("UPDATE tokens SET used = 1 WHERE token = ? AND used = 0").bind(b.token).run()
     if (claim.meta && claim.meta.changes === 0) fail(409, "this run was sent already")
@@ -325,7 +357,8 @@ async function route(req, env) {
     // the checks refuse keeps it used)
     let inserted = false
     try {
-      const stage = await db.prepare("SELECT * FROM stages WHERE id = ?").bind(t.stage_id).first()
+      const stage = firstPass ? (firstPass.row || await makeStage(db, firstPass.desc, now))
+        : await db.prepare("SELECT * FROM stages WHERE id = ?").bind(t.stage_id).first()
       if (!stage) fail(400, "unknown stage")
       const run = { timeMs: b.timeMs, penaltyMs: b.penaltyMs ?? 0, trace: b.trace, resets: b.resets, slowMs: b.slowMs,
         board: b.board }

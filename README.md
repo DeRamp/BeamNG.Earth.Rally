@@ -47,9 +47,7 @@ A full rally is played in one of two modes:
 
 1. Install [BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases) 1.10 or newer with its installer.
 2. In BeamNG.Earth, open **Add-ons** > **Add from GitHub**, paste `DeRamp/BeamNG.Earth.Rally` and press **Install**.
-3. For online leaderboards, paste `DeRamp/earth-rally-leaderboards` the same way, press **Install**, then
-   **Start**. Tick **Start with BeamNG.Earth** so it is running when you play.
-4. Start the game with BeamNG.Earth's launcher. Keep BeamNG.Earth's roads and traffic on: the co-driver needs them.
+3. Start the game with BeamNG.Earth's launcher. Keep BeamNG.Earth's roads and traffic on: the co-driver needs them.
 
 No **Add from GitHub**? Put the zip from Releases in `mods`.
 
