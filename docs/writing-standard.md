@@ -37,7 +37,7 @@ Target **400-600 words**. `wc -w README.md` before committing; over 600 means so
 ## Screenshots         a 2-column table of 4-6 shots from docs/media/, then a link to the wiki's Screenshots page
 ## Two ways to play    Drive stage vs Drive rally, then Realistic vs Casual
 ## Install             3-5 numbered steps; official BeamNG.Earth first; its Add-ons page, Add from
-                      GitHub: DeRamp/BeamNG.Earth.Rally, then DeRamp/earth-rally-leaderboards (Start)
+                      GitHub: DeRamp/BeamNG.Earth.Rally (the game offers the leaderboard helper itself)
 ## Your first stage    3-4 numbered steps to the first stage
 ## Updating            1-3 bullets: updates come through the Add-ons page, the old zip deleted, what carries over
 ## Reporting bugs      what to include: versions, log path, the log lines
@@ -91,9 +91,7 @@ Works with BeamNG.drive 0.40.5 · [BeamNG.Earth](https://github.com/TecnaGamer/B
 **Install:**
 1. Install [BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases) 1.10 or newer with its installer.
 2. In BeamNG.Earth, open **Add-ons** > **Add from GitHub**, paste `DeRamp/BeamNG.Earth.Rally` and press **Install**.
-3. Paste `DeRamp/earth-rally-leaderboards` the same way, press **Install**, then **Start** (tick
-   **Start with BeamNG.Earth**).
-4. Start the game with BeamNG.Earth's launcher, then **Play > Rally > Earth Rally** from the main menu. The ARA 2026 season is included.
+3. Start the game with BeamNG.Earth's launcher, then **Play > Rally > Earth Rally** from the main menu. The ARA 2026 season is included.
 
 **Moving from the zip install:** delete `earth_rally-*.zip` from `%LOCALAPPDATA%\BeamNG\BeamNG.drive\current\mods\`.
 
