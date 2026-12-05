@@ -5865,8 +5865,26 @@ do
     local want = info and onlineM.stageDesc(ev.name, 'Hill', info.start, info.finish, info.lengthM)
     T.check(finished and lined and want and onlineM.stageKey(lined) == onlineM.stageKey(want) and r.onlineWait == nil,
       'live (' .. case .. '): the first pass sent online with the stage the next run is timed on')
+    -- the whole line coming after liveTick has stopped (the whole-stage job: final and saved together): still sent
+    do
+      local h = { firstPass = true }
+      lined = nil
+      r.onlineWait = h
+      frames(1, 0.1)
+      T.check(lined ~= nil and r.onlineWait == nil, 'live (' .. case .. '): a first pass sent when its line is whole after the finish')
+      -- the stage left with the line not whole: dropped, shown on the stage by its ids
+      local was = r.live.final
+      r.live.final = nil
+      r.onlineWait = { firstPass = true, desc = want }
+      onlineM.runLine = oLine
+      runner.abort(true)
+      r.live.final = was
+      local last = onlineM.lastResult
+      T.check(last and not last.ok and last.eventId == id and last.stageId == 'hill', 'live (' .. case .. '): a first pass left unsent, said so')
+      local ui = require('earthRally/main').uiOnline(id, 'hill', 'stock')
+      T.check(ui == nil or ui.status.on ~= true or (ui.last == last), 'live (' .. case .. '): shown on its stage')
+    end
     onlineM.runStart, onlineM.runLine, onlineM.runFinish = oStart, oLine, oFinish
-    runner.abort(true)
   end
   -- no road graph: as before, a recce is asked for
   package.loaded['beamngEarth/navgraph'] = nil

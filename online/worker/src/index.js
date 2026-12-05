@@ -27,7 +27,7 @@
 
 import { LIMITS, cleanName, cleanStage, cleanFirstPass, stageDistance, startBox, checkRun, hardFlags, metres } from "./checks.js"
 
-const VERSION = "0.2.0"         // (not exported: workerd takes every export of the main module as a handler)
+const VERSION = "0.3.0"         // (not exported: workerd takes every export of the main module as a handler)
 const BOARDS = new Set(["stock", "open"])
 const RATE = { any: 60, submit: 6, register: 5 }          // per minute (register: per address)
 const BODY_MAX = 1024 * 1024        // (a trace at its longest, 19000 points: about 700 KB)
@@ -341,7 +341,14 @@ async function route(req, env) {
         fail(400, "the stage does not start where the run did")
       }
       firstPass = { desc: s.stage, row: await findStage(db, s.stage) }
-      if (!firstPass.row) await rateLimit(db, "st:" + p.id, LIMITS.STAGES_PER_DAY, now, 24 * 3600 * 1000)
+      // (the day's new-stage limit, here at the submission: 403, not 429, which the companion would queue and retry
+      // all day, holding back the runs behind it)
+      if (!firstPass.row) {
+        await rateLimit(db, "st:" + p.id, LIMITS.STAGES_PER_DAY, now, 24 * 3600 * 1000).catch(e => {
+          if (e instanceof HttpError && e.status === 429) fail(403, e.message)
+          throw e
+        })
+      }
     }
     // (used before anything else can fail, so a run is never counted twice)
     const claim = await db.prepare("UPDATE tokens SET used = 1 WHERE token = ? AND used = 0").bind(b.token).run()

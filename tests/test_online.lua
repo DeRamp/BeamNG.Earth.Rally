@@ -292,6 +292,11 @@ do
   n = 0
   for i = before + 1, #sent do if sent[i].op == 'submit' then n = n + 1 end end
   T.check(n == 1, 'first pass: a dropped run is not sent after')
+  O.runDrop(nil, 'x')
+  local he = { firstPass = true, desc = d, error = 'bad stage length' }
+  O.runDrop(he, 'the road was not all read', 'ev', 'st')
+  T.check(O.lastResult.error:find('first drive', 1, true) and O.lastResult.eventId == 'ev' and O.lastResult.stageId == 'st',
+    'first pass: a board without first passes said so, with the stage it was on')
 end
 
 -- the companion gone at the finish: the run kept, and sent when it is back

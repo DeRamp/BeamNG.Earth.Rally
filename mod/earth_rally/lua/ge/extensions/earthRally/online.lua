@@ -481,11 +481,22 @@ function M.runLine(h, desc)
   if M._ready(h) then M._send(h) end
 end
 
--- A first pass whose line was never whole (the stage left before it was all read): not sent, and said so.
-function M.runDrop(h, why)
+-- A first pass whose line was never whole (the stage left before it was all read): not sent, and said so (the
+-- token's own error first, when it had one). eventId, stageId: the stage's Online tab shows it by those, as the
+-- stage has no line of its own to match it by.
+function M.runDrop(h, why, eventId, stageId)
   if not h or h.sent then return end
   h.sent = true
-  M.lastResult = { ok = false, error = 'not sent: ' .. tostring(why or 'the stage was not all read'), stageKey = M.stageKey(h.desc) }
+  M.lastResult = { ok = false, error = 'not sent: ' .. tostring(M._why(h) or why or 'the stage was not all read'),
+    stageKey = M.stageKey(h.desc), eventId = eventId, stageId = stageId }
+end
+
+-- (a first pass's token refused as "bad stage length": a board that does not take first passes yet)
+function M._why(h)
+  if h.firstPass and tostring(h.error or ''):find('bad stage length', 1, true) then
+    return 'the leaderboard does not take a stage\'s first drive yet'
+  end
+  return h.error
 end
 
 -- (Cathedral, 2026-12-02: a rewind held after a crash was flagged "jump" on the board. A held rewind carries the car
@@ -553,7 +564,7 @@ function M._send(h)
   h.sent = true
   local key = M.stageKey(h.line or h.desc)
   if not h.token then
-    M.lastResult = { ok = false, error = 'not sent: ' .. tostring(h.error or 'no run token'), stageKey = key }
+    M.lastResult = { ok = false, error = 'not sent: ' .. tostring(M._why(h) or 'no run token'), stageKey = key }
     return
   end
   local f = h.finish

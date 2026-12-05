@@ -2525,7 +2525,7 @@ function M.onlineLine()
   local span = events.timedSpan(lr.source, run.stage)
   local desc = span and online.stageDesc(run.event.name, run.stage.name, span.start, span.finish, span.lengthM)
   if desc then online.runLine(h, desc)
-  else online.runDrop(h, 'the stage\'s line has no start and finish') end
+  else online.runDrop(h, 'the stage\'s line has no start and finish', run.event.id, run.stage.id) end
   log('I', logTag, 'online: a first pass ' .. (desc and 'sent with its whole line' or 'not sent: no start and finish on its line'))
 end
 
@@ -2924,8 +2924,10 @@ function M.update(dtReal, dtSim)
   -- (on after the finish until the whole line is saved: the last read and match may land after it)
   if run.live and s ~= 'failed' and (s ~= 'finished' or
       (not run.live.saved and (run.sinceFinish or 0) < M.LIVE_AFTER_FINISH_S)) then liveTick() end
+  -- (the whole line can come from the live recce's whole-stage job, saved with it, after liveTick has stopped)
+  if run.onlineWait and run.live and run.live.final then pcall(M.onlineLine) end
   if run.onlineWait and s == 'finished' and (run.sinceFinish or 0) >= M.LIVE_AFTER_FINISH_S then
-    pcall(online.runDrop, run.onlineWait, 'the stage\'s road was not all read')
+    pcall(online.runDrop, run.onlineWait, 'the stage\'s road was not all read', run.event.id, run.stage.id)
     log('I', logTag, 'online: a first pass not sent (its line was not whole ' .. M.LIVE_AFTER_FINISH_S .. ' s after the finish)')
     run.onlineWait = nil
   end
@@ -2971,8 +2973,9 @@ tidy = function(keepLayout, leaveSites)
   -- (a live recce's line so far is the run's only: the stage reads its saved file, or none, again)
   -- (a first pass still waiting for its whole line: dropped when the stage is left, not when it is only tidied
   --  after its finish -- the live recce reads on for LIVE_AFTER_FINISH_S: liveTick)
+  if run and run.onlineWait then pcall(M.onlineLine) end      -- (the line whole by now: sent)
   if run and run.onlineWait and not leaveSites then
-    pcall(online.runDrop, run.onlineWait, 'the stage was left before its road was all read')
+    pcall(online.runDrop, run.onlineWait, 'the stage was left before its road was all read', run.event.id, run.stage.id)
     log('I', logTag, 'online: a first pass not sent (its line was not whole)')
     run.onlineWait = nil
   end

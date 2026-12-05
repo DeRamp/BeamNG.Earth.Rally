@@ -2046,7 +2046,9 @@ function M.uiOnline(eventId, stageId, board, force)
     out.board = desc and online.board(desc, b, force == true) or nil
     -- (the last run sent, on its own stage's board only)
     local last = online.lastResult
-    if desc and last and last.stageKey == online.stageKey(desc) then out.last = last end
+    -- (a first pass not sent: by the stage's ids, as it may have no line to match it by)
+    if last and ((desc and last.stageKey == online.stageKey(desc))
+        or (last.stageId and last.eventId == eventId and last.stageId == stageId)) then out.last = last end
   end
   return out
 end

@@ -313,7 +313,7 @@ test("admin: stages, runs, move, approve, ban", async () => {
     await t.call("POST", `/v1/admin/players/${bid}`, { banned: false }, A)
     stock = await t.call("POST", "/v1/boards", { stage: STAGE, board: "stock" })
     assert.deepEqual(stock.body.rows.map(r => r.name), ["Bob", "Ann"])
-    assert.equal((await t.call("GET", "/v1/health")).body.version, "0.2.0")
+    assert.equal((await t.call("GET", "/v1/health")).body.version, "0.3.0")
   } finally { t.done() }
 })
 
@@ -384,6 +384,17 @@ test("a first pass: its token before the line is known, its stage with the run",
     r = await t.call("POST", "/v1/runs", { token: s3.body.token, board: "stock", timeMs: 360000, penaltyMs: 0, trace: trace(STAGE, 360000), stage: far }, bob)
     assert.equal(r.status, 200)
     assert.equal(r.body.stage.id, a.body.stage.id)
+    // past the day's new stages: 403 (the companion queues and retries a 429 all day)
+    for (let i = 0; i < 20; i++) {
+      const st = { ...STAGE, start: [50 + i * 0.1, 10], finish: [50 + i * 0.1 + 10000 * DEG_PER_M, 10] }
+      await t.call("POST", "/v1/runs/start", { stage: st }, bob)
+      if (i % 5 === 4) t.tick(61000)
+    }
+    const newSt = { ...STAGE, start: [40, 10], finish: [40 + 10000 * DEG_PER_M, 10] }
+    const s4 = await t.call("POST", "/v1/runs/start", { stage: { ...rough, start: newSt.start } }, bob)
+    t.tick(400000)
+    r = await t.call("POST", "/v1/runs", { token: s4.body.token, board: "stock", timeMs: 360000, penaltyMs: 0, trace: trace(newSt, 360000), stage: newSt }, bob)
+    assert.equal(r.status, 403, JSON.stringify(r.body))
     // the provisional stage alone is not a stage a server without first passes would take
     assert.equal((await t.call("POST", "/v1/runs/start", { stage: { ...rough, provisional: undefined } }, ann)).status, 400)
   } finally { t.done() }
