@@ -445,7 +445,7 @@
     <template v-if="!mp">
     <EarthRallyConsent v-if="onlineOn && st.stats && st.stats.consent === 'ask'" />
     <!-- the Leaderboards helper not answering (#77): how to install it; never over the stats question (main.lua) -->
-    <EarthRallyHelperPrompt v-else-if="st.helperPrompt" :online-on="onlineOn" />
+    <EarthRallyHelperPrompt v-else-if="st.helperPrompt" :online-on="onlineOn" :install="st.helperInstall" />
     <!-- no leaderboard name yet (main.lua namePromptWanted): after the two above, one at a time -->
     <EarthRallyNamePrompt v-else-if="st.namePrompt" :naming="st.naming" />
     </template>

@@ -3,6 +3,16 @@
 Format: [`docs/writing-standard.md`](https://github.com/DeRamp/BeamNG.Earth.Rally/blob/main/docs/writing-standard.md). Downloads:
 [Releases](https://github.com/DeRamp/BeamNG.Earth.Rally/releases).
 
+## 1.11.2-alpha: one-press leaderboards (2026-12-05)
+
+Works with BeamNG.drive 0.40.6 · [BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases) 1.10+.
+
+The Leaderboards helper now installs from the game in one press.
+
+### Changed
+* **Install** on the Leaderboards pop-up adds, downloads and starts the helper, and starts it with BeamNG.Earth.
+* The leaderboard card offers **Install**, **Start** or **Restart** when the helper is missing, stopped or not answering.
+
 ## 1.11.1-alpha: new menus (2026-12-02)
 
 Works with BeamNG.drive 0.40.6 · [BeamNG.Earth](https://github.com/TecnaGamer/BeamNG.Earth/releases) 1.10+.
