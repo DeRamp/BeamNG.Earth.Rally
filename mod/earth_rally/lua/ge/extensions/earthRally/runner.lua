@@ -649,13 +649,14 @@ function M.start(event, stage, opts)
   run.lineStart, run.lineFinish = span and span.start, span and span.finish
   -- the online board (online.lua, when the player has it on): its run token asked for now, well before GO (the
   -- server's clock from the token must cover the stage time); the car's place from GO to the flying finish
-  -- (not a run recced as it is driven: its line is not known until it is whole, and the board finds a stage by
-  --  where its line starts and finishes)
-  if lr and not lr.final then log('I', logTag, 'online: not sent (the stage is recced as it is driven this time)') end
-  if not (opts and opts.noOnline) and not (lr and not lr.final) then
+  -- (a run recced as it is driven, a first pass: its line is not known until it is whole, and the board finds a
+  --  stage by where its line starts and finishes, so the token is asked for with where the organisers' line starts,
+  --  and the run sent with the whole line once the live recce has it: sendOnline, onlineLine)
+  if not (opts and opts.noOnline) then
+    local firstPass = (lr and not lr.final) and true or nil
     local okO, h = pcall(function()
       return online.runStart(online.stageDesc(event.name, stage.name, run.lineStart, run.lineFinish,
-        span and span.lengthM))
+        span and span.lengthM), firstPass)
     end)
     run.online = okO and h or nil
   end
@@ -1175,6 +1176,7 @@ local function liveTick()
   local okU, fresh = pcall(liveRecce.update, lr)
   if not okU then log('W', logTag, 'live recce: ' .. tostring(fresh)) end
   if lr.final and not lr.saved then pcall(liveRecce.save, lr) end
+  if lr.final and run.onlineWait then pcall(M.onlineLine) end
   -- (no road graph round the car at all a while into the run: BeamNG.Earth's roads or traffic are off, and the
   --  co-driver would be silent with nothing said)
   -- (a flag on the HUD, hudFrame.recceFlag, held until a road graph comes)
@@ -2503,9 +2505,28 @@ end
 function M.sendOnline(time)
   if not run.carClass then M.noteCar() end
   local pose = earth.pose()
-  online.runFinish(run.online, { timeS = time, penaltyS = run.penalty or 0, driveS = run.clock,
+  local h = run.online
+  online.runFinish(h, { timeS = time, penaltyS = run.penalty or 0, driveS = run.clock,
     car = run.carName, board = run.carClass, lat = pose and pose.lat, lon = pose and pose.lon })
   run.online = nil
+  -- (a first pass: sent once the live recce has the whole line, which may be a little after the finish: liveTick)
+  if h and h.firstPass then
+    run.onlineWait = h
+    M.onlineLine()
+  end
+end
+
+-- A first pass waiting for its whole line (sendOnline): sent with the stage as the whole line has it, the stage the
+-- next run is timed on (events.timedSpan of the line saved).
+function M.onlineLine()
+  local h, lr = run and run.onlineWait, run and run.live
+  if not (h and lr and lr.final and lr.source) then return end
+  run.onlineWait = nil
+  local span = events.timedSpan(lr.source, run.stage)
+  local desc = span and online.stageDesc(run.event.name, run.stage.name, span.start, span.finish, span.lengthM)
+  if desc then online.runLine(h, desc)
+  else online.runDrop(h, 'the stage\'s line has no start and finish') end
+  log('I', logTag, 'online: a first pass ' .. (desc and 'sent with its whole line' or 'not sent: no start and finish on its line'))
 end
 
 local function stepToStop(dt)
@@ -2903,6 +2924,11 @@ function M.update(dtReal, dtSim)
   -- (on after the finish until the whole line is saved: the last read and match may land after it)
   if run.live and s ~= 'failed' and (s ~= 'finished' or
       (not run.live.saved and (run.sinceFinish or 0) < M.LIVE_AFTER_FINISH_S)) then liveTick() end
+  if run.onlineWait and s == 'finished' and (run.sinceFinish or 0) >= M.LIVE_AFTER_FINISH_S then
+    pcall(online.runDrop, run.onlineWait, 'the stage\'s road was not all read')
+    log('I', logTag, 'online: a first pass not sent (its line was not whole ' .. M.LIVE_AFTER_FINISH_S .. ' s after the finish)')
+    run.onlineWait = nil
+  end
   if not run then return end
   -- (held off as a live recce's new line is, round GO: a reload then drops the countdown's calls)
   if run.notesStale and M.NOTES_STALE_STATES[s] and not earth.rebasing() and not liveHeld() then pcall(rebuildNotes) end
@@ -2943,6 +2969,13 @@ tidy = function(keepLayout, leaveSites)
   startClockOff()
   rallyA.unload()
   -- (a live recce's line so far is the run's only: the stage reads its saved file, or none, again)
+  -- (a first pass still waiting for its whole line: dropped when the stage is left, not when it is only tidied
+  --  after its finish -- the live recce reads on for LIVE_AFTER_FINISH_S: liveTick)
+  if run and run.onlineWait and not leaveSites then
+    pcall(online.runDrop, run.onlineWait, 'the stage was left before its road was all read')
+    log('I', logTag, 'online: a first pass not sent (its line was not whole)')
+    run.onlineWait = nil
+  end
   if run and run.live then
     events.setLive(run.event.id, run.stage.id, nil)
     pcall(liveRecce.stop, run.live)

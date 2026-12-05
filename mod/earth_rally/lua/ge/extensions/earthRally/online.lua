@@ -449,17 +449,43 @@ end
 -- A run begins: a token asked for (the server's clock from here to the submission must be at least the stage
 -- time, so it is asked for at the run's start, well before GO: a slow answer then costs nothing). Returns a handle
 -- for runSample / runReset / runFinish, or nil when the online board is off or the stage has no line.
-function M.runStart(desc)
+--
+-- firstPass: the stage's line is recced as it is driven (liveRecce), so where it really starts and finishes is known
+-- only once it is whole. The token is asked for now all the same, with only roughly where the stage starts (desc's
+-- start, on the organisers' line), and the run is sent once runLine gives the whole line's stage. (Sent with length
+-- 0, so a board without first passes refuses it and makes no stage of the organisers' line.)
+function M.runStart(desc, firstPass)
   if not (enabled and desc) then return nil end
   -- (the helper there but no name picked yet: nothing is sent; with no helper, the run still says why it was not sent)
   if hello and not hello.player then return nil end
-  local h = { desc = desc, trace = {}, resets = {}, slowS = 0, asking = true }
-  M.request('start', { stage = desc }, function(r)
+  local h = { desc = desc, trace = {}, resets = {}, slowS = 0, asking = true, firstPass = firstPass == true or nil }
+  local stage = desc
+  if h.firstPass then
+    stage = { name = desc.name, rally = desc.rally, start = desc.start, finish = desc.start, lengthM = 0, provisional = true }
+  end
+  M.request('start', { stage = stage }, function(r)
     h.asking = false
     if r.ok then h.token = r.token else h.error = r.error end
-    if h.finish then M._send(h) end
+    if M._ready(h) then M._send(h) end
   end)
   return h
+end
+
+-- (a run is sent once it is finished, its token answered, and a first pass's whole line known)
+function M._ready(h) return h.finish ~= nil and not h.asking and not h.sent and (not h.firstPass or h.line ~= nil) end
+
+-- A first pass's whole line (its stage desc, as runStart takes it): the run is sent when it is also finished.
+function M.runLine(h, desc)
+  if not h or not h.firstPass or h.line or h.sent or not desc then return end
+  h.line = desc
+  if M._ready(h) then M._send(h) end
+end
+
+-- A first pass whose line was never whole (the stage left before it was all read): not sent, and said so.
+function M.runDrop(h, why)
+  if not h or h.sent then return end
+  h.sent = true
+  M.lastResult = { ok = false, error = 'not sent: ' .. tostring(why or 'the stage was not all read'), stageKey = M.stageKey(h.desc) }
 end
 
 -- (Cathedral, 2026-12-02: a rewind held after a crash was flagged "jump" on the board. A held rewind carries the car
@@ -520,11 +546,12 @@ function M.runFinish(h, fin)
   if not h or h.finish then return end
   M.addPoint(h.trace, fin.driveS, fin.lat, fin.lon, true)
   h.finish = fin
-  if not h.asking then M._send(h) end
+  if M._ready(h) then M._send(h) end
 end
 
 function M._send(h)
-  local key = M.stageKey(h.desc)
+  h.sent = true
+  local key = M.stageKey(h.line or h.desc)
   if not h.token then
     M.lastResult = { ok = false, error = 'not sent: ' .. tostring(h.error or 'no run token'), stageKey = key }
     return
@@ -532,7 +559,8 @@ function M._send(h)
   local f = h.finish
   local run = { token = h.token, board = f.board == 'stock' and 'stock' or 'open', car = f.car,
     timeMs = math.floor(f.timeS * 1000 + 0.5), penaltyMs = math.floor((f.penaltyS or 0) * 1000 + 0.5),
-    trace = h.trace, resets = h.resets, slowMs = math.floor(h.slowS * 1000 + 0.5), modVersion = M.VERSION }
+    trace = h.trace, resets = h.resets, slowMs = math.floor(h.slowS * 1000 + 0.5), modVersion = M.VERSION,
+    stage = h.firstPass and h.line or nil }
   M._submit(run, key)
 end
 

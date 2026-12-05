@@ -5816,8 +5816,16 @@ do
     local stp = require('earthRally/main').uiStage(id, 'hill')
     T.check(stp and stp.canDrive and stp.status == 'ready' and stp.autoCan == nil,
       'live (' .. case .. '): the stage page offers Drive stage, no Auto recce (' .. tostring(stp and stp.missing) .. tostring(stp and stp.status) .. tostring(stp and stp.canDrive) .. ')')
+    -- (the online board: a first pass's token asked for, and the run sent with the whole line's stage)
+    local onlineM = require('earthRally/online')
+    local oStart, oLine, oFinish = onlineM.runStart, onlineM.runLine, onlineM.runFinish
+    local asked, lined, finished = nil, nil, nil
+    onlineM.runStart = function(desc, firstPass) asked = { desc = desc, firstPass = firstPass } return { firstPass = firstPass, trace = {}, resets = {} } end
+    onlineM.runLine = function(h, desc) lined = desc end
+    onlineM.runFinish = function(h, fin) finished = fin end
     local r, ok5, why5 = toTheLine(ev)
     T.check(ok5 and r and r.checks.line == 'live', 'live (' .. case .. '): the run starts with no line (' .. tostring(why5) .. ')')
+    T.check(asked and asked.firstPass == true and asked.desc, 'live (' .. case .. '): a first pass\'s online token asked for')
     T.check(r and r.live ~= nil, 'live (' .. case .. '): recced as it is driven')
     local notesAtStart = manager and #manager.notebook.pacenotes.sorted or 0
     go(r)
@@ -5852,6 +5860,12 @@ do
     T.check(last and last.finished and last.lineKey and last.lineKey:match('^matched:'),
       'live (' .. case .. '): the time kept on the saved line (' .. tostring(last and last.lineKey) .. ')')
     T.check(events.bestPlaceable(id, 'hill', ev.stages[1]) ~= nil, 'live (' .. case .. '): the time is on the line the stage runs on')
+    for _ = 1, 20 do if lined then break end frames(1, 1.0) end
+    local info = events.stageLineInfo(id, 'hill', ev.stages[1])
+    local want = info and onlineM.stageDesc(ev.name, 'Hill', info.start, info.finish, info.lengthM)
+    T.check(finished and lined and want and onlineM.stageKey(lined) == onlineM.stageKey(want) and r.onlineWait == nil,
+      'live (' .. case .. '): the first pass sent online with the stage the next run is timed on')
+    onlineM.runStart, onlineM.runLine, onlineM.runFinish = oStart, oLine, oFinish
     runner.abort(true)
   end
   -- no road graph: as before, a recce is asked for

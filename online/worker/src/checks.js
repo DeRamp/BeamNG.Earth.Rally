@@ -26,6 +26,8 @@ export const LIMITS = {
   RESET_PENALTY_MS: 5000,       // the mod's reset penalty (5 s since 1.11.1): on Stock, each reset must have been paid for
   RESET_SAME_MS: 1000,          // resets reported this close together are one (a held rewind is reported on press and let go)
   RESETS_SKIPPED_MAX: 10,       // jumps a run's resets may explain; past this they count as jumps
+  FIRST_PASS_NEAR_M: 500,       // a first pass (its line recced as it is driven): the line's start, sent at the
+                                // finish, this near the start given for its token (the organisers' line's)
 }
 
 // Notes that do not take a run off the board.
@@ -96,6 +98,15 @@ export function cleanStage(s) {
   // (an organiser's name that trips the word list -- a place name, as often as not -- is replaced, never refused)
   return { stage: { name: blocked(name) ? "Unnamed stage" : name, rally: rally && blocked(rally) ? null : rally,
     start: [s.start[0], s.start[1]], finish: [s.finish[0], s.finish[1]], lengthM: s.lengthM } }
+}
+
+// A first pass's stage as its token is asked for (the line is recced as it is driven, so only roughly where it starts
+// is known): { name, start: [lat, lon], provisional: true }, as { near: [lat, lon] }, or { error }. (provisional is
+// sent with lengthM 0, so a server without this refuses it, "bad stage length", and makes no stage of it.)
+export function cleanFirstPass(s) {
+  if (!s || typeof s !== "object" || s.provisional !== true) return { error: "no stage" }
+  if (!isLatLon(s.start)) return { error: "bad start" }
+  return { near: [s.start[0], s.start[1]] }
 }
 
 // How far a known stage row is from a described stage, or null when it is not the same stage.
