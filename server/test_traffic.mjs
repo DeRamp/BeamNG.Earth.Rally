@@ -182,6 +182,19 @@ r = await post("/v1/report", rep(70, { reporter: hex(70), test: true }))
 assert.equal((await r.json()).status, "issue")
 made = gh.calls.filter(c => c.method === "POST" && c.path.endsWith("/issues")).at(-1)
 assert.match(made.body.title, /^\[Test\] /); assert.ok(made.body.labels.includes("from-agent") && !made.body.labels.includes("from-player"))
+// a tester sends up to TESTER_DAY a day (owner 2026-12-06: "max them at 100 per day"), not the players' three
+{
+  const tst = (n) => post("/v1/report", rep(2000 + n, { reporter: hex(71), test: true, text: "tester report " + n }),
+    { "cf-connecting-ip": "198.51.100.7" })
+  for (let n = 1; n <= T.TESTER_DAY; n++) assert.equal((await tst(n)).status, 200, "tester report " + n + " taken")
+  r = await tst(T.TESTER_DAY + 1)
+  assert.equal(r.status, 429)
+  assert.match((await r.json()).error, /100 test reports a day/)
+  // and the tester's reports do not use up a player's quota from the same address and reporter id
+  r = await post("/v1/report", rep(2500, { reporter: hex(71), text: "player report" }), { "cf-connecting-ip": "198.51.100.7" })
+  assert.equal(r.status, 200, "player pool counted on its own")
+  db.exec("DELETE FROM traffic_reports WHERE reporter = '" + hex(71) + "'")
+}
 const key = { headers: { authorization: "Bearer " + env.DASHBOARD_KEY } }
 const players = await (await call("/api/traffic/summary?days=30", key)).json()
 assert.deepEqual([players.players.all_time, players.totals.minutes, players.tests], [1, 47, false])
