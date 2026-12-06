@@ -22,6 +22,8 @@ export const PER_REPORTER_DAY = 3
 export const GITHUB_WRITES_DAY = 40             // new issues and comments, all players together
 export const PER_ADDRESS_DAY = 5                // one network address (players behind one router share it)
 export const REPORTS_DAY = 300                  // every report stored in a day, inbox included (D1/R2 quota guard)
+export const TESTER_DAY = 100                   // the maintainer's tests ("test": true, the helper's tester switch), per
+                                                // reporter and per address, GitHub writes too (owner 2026-12-06)
 const KEEP_BUNDLE_DAYS = 90
 const KEEP_DAYS = 365
 const HEX32 = /^[0-9a-f]{32}$/
@@ -231,13 +233,16 @@ export async function postReport(req, env) {
   }
   const drop = () => env.DB.prepare("DELETE FROM traffic_reports WHERE id = ?").bind(r.id).run()
   const counts = await env.DB.prepare(`SELECT
-      SUM(reporter = ?2) AS mine, SUM(ip IS NOT NULL AND ip = ?3) AS addr, SUM(test = ?4) AS everyone,
+      SUM(reporter = ?2 AND test = ?4) AS mine, SUM(ip IS NOT NULL AND ip = ?3 AND test = ?4) AS addr, SUM(test = ?4) AS everyone,
       SUM(test = ?4 AND status IN ('issue', 'comment', 'pending')) AS writes
     FROM traffic_reports WHERE day = ?1`).bind(day, r.reporter, ipHash, r.test ? 1 : 0).first()
   // (the daily caps are kept per pool: tests never use up the players' quota, and "test" can't dodge it either)
-  if (counts.mine > PER_REPORTER_DAY || counts.addr > PER_ADDRESS_DAY) {
+  // (a tester gets TESTER_DAY a day in the test pool; a player's quota is counted from the player pool alone)
+  if (r.test ? (counts.mine > TESTER_DAY || counts.addr > TESTER_DAY)
+    : (counts.mine > PER_REPORTER_DAY || counts.addr > PER_ADDRESS_DAY)) {
     await drop()
-    return json({ ok: false, error: "three reports a day: this one is kept and sent tomorrow", later: true }, 429)
+    return json({ ok: false, error: r.test ? "100 test reports a day: this one is kept and sent tomorrow"
+      : "three reports a day: this one is kept and sent tomorrow", later: true }, 429)
   }
   if (counts.everyone > REPORTS_DAY) {
     await drop()
@@ -248,7 +253,7 @@ export async function postReport(req, env) {
   const body = text0
   const done = (status, issue) => env.DB.prepare("UPDATE traffic_reports SET status = ?, issue = ?, bundle = ?, body = ? WHERE id = ?")
     .bind(status, issue, hasBundle ? 1 : 0, status === "inbox" ? JSON.stringify({ title, body }) : null, r.id).run()
-  if (mode !== "github" || !env.GITHUB_TOKEN || counts.writes > GITHUB_WRITES_DAY) {
+  if (mode !== "github" || !env.GITHUB_TOKEN || counts.writes > (r.test ? TESTER_DAY : GITHUB_WRITES_DAY)) {
     await done("inbox", null)
     return json({ ok: true, status: "inbox" })
   }
